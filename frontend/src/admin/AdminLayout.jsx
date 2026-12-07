@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bike, Home, LayoutGrid, LogOut, Package, ShoppingCart, Store, Ticket, Users } from 'lucide-react';
+import { Bike, Home, LayoutGrid, LogOut, Package, ShoppingCart, Sparkles, Store, Ticket, Users } from 'lucide-react';
 import { Logo } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, initials } from '../lib/api';
@@ -14,6 +14,7 @@ const NAV = [
   ['/admin/stalls', Store, 'Stores'],
   ['/admin/riders', Bike, 'Riders'],
   ['/admin/customers', Users, 'Customers'],
+  ['/admin/seasons', Sparkles, 'Seasonal design'],
 ];
 
 export default function AdminLayout() {

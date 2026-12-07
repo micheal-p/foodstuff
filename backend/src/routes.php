@@ -16,6 +16,14 @@ $r->post('/api/auth/delete-account', [AuthController::class, 'deleteAccount']);
 
 // Catalogue (public)
 $r->get('/api/home', [CatalogController::class, 'home']);
+// Seasonal design (Christmas cap on the logo, Ramadan, Easter...). ?preview=key lets admins preview one.
+$r->get('/api/theme', function () {
+    $p = (string) input('preview', '');
+    if ($p && isset(Seasons::LIST[$p]) && ($u = Auth::user()) && in_array($u['role'], ['admin', 'support'], true)) {
+        return ['season' => Seasons::present($p, null), 'preview' => true];
+    }
+    return ['season' => Seasons::current()];
+});
 $r->get('/api/locations', [CatalogController::class, 'locations']);
 $r->get('/api/geo/search', fn() => rate_limit('geo:' . client_ip(), 60, 60) ?? ['results' => Geo::search((string) input('q', ''), Locations::isState(input('state')) ? input('state') : null)]);
 $r->get('/api/geo/reverse', function () {
@@ -87,5 +95,7 @@ $r->post('/api/admin/tickets/{id}/resolve', [AdminController::class, 'resolveTic
 $r->get('/api/admin/stalls', [AdminController::class, 'stalls']);
 $r->get('/api/admin/customers', [AdminController::class, 'customers']);
 $r->get('/api/admin/riders', [AdminController::class, 'riders']);
+$r->get('/api/admin/seasons', [AdminController::class, 'seasons']);
+$r->post('/api/admin/seasons', [AdminController::class, 'saveSeasons']);
 
 $r->get('/api/health', fn() => ['ok' => true, 'time' => now(), 'paystack' => Paystack::enabled() ? 'live' : 'test']);

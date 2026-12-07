@@ -486,3 +486,67 @@ export function AdminCustomers() {
   );
 }
 
+
+/* ================= Seasonal design ================= */
+const SEASON_DESC = {
+  christmas: 'Santa cap on the logo, snowy Christmas greeting',
+  newyear: 'Party hat and confetti, New Year greeting',
+  easter: 'Bunny ears and an Easter egg, Easter greeting',
+  ramadan: 'Crescent moon and lantern, Ramadan Kareem greeting',
+  eid: 'Green crescent and stars, Eid Mubarak greeting',
+  independence: 'Nigerian flag on the logo, 1 October greeting',
+};
+const fmtDay = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
+
+export function AdminSeasons() {
+  const { user } = useAuth();
+  const { data, error, reload } = useApi('/admin/seasons');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  if (user.role !== 'admin') return <Empty title="Admins only" text="Ask an admin to change the seasonal design." />;
+  if (error) return <ErrorBox error={error} retry={reload} />;
+  if (!data) return <PageLoader />;
+  const s = data.settings;
+  const save = async (next) => {
+    setBusy(true); setErr(null);
+    try { await api('/admin/seasons', { method: 'POST', body: { ...s, ...next } }); await reload(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const toggleSeason = (key) => save({ disabled: s.disabled.includes(key) ? s.disabled.filter((k) => k !== key) : [...s.disabled, key] });
+  const status = s.mode === 'off' ? 'Stopped. The shop shows the normal design.'
+    : s.mode === 'force' ? `Showing ${data.seasons.find((x) => x.key === s.force)?.name} now, whatever the date.`
+    : data.current ? `Automatic. ${data.current.name} is showing until ${fmtDay(data.current.until)}.` : 'Automatic. No season is running today.';
+  return (
+    <>
+      <Head title="Seasonal design" sub="The logo and home page change by themselves for Christmas, New Year, Easter, Ramadan, Eid and Independence Day." />
+      {err && <div className="form-error">{err}</div>}
+      <div className="box col g14" style={{ padding: 20, marginBottom: 20 }}>
+        <div className="row g14">
+          <div className="col g4 grow"><b className="t16">Automatic seasonal designs</b><span className="t13 muted">{status}</span></div>
+          <button className={`toggle ${s.mode !== 'off' ? 'on' : ''}`} role="switch" aria-checked={s.mode !== 'off'} aria-label="Automatic seasonal designs" disabled={busy}
+            onClick={() => save({ mode: s.mode === 'off' ? 'auto' : 'off', force: null })} />
+        </div>
+        {s.mode === 'force' && <div className="row g10"><span className="t13 grow">A season is being shown by hand.</span><button className="btn sm soft" disabled={busy} onClick={() => save({ mode: 'auto', force: null })}>Back to automatic</button></div>}
+      </div>
+      <div className="tablewrap">
+        <table className="stack">
+          <thead><tr><th>Season</th><th>Next dates</th><th>Automatic</th><th></th></tr></thead>
+          <tbody>{data.seasons.map((x) => {
+            const on = !s.disabled.includes(x.key);
+            return (
+              <tr key={x.key}>
+                <td><div className="col g4"><b>{x.name}{(data.current?.key === x.key) && <span className="pill green" style={{ marginLeft: 8 }}>Showing now</span>}</b><span className="t13 muted">{SEASON_DESC[x.key]}</span></div></td>
+                <td className="muted nowrap">{fmtDay(x.from)} – {fmtDay(x.until)}</td>
+                <td><button className={`toggle ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={`${x.name} automatic`} disabled={busy || s.mode === 'off'} onClick={() => toggleSeason(x.key)} /></td>
+                <td className="num"><div className="row g8" style={{ justifyContent: 'flex-end' }}>
+                  <a className="btn sm soft" href={`/?season=${x.key}`} target="_blank" rel="noreferrer">Preview</a>
+                  <button className="btn sm" disabled={busy || (s.mode === 'force' && s.force === x.key)} onClick={() => save({ mode: 'force', force: x.key })}>Show now</button>
+                </div></td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+      <p className="t13 muted lh" style={{ marginTop: 14 }}>Ramadan and Eid dates follow the Umm al-Qura calendar and can be a day off the local moon sighting. If so, use <b>Show now</b> on the day, then <b>Back to automatic</b>. Preview only changes your own screen.</p>
+    </>
+  );
+}

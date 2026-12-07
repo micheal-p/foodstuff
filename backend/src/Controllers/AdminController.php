@@ -36,6 +36,25 @@ final class AdminController
         ];
     }
 
+    /* ---------- seasonal designs ---------- */
+    public static function seasons(): array
+    {
+        Auth::requireStaff(['admin']);
+        return ['settings' => Seasons::settings(), 'seasons' => Seasons::calendar(), 'current' => Seasons::current()];
+    }
+
+    public static function saveSeasons(): array
+    {
+        Auth::requireStaff(['admin']);
+        $mode = (string) input('mode', 'auto');
+        if (!in_array($mode, ['auto', 'off', 'force'], true)) abort(422, 'Choose automatic, off, or a season to show now.');
+        $force = input('force');
+        if ($mode === 'force' && !isset(Seasons::LIST[$force])) abort(422, 'Choose the season to show.');
+        $disabled = array_values(array_intersect(array_keys(Seasons::LIST), (array) input('disabled', [])));
+        Seasons::save(['mode' => $mode, 'force' => $mode === 'force' ? $force : null, 'disabled' => $disabled]);
+        return self::seasons();
+    }
+
     public static function counts(): array
     {
         Auth::requireStaff();

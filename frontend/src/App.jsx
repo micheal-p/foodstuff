@@ -17,7 +17,7 @@ import { SupportList, NewTicket, TicketChat } from './pages/Support';
 import Legal from './pages/Legal';
 import Track from './pages/Track';
 import AdminLayout from './admin/AdminLayout';
-import { Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminRiders, AdminCustomers } from './admin/AdminPages';
+import { Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminRiders, AdminCustomers, AdminSeasons } from './admin/AdminPages';
 import { SearchX } from 'lucide-react';
 
 function RequireAuth({ children }) {
@@ -107,6 +107,7 @@ export default function App() {
           <Route path="stalls" element={<AdminStalls />} />
           <Route path="riders" element={<AdminRiders />} />
           <Route path="customers" element={<AdminCustomers />} />
+          <Route path="seasons" element={<AdminSeasons />} />
         </Route>
       </Routes>
     </>

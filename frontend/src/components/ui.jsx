@@ -3,9 +3,13 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, Minus, Plus } from 'lucide-react';
 import { LOGO_SVG, ICON_SVG } from './brandMarks';
 import { api, initials } from '../lib/api';
+import { LogoDecor } from '../context/SeasonContext';
 
-export function Logo({ width = 150, color = 'var(--brown)', className = '' }) {
-  return <svg className={className} viewBox="0 0 1200 205" style={{ width, color, flex: 'none', display: 'block' }} role="img" aria-label="Foodstuff" dangerouslySetInnerHTML={{ __html: LOGO_SVG }} />;
+/** The Foodstuff logo. In season it wears a Christmas cap, party hat, bunny ears, crescent... (seasonal = false for print). */
+export function Logo({ width = 150, color = 'var(--brown)', className = '', seasonal = true }) {
+  const svg = <svg className={className} viewBox="0 0 1200 205" style={{ width, color, flex: 'none', display: 'block' }} role="img" aria-label="Foodstuff" dangerouslySetInnerHTML={{ __html: LOGO_SVG }} />;
+  if (!seasonal) return svg;
+  return <span className="logo-wrap" style={{ width }}>{svg}<LogoDecor /></span>;
 }
 
 export function AppIcon({ size = 56 }) {

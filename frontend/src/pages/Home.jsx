@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { SeasonBanner } from '../context/SeasonContext';
 import { Bell, Headset, Leaf, Repeat, ShieldCheck, SlidersHorizontal, Truck } from 'lucide-react';
 import { useApi, ErrorBox } from '../components/ui';
 import { ProductCard, StallCard, Skeletons } from '../components/cards';
@@ -44,6 +45,7 @@ export default function Home() {
             <Link to="/market" className="ibtn dark" style={{ width: 50, height: 50, borderRadius: 16 }} aria-label="Filters"><SlidersHorizontal size={20} /></Link>
           </div>
           <NotServedBanner />
+          <SeasonBanner />
           {data && (
             <div className="promo" style={{ backgroundImage: `url(${data.banner.image})` }}>
               <div className="txt"><span className="pill solid">{data.banner.badge}</span><b>{data.banner.title}</b><span className="t12 w5" style={{ color: 'var(--latte)' }}>{data.banner.subtitle}</span></div>
@@ -79,6 +81,7 @@ export default function Home() {
       {/* ---------- website ---------- */}
       <div className="w-only">
         <div className="page" style={{ paddingTop: 28 }}>
+          <SeasonBanner style={{ marginBottom: 20 }} />
           <div className="whero" style={{ backgroundImage: 'url(/uploads/seed/hero.jpg)' }}>
             <div className="txt">
               <span className="pill" style={{ background: 'rgba(255,255,255,.14)', color: '#fff' }}><Leaf size={14} />Fresh from Nigerian markets</span>

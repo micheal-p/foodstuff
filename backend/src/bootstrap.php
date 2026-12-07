@@ -236,6 +236,7 @@ function log_line(string $channel, string $msg): void
 require __DIR__ . '/Router.php';
 require __DIR__ . '/Locations.php';
 require __DIR__ . '/Geo.php';
+require __DIR__ . '/Seasons.php';
 require __DIR__ . '/Auth.php';
 require __DIR__ . '/Notify.php';
 require __DIR__ . '/Paystack.php';

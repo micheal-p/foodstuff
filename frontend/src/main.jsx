@@ -7,16 +7,19 @@ import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { LocationProvider } from './context/LocationContext';
+import { SeasonProvider } from './context/SeasonContext';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <LocationProvider>
-          <CartProvider>
-            <App />
-          </CartProvider>
-        </LocationProvider>
+        <SeasonProvider>
+          <LocationProvider>
+            <CartProvider>
+              <App />
+            </CartProvider>
+          </LocationProvider>
+        </SeasonProvider>
       </AuthProvider>
     </BrowserRouter>
   </React.StrictMode>,

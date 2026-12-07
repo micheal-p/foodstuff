@@ -420,3 +420,36 @@ tr.click:hover td, tr.sel td { background: #FDF8F2; }
 .recent-row::-webkit-scrollbar { display: none; }
 .recent-row:has(> :only-child) { grid-auto-columns: 100%; }
 @media (min-width: 900px) { .recent-row { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; overflow: visible; } }
+
+/* ---------- seasonal design ---------- */
+.logo-wrap { position: relative; display: inline-block; flex: none; line-height: 0; }
+.logo-decor { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.season-swing { transform-box: fill-box; transform-origin: 50% 0; animation: season-swing 3s ease-in-out infinite; }
+@keyframes season-swing { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+.season-banner { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 20px; color: #fff; background: #2E7D3A; }
+.season-banner.s-christmas { background: linear-gradient(120deg, #B3172A, #D62839 55%, #2E7D3A); }
+.season-banner.s-newyear { background: linear-gradient(120deg, #2B1E5C, #7B4BD6); }
+.season-banner.s-easter { background: linear-gradient(120deg, #F6B3C4, #A7D8F0); color: #4A2F23; }
+.season-banner.s-ramadan { background: linear-gradient(120deg, #14213D, #2B3A67); }
+.season-banner.s-eid { background: linear-gradient(120deg, #1E6B3A, #3F9C55); }
+.season-banner.s-independence { background: linear-gradient(90deg, #008751 0 30%, #0F7A4C 30% 70%, #008751 70%); }
+.season-banner.s-ramadan .season-icon, .season-banner.s-eid .season-icon { color: #E9B949; }
+.season-icon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; flex: none; background: rgba(255,255,255,.16); position: relative; }
+.season-banner .season-cta { background: #fff; color: #3B2A20; flex: none; position: relative; }
+.season-close { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; color: inherit; opacity: .75; }
+.season-close:hover { opacity: 1; background: rgba(255,255,255,.15); }
+.season-banner > .col { padding-right: 26px; position: relative; }
+.snow { position: absolute; inset: -20px 0 0; pointer-events: none; opacity: .55;
+  background-image: radial-gradient(3px 3px at 20px 30px, #fff 50%, transparent 52%), radial-gradient(2px 2px at 80px 10px, #fff 50%, transparent 52%),
+    radial-gradient(3px 3px at 140px 50px, #fff 50%, transparent 52%), radial-gradient(2px 2px at 200px 20px, #fff 50%, transparent 52%);
+  background-size: 220px 70px; animation: snow 6s linear infinite; }
+@keyframes snow { from { background-position: 0 0; } to { background-position: 30px 70px; } }
+@media (max-width: 899px) {
+  .season-banner { flex-wrap: wrap; padding: 14px; gap: 12px; }
+  .season-banner > .col { flex: 1 1 calc(100% - 62px); }
+  .season-banner .t18 { font-size: 16px; }
+  .season-banner .season-cta { margin-left: 60px; }
+}
+.season-preview { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 10px;
+  padding: 8px 8px 8px 16px; border-radius: 999px; background: #241914; color: #fff; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.25); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .snow, .season-swing { animation: none; } }

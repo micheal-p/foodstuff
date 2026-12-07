@@ -258,7 +258,7 @@ export function OrderReceipt() {
         </div>
         <article className="receipt">
           <header className="row between" style={{ alignItems: 'flex-start' }}>
-            <div className="col g8"><Logo width={150} /><span className="t12 muted lh">Online food market · Lagos, Nigeria<br />support@foodstuff.ng</span></div>
+            <div className="col g8"><Logo width={150} seasonal={false} /><span className="t12 muted lh">Online food market · Lagos, Nigeria<br />support@foodstuff.ng</span></div>
             <div className="col g4" style={{ alignItems: 'flex-end', textAlign: 'right' }}>
               <span className="t12 muted upper w6">Receipt</span>
               <b className="t20">#{o.ref}</b>

@@ -243,6 +243,11 @@ CREATE TABLE wallet_transactions (
   created_at VARCHAR(32) NOT NULL
 );
 
+CREATE TABLE settings (
+  k VARCHAR(60) PRIMARY KEY,
+  v TEXT NOT NULL
+);
+
 CREATE TABLE rate_limits (
   k VARCHAR(120) PRIMARY KEY,
   hits INTEGER NOT NULL DEFAULT 0,

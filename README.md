@@ -101,6 +101,17 @@ to our states. If Photon can't be reached, search still works from our own list 
 Set `GEO_URL` to your own Photon server for heavy traffic, or `off` to disable. Google Places can be
 swapped in later inside `Geo.php` (it has a free monthly allowance, then bills per request).
 
+## Seasonal designs
+
+The logo and home page dress up by themselves: a Santa cap for Christmas (1–26 Dec), party hat for New Year
+(27 Dec – 4 Jan), bunny ears for Easter (Good Friday – Easter Monday, worked out each year), crescent and lantern
+for Ramadan, stars for Eid al-Fitr (Umm al-Qura calendar), and the flag for Independence Day (29 Sep – 2 Oct).
+Customers see a greeting on the home page that they can close.
+
+Admins control it in **Admin → Seasonal design**: stop everything with one switch, switch single seasons off,
+**Preview** a design on your own screen (`/?season=ramadan`), or **Show now** to start one by hand (for example
+when the moon is sighted a day early), then **Back to automatic**. Receipts always print the plain logo.
+
 ## SEO
 
 - `frontend/index.html`: title, description, keywords, canonical, Open Graph / WhatsApp / X cards
@@ -118,6 +129,9 @@ swapped in later inside `Geo.php` (it has a free monthly allowance, then bills p
   or a prerender service later.
 
 ## API overview
+
+Seasonal design: `GET /api/theme` (current season), `GET/POST /api/admin/seasons` (admin).
+
 
 All endpoints are under `/api` and return JSON. Signed-in requests send `Authorization: Bearer <token>`.
 See `backend/src/routes.php` for the full list.
