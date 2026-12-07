@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bike, Home, Truck, LayoutGrid, LogOut, Package, ShoppingCart, Sparkles, Store, Ticket, Users } from 'lucide-react';
-import { Logo } from '../components/ui';
+import { Logo, PageLoader } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, initials } from '../lib/api';
 import { Seo } from '../lib/seo';
@@ -45,7 +45,7 @@ export default function AdminLayout() {
       <div style={{ minWidth: 0 }}>
         <div className="adm-top"><Logo width={120} color="#fff" /><span className="grow" /><Link to="/" className="t13 w6">View shop</Link></div>
         <nav className="adm-nav">{NAV.map(([to, , label, , end]) => <NavLink key={to} to={to} end={end}>{label}</NavLink>)}</nav>
-        <main className="amain"><Outlet /></main>
+        <main className="amain"><Suspense fallback={<PageLoader />}><div className="page-enter" key={loc.pathname}><Outlet /></div></Suspense></main>
       </div>
     </div>
     </>

@@ -71,7 +71,7 @@ export default function Home() {
             <div className="stores-row">
               {stalls.map((s) => (
                 <Link key={s.id} to={`/stall/${s.slug}`} className="store-chip">
-                  <span className={`ring ${s.starred ? 'on' : ''}`}><img className="av" src={s.image} alt="" style={{ width: 62, height: 62 }} /></span>
+                  <span className={`ring ${s.starred ? 'on' : ''}`}><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 62, height: 62 }} /></span>
                   {s.short_name}
                 </Link>
               ))}

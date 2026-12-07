@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BadgeCheck, Bell, ChevronRight, Heart, Info, MapPin, Package, ShieldCheck, ShoppingCart, Star, Truck } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, BackButton, Qty } from '../components/ui';
 import { ProductCard, StarButton } from '../components/cards';
+import Gallery from '../components/Gallery';
 import { lineFrom, useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api, naira } from '../lib/api';
@@ -18,13 +19,12 @@ export default function Product() {
   const { data, error, reload, setData } = useApi(`/products/${slug}?state=${encodeURIComponent(L.state)}`, [user?.id]);
   const [variantId, setVariantId] = useState(null);
   const [qty, setQty] = useState(1);
-  const [img, setImg] = useState(0);
 
   useEffect(() => {
     if (!data) return;
     const v = data.product.variants.find((x) => x.in_stock) || data.product.variants[0];
-    setVariantId(v?.id); setQty(1); setImg(0);
-  }, [data]);
+    setVariantId(v?.id); setQty(1);
+  }, [data?.product.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <div className="page" style={{ paddingTop: 24 }}><ErrorBox error={error} retry={reload} /></div>;
   if (!data) return <PageLoader />;
@@ -58,7 +58,7 @@ export default function Product() {
       <span className="row g8 t14 w6"><Info size={18} className="warn" />{p.stall.short_name} is out of this today</span>
       {alt && (
         <Link to={`/product/${alt.slug}`} className="row g12">
-          <img className="av" src={alt.stall.image} alt="" style={{ width: 44, height: 44 }} />
+          <img decoding="async" loading="lazy" className="av" src={alt.stall.image} alt="" style={{ width: 44, height: 44 }} />
           <div className="col g4 grow"><b className="t14 w6">{alt.stall.short_name} has it in stock</b><span className="t12 muted">{naira(alt.price)} · {alt.measure} · {alt.delivery_label} from {alt.stall.city}</span></div>
           <ChevronRight size={18} className="brown" />
         </Link>
@@ -88,7 +88,7 @@ export default function Product() {
       <b className="t15">Also sold by</b>
       {others.map((o) => (
         <Link key={o.id} to={`/product/${o.slug}`} className="row g12">
-          <img className="av" src={o.stall.image} alt="" style={{ width: 38, height: 38 }} />
+          <img decoding="async" loading="lazy" className="av" src={o.stall.image} alt="" style={{ width: 38, height: 38 }} />
           <span className="t14 w6 grow">{o.stall.name}</span>
           <span className={`t14 nowrap ${o.in_stock ? 'coffee' : 'danger w6'}`}>{o.in_stock ? `${naira(o.price)} · ${o.delivery_label}` : 'Sold out'}</span>
         </Link>
@@ -117,15 +117,15 @@ export default function Product() {
       <Seo {...seo} />
       {/* ---------- mobile (M07) ---------- */}
       <div className="m-only main has-sticky" style={{ padding: 0 }}>
-        <div className="mediahead" style={{ height: 340, backgroundImage: `url(${p.images[img]})`, backgroundPosition: 'center' }}>
-          <div className="bar" style={{ display: 'flex' }}>
+        <Gallery images={p.images} thumbs={p.thumbs} alt={p.name} height={340} dim={soldOut}>
+          <div className="gallery-bar">
             <BackButton light />
             <span className="row g10"><Link to="/cart" className="ibtn glass" aria-label="Basket"><ShoppingCart size={20} /></Link></span>
           </div>
-        </div>
+        </Gallery>
         <div className="page col g14" style={{ paddingTop: 18 }}>
           <Link to={`/stall/${stall.slug}`} className="row g8 t13">
-            <img className="av" src={stall.image} alt="" style={{ width: 26, height: 26 }} /><b className="coffee w6">{stall.name}</b><BadgeCheck size={14} className="leaf" /><span className="muted">· {stall.city}</span>
+            <img decoding="async" loading="lazy" className="av" src={stall.image} alt="" style={{ width: 26, height: 26 }} /><b className="coffee w6">{stall.name}</b><BadgeCheck size={14} className="leaf" /><span className="muted">· {stall.city}</span>
           </Link>
           <div className="row between g12" style={{ alignItems: 'flex-start' }}>
             <div className="col g4"><h1 className="t24 w7">{p.name}</h1><span className="t14 muted">{variant?.measure}{p.origin ? ` · from ${p.origin}` : ''}</span></div>
@@ -153,15 +153,12 @@ export default function Product() {
       <div className="page w-only">
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 48, paddingTop: 32 }}>
           <div className="col g14">
-            <div style={{ aspectRatio: '1.05', borderRadius: 24, background: `url(${p.images[img]}) center/cover`, filter: soldOut ? 'grayscale(.4)' : 'none' }} />
-            {p.images.length > 1 && (
-              <div className="row g12">{p.images.map((src, i) => <button key={src} onClick={() => setImg(i)}><img className="thumb" src={src} alt="" style={{ width: 96, height: 96, borderRadius: 16, outline: i === img ? '2px solid var(--brown)' : 'none', opacity: i === img ? 1 : .6 }} /></button>)}</div>
-            )}
+            <Gallery images={p.images} thumbs={p.thumbs} alt={p.name} ratio="1.05" rounded thumbsBelow dim={soldOut} />
           </div>
           <div className="col g18" style={{ gap: 18 }}>
             <span className="t13 muted"><Link to="/">Home</Link> / <Link to={`/market?category=`}>{p.category}</Link> / {p.name}</span>
             <div className="row g10 wrap">
-              <img className="av" src={stall.image} alt="" style={{ width: 34, height: 34 }} />
+              <img decoding="async" loading="lazy" className="av" src={stall.image} alt="" style={{ width: 34, height: 34 }} />
               <Link to={`/stall/${stall.slug}`} className="t15 w6 coffee">{stall.name}</Link><BadgeCheck size={16} className="leaf" />
               <span className="t14 muted">· {stall.market}, {stall.city} · ★ {stall.rating}</span>
               <span className="grow" />

@@ -123,7 +123,7 @@ export function PaymentDone() {
       </div>
       {first && (
         <div className="notice" style={{ width: '100%', textAlign: 'left' }}>
-          <img className="av" src={first.image} alt="" style={{ width: 44, height: 44 }} />
+          <img decoding="async" loading="lazy" className="av" src={first.image} alt="" style={{ width: 44, height: 44 }} />
           <span className="t13 coffee lh"><b>{first.name}</b> is packing your order now. Every item is quality checked before it leaves the store.</span>
         </div>
       )}

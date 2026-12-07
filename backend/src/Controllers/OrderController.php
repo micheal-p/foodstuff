@@ -136,8 +136,8 @@ final class OrderController
             $ok = $v && $v['status'] === 'live' && $v['active'] && $v['stock'] > 0;
             $lines[] = ['name' => $it['name'], 'measure' => $it['measure'], 'qty' => (int) $it['qty'], 'available' => (bool) $ok,
                 'line' => $ok ? ['variant_id' => (int) $v['id'], 'product_id' => (int) $v['product_id'], 'name' => $v['name'], 'slug' => $v['slug'],
-                    'measure' => $v['measure'], 'price' => (int) $v['price'], 'image' => asset_url($v['image']),
-                    'stall' => ['id' => (int) $v['stall_id'], 'name' => $v['stall_name'], 'short_name' => $v['short_name'], 'slug' => $v['stall_slug'], 'image' => asset_url($v['stall_image'])]] : null,
+                    'measure' => $v['measure'], 'price' => (int) $v['price'], 'image' => img_url($v['image']),
+                    'stall' => ['id' => (int) $v['stall_id'], 'name' => $v['stall_name'], 'short_name' => $v['short_name'], 'slug' => $v['stall_slug'], 'image' => img_url($v['stall_image'])]] : null,
                 'qty_available' => $ok ? min((int) $it['qty'], (int) $v['stock']) : 0];
         }
         return ['lines' => $lines];

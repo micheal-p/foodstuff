@@ -7,3 +7,7 @@ backend/public/uploads/products/
 backend/public/uploads/tickets/
 backend/storage/geo-*.json
 backend/storage/track-*.cnt
+backend/storage/app.key
+backend/storage/google-certs.json
+backend/storage/rl-*
+backend/public/uploads/seed/*.webp

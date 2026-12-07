@@ -6,6 +6,8 @@ declare(strict_types=1);
 // Auth
 $r->post('/api/auth/register', [AuthController::class, 'register']);
 $r->post('/api/auth/login', [AuthController::class, 'login']);
+$r->post('/api/auth/google', [AuthController::class, 'google']);
+$r->post('/api/auth/google/complete', [AuthController::class, 'googleComplete']);
 $r->post('/api/auth/logout', [AuthController::class, 'logout']);
 $r->get('/api/auth/me', [AuthController::class, 'me']);
 $r->post('/api/auth/otp/send', [AuthController::class, 'sendOtp']);

@@ -7,6 +7,7 @@ CREATE TABLE users (
   phone VARCHAR(20) NOT NULL UNIQUE,
   email VARCHAR(191) UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
+  google_id VARCHAR(64),                              -- set when they sign in with Google
   role VARCHAR(20) NOT NULL DEFAULT 'customer',      -- customer | admin | support
   state VARCHAR(40),
   city VARCHAR(120),
@@ -292,3 +293,14 @@ CREATE INDEX idx_orders_user ON orders (user_id);
 CREATE INDEX idx_items_order ON order_items (order_id);
 CREATE INDEX idx_notifications_user ON notifications (user_id);
 CREATE INDEX idx_tickets_user ON tickets (user_id);
+CREATE INDEX idx_products_category ON products (category_id);
+CREATE INDEX idx_images_product ON product_images (product_id);
+CREATE INDEX idx_addresses_user ON addresses (user_id);
+CREATE INDEX idx_items_product ON order_items (product_id);
+CREATE INDEX idx_events_order ON order_events (order_id);
+CREATE INDEX idx_messages_ticket ON ticket_messages (ticket_id);
+CREATE INDEX idx_wallet_user ON wallet_transactions (user_id);
+CREATE INDEX idx_tokens_user ON tokens (user_id);
+CREATE INDEX idx_otp_user ON otp_codes (user_id);
+CREATE INDEX idx_rates_stall ON delivery_rates (stall_id);
+CREATE INDEX idx_users_google ON users (google_id);

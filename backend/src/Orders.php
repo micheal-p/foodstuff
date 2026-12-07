@@ -59,12 +59,12 @@ final class Orders
             $line = [
                 'variant_id' => (int) $r['variant_id'], 'product_id' => (int) $r['product_id'],
                 'name' => $r['name'], 'slug' => $r['slug'], 'measure' => $r['measure'],
-                'image' => asset_url($r['image']), 'price' => (int) $r['price'], 'qty' => $qty,
+                'image' => img_url($r['image']), 'price' => (int) $r['price'], 'qty' => $qty,
                 'line_total' => (int) $r['price'] * $qty, 'stock' => (int) $r['stock'], 'available' => $available, 'delivers' => $delivers,
             ];
             $sid = (int) $r['stall_id'];
             $groups[$sid] ??= ['stall' => ['id' => $sid, 'name' => $r['stall_name'], 'short_name' => $r['short_name'],
-                'slug' => $r['stall_slug'], 'image' => asset_url($r['stall_image']), 'city' => $r['stall_city']], 'items' => [], 'delivery_min' => 0, 'delivery_max' => 0,
+                'slug' => $r['stall_slug'], 'image' => img_url($r['stall_image']), 'city' => $r['stall_city']], 'items' => [], 'delivery_min' => 0, 'delivery_max' => 0,
                 'point' => ['id' => $sid, 'lat' => $r['stall_lat'], 'lng' => $r['stall_lng']]];
             $groups[$sid]['items'][] = $line;
             $groups[$sid]['delivery_min'] = max($groups[$sid]['delivery_min'], (int) $r['delivery_min']);
@@ -168,7 +168,12 @@ final class Orders
     {
         $same = one('SELECT id FROM addresses WHERE user_id = ? AND LOWER(line) = LOWER(?) AND LOWER(city) = LOWER(?) AND state = ?',
             [$user['id'], $a['line'], $a['city'], $a['state']]);
-        if ($same) return;
+        if ($same) {
+            // Same place: keep the newest map pin and rider notes so the next order is just as exact.
+            $fresh = array_filter(['lat' => $a['lat'] ?? null, 'lng' => $a['lng'] ?? null, 'landmark' => $a['landmark'] ?? null, 'instructions' => $a['instructions'] ?? null, 'area' => $a['area'] ?? null], fn($v) => $v !== null && $v !== '');
+            if ($fresh) update('addresses', $fresh, 'id = :id', ['id' => $same['id']]);
+            return;
+        }
         insert('addresses', [
             'user_id' => $user['id'], 'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'],
             'phone' => $a['phone'], 'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'state' => $a['state'],
@@ -278,7 +283,7 @@ final class Orders
         if (!$withItems) {
             $first = one('SELECT i.image, s.short_name FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ? LIMIT 1', [$o['id']]);
             $out['item_count'] = (int) (one('SELECT SUM(qty) c FROM order_items WHERE order_id = ?', [$o['id']])['c'] ?? 0);
-            $out['image'] = asset_url($first['image'] ?? null);
+            $out['image'] = img_url($first['image'] ?? null);
             $out['items_preview'] = array_column(all('SELECT name FROM order_items WHERE order_id = ? ORDER BY id LIMIT 3', [$o['id']]), 'name');
             $out['stalls'] = array_column(all('SELECT DISTINCT s.short_name FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$o['id']]), 'short_name');
             return $out;
@@ -288,8 +293,8 @@ final class Orders
         $groups = [];
         foreach ($items as $i) {
             $groups[$i['stall_id']] ??= ['stall' => ['id' => (int) $i['stall_id'], 'name' => $i['stall_name'], 'short_name' => $i['short_name'],
-                'slug' => $i['stall_slug'], 'image' => asset_url($i['stall_image'])], 'items' => []];
-            $groups[$i['stall_id']]['items'][] = ['name' => $i['name'], 'measure' => $i['measure'], 'image' => asset_url($i['image']),
+                'slug' => $i['stall_slug'], 'image' => img_url($i['stall_image'])], 'items' => []];
+            $groups[$i['stall_id']]['items'][] = ['name' => $i['name'], 'measure' => $i['measure'], 'image' => img_url($i['image']),
                 'price' => (int) $i['price'], 'qty' => (int) $i['qty'], 'product_id' => (int) $i['product_id'], 'variant_id' => (int) $i['variant_id']];
         }
         $out['groups'] = array_values($groups);

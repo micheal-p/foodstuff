@@ -74,6 +74,7 @@ final class Auth
             'city' => $u['city'],
             'state' => $u['state'] ?? null,
             'phone_verified' => (bool) $u['phone_verified_at'],
+            'google' => !empty($u['google_id']),
             'wallet_balance' => (int) $u['wallet_balance'],
             'points' => (int) $u['points'],
         ];

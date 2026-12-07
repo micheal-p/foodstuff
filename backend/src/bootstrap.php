@@ -127,9 +127,20 @@ function input(string $key, mixed $default = null): mixed
 
 function json(mixed $data, int $status = 200): never
 {
-    http_response_code($status);
+    $body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     header('Content-Type: application/json; charset=utf-8');
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    // GETs: let the browser keep a copy but always check it's current. Unchanged data costs a tiny 304, not the whole page.
+    if ($status === 200 && ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+        $etag = '"' . hash('xxh128', $body) . '"';
+        header('Cache-Control: private, no-cache');
+        header('Vary: Authorization, Origin');
+        header("ETag: $etag");
+        if (trim($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) { http_response_code(304); exit; }
+    } else {
+        header('Cache-Control: no-store');
+    }
+    http_response_code($status);
+    echo $body;
     exit;
 }
 
@@ -175,6 +186,19 @@ function normalize_phone(string $phone): string
     if (str_starts_with($d, '234')) $d = substr($d, 3);
     if (str_starts_with($d, '0')) $d = substr($d, 1);
     return '+234' . $d;
+}
+
+/** Secret for signing short-lived tokens: APP_KEY in .env, else one made once and kept in storage/. */
+function app_key(): string
+{
+    static $key = null;
+    if ($key) return $key;
+    if ($k = env('APP_KEY')) return $key = $k;
+    $file = BASE_PATH . '/storage/app.key';
+    if (!is_file($file)) { @file_put_contents($file, bin2hex(random_bytes(32)), LOCK_EX); @chmod($file, 0600); }
+    $key = trim((string) @file_get_contents($file));
+    if (strlen($key) < 32) throw new RuntimeException('Set APP_KEY in backend/.env (storage/ is not writable).');
+    return $key;
 }
 
 function slugify(string $s): string
@@ -238,8 +262,10 @@ require __DIR__ . '/Locations.php';
 require __DIR__ . '/Geo.php';
 require __DIR__ . '/Seasons.php';
 require __DIR__ . '/Areas.php';
+require __DIR__ . '/Images.php';
 require __DIR__ . '/Delivery.php';
 require __DIR__ . '/Auth.php';
+require __DIR__ . '/Google.php';
 require __DIR__ . '/Notify.php';
 require __DIR__ . '/Paystack.php';
 require __DIR__ . '/Orders.php';

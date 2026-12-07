@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, Minus, Plus } from 'lucide-react';
 import { LOGO_SVG, ICON_SVG } from './brandMarks';
-import { api, initials } from '../lib/api';
+import { api, cached, initials, remember } from '../lib/api';
 import { LogoDecor } from '../context/SeasonContext';
 
 /** The Foodstuff logo. In season it wears a Christmas cap, party hat, bunny ears, crescent... (seasonal = false for print). */
@@ -17,7 +17,7 @@ export function AppIcon({ size = 56 }) {
 }
 
 export function Avatar({ src, name, size = 40 }) {
-  if (src) return <img className="av" src={src} alt="" style={{ width: size, height: size }} loading="lazy" />;
+  if (src) return <img decoding="async" className="av" src={src} alt="" style={{ width: size, height: size }} loading="lazy" />;
   return <span className="initials" style={{ width: size, height: size, fontSize: size * 0.36 }}>{initials(name)}</span>;
 }
 
@@ -140,20 +140,33 @@ export function Sheet({ open, onClose, children, label }) {
 }
 
 /** Load data from the API with loading/error state and a reload function. */
+/**
+ * Load page data. Shows the copy kept from earlier this visit straight away (if any) and refreshes it
+ * in the background, so moving around the app feels instant.
+ */
 export function useApi(path, deps = []) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
+  const [state, setState] = useState(() => {
+    const hit = path ? cached(path) : undefined;
+    return { data: hit ?? null, error: null, loading: !!path };
+  });
   const load = useCallback(() => {
     if (!path) { setState({ data: null, error: null, loading: false }); return () => {}; }
     const ctrl = new AbortController();
-    setState((s) => ({ ...s, loading: true, error: null }));
+    const hit = cached(path);
+    setState((s) => ({ data: hit ?? (s.path === path ? s.data : null), error: null, loading: true, path }));
     api(path, { signal: ctrl.signal })
-      .then((data) => { if (!ctrl.signal.aborted) setState({ data, error: null, loading: false }); })
-      .catch((error) => { if (error.name !== 'AbortError' && !ctrl.signal.aborted) setState({ data: null, error, loading: false }); });
+      .then((data) => { if (!ctrl.signal.aborted) { remember(path, data); setState({ data, error: null, loading: false, path }); } })
+      .catch((error) => { if (error.name !== 'AbortError' && !ctrl.signal.aborted) setState((s) => ({ data: s.data, error: s.data ? null : error, loading: false, path })); });
     return () => ctrl.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, ...deps]);
   useEffect(() => load(), [load]);
-  return { ...state, reload: load, setData: (fn) => setState((s) => ({ ...s, data: typeof fn === 'function' ? fn(s.data) : fn })) };
+  const setData = useCallback((fn) => setState((s) => {
+    const data = typeof fn === 'function' ? fn(s.data) : fn;
+    if (path) remember(path, data);
+    return { ...s, data };
+  }), [path]);
+  return { data: state.data, error: state.error, loading: state.loading, reload: load, setData };
 }
 
 export function TextLink({ to, children }) { return <Link to={to} className="link">{children}</Link>; }

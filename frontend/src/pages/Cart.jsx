@@ -87,7 +87,7 @@ export default function Cart() {
       {groups.map((g) => (
         <div key={g.stall.id} className="box col g12" style={{ padding: 14, borderRadius: 20 }}>
           <div className="row g8">
-            <img className="av" src={g.stall.image} alt="" style={{ width: 28, height: 28 }} />
+            <img decoding="async" loading="lazy" className="av" src={g.stall.image} alt="" style={{ width: 28, height: 28 }} />
             <Link to={`/stall/${g.stall.slug}`} className="t14 w6">{g.stall.name}</Link><BadgeCheck size={14} className="leaf" />
             <span className="grow" />
             <span className="row g4 t12 w5 leaf nowrap"><Truck size={14} />{g.delivery_label}</span>
@@ -95,7 +95,7 @@ export default function Cart() {
           {g.items.map((it) => (
             <div key={it.variant_id} className="col g6">
               <div className="row g12">
-                <Link to={`/product/${it.slug}`}><img className="thumb" src={it.image} alt="" style={{ width: 64, height: 64 }} /></Link>
+                <Link to={`/product/${it.slug}`}><img decoding="async" loading="lazy" className="thumb" src={it.image} alt="" style={{ width: 64, height: 64 }} /></Link>
                 <div className="col g4 grow">
                   <Link to={`/product/${it.slug}`} className="t14 w6">{it.name}</Link>
                   <span className="t12 muted">{it.measure}</span>

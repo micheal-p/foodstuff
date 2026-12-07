@@ -1,23 +1,59 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import { PageLoader, Empty } from './components/ui';
 import { useAuth } from './context/AuthContext';
 import Home from './pages/Home';
 import Market from './pages/Market';
-import Stall, { Stalls, SavedStores } from './pages/Stall';
-import Product from './pages/Product';
-import Cart from './pages/Cart';
-import Checkout from './pages/Checkout';
-import { TestPayment, PaymentCallback, PaymentDone } from './pages/Payment';
-import { Onboarding, SignIn, SignUp, Verify, ForgotPassword } from './pages/Auth';
-import { Orders, OrderTrack, OrderReceipt } from './pages/Orders';
-import { Account, Profile, Addresses, WalletPage, DeleteAccount, Notifications } from './pages/Account';
-import { SupportList, NewTicket, TicketChat } from './pages/Support';
-import Legal from './pages/Legal';
-import Track from './pages/Track';
-import AdminLayout from './admin/AdminLayout';
-import { Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminRiders, AdminCustomers, AdminSeasons, AdminDelivery } from './admin/AdminPages';
+
+/*
+ * Speed: only the home page and market are in the first download. Every other screen is its own small
+ * file, fetched when it's first opened, and the ones people open most are fetched quietly once the
+ * page is idle, so tapping them is still instant.
+ */
+const pick = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+const loaders = {
+  stall: () => import('./pages/Stall'),
+  product: () => import('./pages/Product'),
+  cart: () => import('./pages/Cart'),
+  checkout: () => import('./pages/Checkout'),
+  payment: () => import('./pages/Payment'),
+  auth: () => import('./pages/Auth'),
+  orders: () => import('./pages/Orders'),
+  account: () => import('./pages/Account'),
+  support: () => import('./pages/Support'),
+  legal: () => import('./pages/Legal'),
+  track: () => import('./pages/Track'),
+  adminLayout: () => import('./admin/AdminLayout'),
+  admin: () => import('./admin/AdminPages'),
+};
+const Stall = pick(loaders.stall, 'default');
+const Stalls = pick(loaders.stall, 'Stalls');
+const SavedStores = pick(loaders.stall, 'SavedStores');
+const Product = pick(loaders.product, 'default');
+const Cart = pick(loaders.cart, 'default');
+const Checkout = pick(loaders.checkout, 'default');
+const [TestPayment, PaymentCallback, PaymentDone] = ['TestPayment', 'PaymentCallback', 'PaymentDone'].map((n) => pick(loaders.payment, n));
+const [Onboarding, SignIn, SignUp, Verify, ForgotPassword] = ['Onboarding', 'SignIn', 'SignUp', 'Verify', 'ForgotPassword'].map((n) => pick(loaders.auth, n));
+const [Orders, OrderTrack, OrderReceipt] = ['Orders', 'OrderTrack', 'OrderReceipt'].map((n) => pick(loaders.orders, n));
+const [Account, Profile, Addresses, WalletPage, DeleteAccount, Notifications] = ['Account', 'Profile', 'Addresses', 'WalletPage', 'DeleteAccount', 'Notifications'].map((n) => pick(loaders.account, n));
+const [SupportList, NewTicket, TicketChat] = ['SupportList', 'NewTicket', 'TicketChat'].map((n) => pick(loaders.support, n));
+const Legal = pick(loaders.legal, 'default');
+const Track = pick(loaders.track, 'default');
+const AdminLayout = pick(loaders.adminLayout, 'default');
+const [Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminRiders, AdminCustomers, AdminSeasons, AdminDelivery] =
+  ['Dashboard', 'Products', 'ProductEdit', 'AdminOrders', 'AdminTickets', 'AdminStalls', 'AdminRiders', 'AdminCustomers', 'AdminSeasons', 'AdminDelivery'].map((n) => pick(loaders.admin, n));
+
+/** Once the first page has loaded, fetch the screens shoppers open next. */
+function WarmUp() {
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
+    const id = idle(() => ['product', 'cart', 'stall', 'checkout', 'auth'].forEach((k) => loaders[k]().catch(() => {})));
+    return () => (window.cancelIdleCallback || clearTimeout)(id);
+  }, []);
+  return null;
+}
+
 import { SearchX } from 'lucide-react';
 
 function RequireAuth({ children }) {
@@ -55,6 +91,8 @@ export default function App() {
   return (
     <>
       <FirstVisit />
+      <WarmUp />
+      <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/welcome" element={<Onboarding />} />
         <Route path="/signin" element={<SignIn />} />
@@ -111,6 +149,7 @@ export default function App() {
           <Route path="delivery" element={<AdminDelivery />} />
         </Route>
       </Routes>
+      </Suspense>
     </>
   );
 }

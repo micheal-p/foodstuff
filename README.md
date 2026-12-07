@@ -61,11 +61,13 @@ code is shown on screen (and written to `backend/storage/app.log`). Set `APP_ENV
    existing database in place (new tables and columns, old city delivery zones become states) without losing data.
 4. **Backend hosting** (cPanel or any PHP host): point the domain's document root to `backend/public`.
    `.htaccess` is included for Apache. Make `backend/storage` and `backend/public/uploads` writable.
-   Set `APP_URL`, `FRONTEND_URL` and `CORS_ORIGINS` to your real URLs.
+   Set `APP_URL`, `FRONTEND_URL` and `CORS_ORIGINS` to your real URLs, and `APP_KEY` to a long random value.
 5. **Frontend:** `cd frontend && VITE_API_URL=https://YOUR-API-DOMAIN npm run build`, then upload
-   `frontend/dist`. Configure the host to serve `index.html` for every path (SPA fallback).
+   `frontend/dist`. Configure the host to serve `index.html` for every path (SPA fallback); on Apache the
+   included `.htaccess` does this and sets caching.
    If the API and site share a domain, leave `VITE_API_URL` empty and route `/api` + `/uploads` to PHP.
-6. Have a Nigerian lawyer review the Terms, Privacy Policy (NDPA 2023) and Refund Policy in
+6. **Google sign-in** (optional): see *Sign in with Google* below.
+7. Have a Nigerian lawyer review the Terms, Privacy Policy (NDPA 2023) and Refund Policy in
    `frontend/src/pages/Legal.jsx`.
 
 ## What's inside
@@ -121,6 +123,47 @@ swapped in later inside `Geo.php` (it has a free monthly allowance, then bills p
   and they get the delivery code and tracking link by SMS.
 - **Map tiles:** OpenStreetMap's public tiles are fine to start. For heavy traffic set `VITE_MAP_TILES` to a
   tile provider (MapTiler, Stadia Maps, or your own) — e.g. `https://tiles.example.com/{z}/{x}/{y}.png`.
+
+## Sign in with Google
+
+Customers can tap **Continue with Google** on the sign-in and sign-up screens. New customers then add their
+phone number (riders call it, and it's confirmed by SMS code like every account). Someone who already has an
+account connects Google once in **My account → Edit profile**, after signing in with their password: we never
+join accounts just because the email matches, since emails on old accounts were never checked.
+
+Set it up with the business Gmail (about 10 minutes, free):
+
+1. Sign in to <https://console.cloud.google.com> with the business Gmail and create a project, e.g. "Foodstuff".
+2. **APIs & Services → OAuth consent screen** (also called *Google Auth Platform → Branding*): choose
+   **External**, app name "Foodstuff", support email, the logo, and links to your home page, `/legal/privacy`
+   and `/legal/terms`. Authorised domain: your domain (e.g. `foodstuff.ng`). Scopes: just the default
+   *email*, *profile* and *openid*. Then **Publish app** (Audience → In production) so anyone can use it.
+3. **Credentials → Create credentials → OAuth client ID → Web application.** Under **Authorised JavaScript
+   origins** add every address the site opens on, e.g. `https://foodstuff.ng`, `https://www.foodstuff.ng`
+   and, for testing, `http://localhost:5173`. No redirect URIs are needed (we use Google's pop-up).
+4. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`; it is not secret) into
+   `GOOGLE_CLIENT_ID` in `backend/.env` and `VITE_GOOGLE_CLIENT_ID` in `frontend/.env`, then rebuild the frontend.
+   You don't need the client *secret*.
+
+The server checks every Google sign-in itself: Google's signature, that it was made for your Client ID, that it
+hasn't expired, and that Google has verified the email. Leave the two values empty to hide the Google button.
+
+## Product photos
+
+Admins can add up to 8 photos per product (choose several at once, or drop them on the box), move them
+around and pick the cover. Each upload is turned the right way up and saved as two light WebP copies: a small
+one for cards and lists and a large one for the product page, so phones download far less. The original is
+kept. `php database/migrate.php` makes the copies for photos that don't have them yet.
+
+## Speed
+
+- Only the home page and market are in the first download; every other screen is its own small file,
+  fetched on first use, and the most used ones are fetched quietly once the page is idle.
+- Pages you've visited (and products you touch or hover) show instantly from memory while fresh data loads.
+- The API answers repeat requests with a tiny "not changed" (ETag / 304) instead of the whole page.
+- Photos are WebP, sized for where they're shown, and load only when scrolled into view.
+- React and the icons are separate files, so browsers keep them across our releases. On Apache, copy
+  `frontend/public/.htaccess` (it ends up in `dist/`): it caches built files for a year and compresses text.
 
 ## Seasonal designs
 

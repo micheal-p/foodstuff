@@ -78,9 +78,9 @@ export default function Market() {
               <div key={p.id} className="col g4">
                 {best && <span className="pill solid" style={{ marginBottom: -2 }}><Tag size={12} />BEST PRICE</span>}
                 <div className="row g12" style={{ background: '#fff', border: best ? '1.5px solid var(--leaf)' : '1px solid var(--line)', borderRadius: 18, padding: 12, opacity: p.in_stock ? 1 : .6 }}>
-                  <Link to={`/product/${p.slug}`}><img className="thumb" src={p.image} alt="" style={{ width: 76, height: 76, borderRadius: 14 }} /></Link>
+                  <Link to={`/product/${p.slug}`}><img decoding="async" loading="lazy" className="thumb" src={p.image} alt="" style={{ width: 76, height: 76, borderRadius: 14 }} /></Link>
                   <Link to={`/product/${p.slug}`} className="col g4 grow">
-                    <span className="row g6 t12 w6 coffee"><img className="av" src={p.stall.image} alt="" style={{ width: 18, height: 18 }} />{p.stall.short_name}</span>
+                    <span className="row g6 t12 w6 coffee"><img decoding="async" loading="lazy" className="av" src={p.stall.image} alt="" style={{ width: 18, height: 18 }} />{p.stall.short_name}</span>
                     <b className="t14 w6">{p.name} · {p.measure}</b>
                     <span className="row g8 t12">
                       <span className="row g4"><Star size={12} className="warn" fill="currentColor" /><b>{p.rating}</b></span>

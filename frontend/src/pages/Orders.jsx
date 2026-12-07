@@ -33,7 +33,7 @@ export function RecentOrderCard({ o }) {
   return (
     <Link to={`/orders/${o.ref}`} className="box col g10 pad recent-order">
       <div className="row g12">
-        <img className="thumb" src={o.image} alt="" style={{ width: 48, height: 48 }} />
+        <img decoding="async" loading="lazy" className="thumb" src={o.image} alt="" style={{ width: 48, height: 48 }} />
         <div className="col grow" style={{ minWidth: 0 }}>
           <b className="t14">#{o.ref}</b>
           <span className="t12 muted ellipsis">{(o.items_preview || []).join(', ')}</span>
@@ -111,7 +111,7 @@ export function Orders() {
                 {list.map((o) => (
                   <div key={o.ref} className="box col g12 pad order-card">
                     <Link to={`/orders/${o.ref}`} className="row g14" style={{ alignItems: 'flex-start' }}>
-                      <img className="thumb" src={o.image} alt="" style={{ width: 60, height: 60 }} />
+                      <img decoding="async" loading="lazy" className="thumb" src={o.image} alt="" style={{ width: 60, height: 60 }} />
                       <div className="col g4 grow" style={{ minWidth: 0 }}>
                         <span className="row g8 wrap"><b className="t15">#{o.ref}</b><span className={`pill ${pillFor(o.status)}`}>{o.status_label}</span></span>
                         <span className="t13 coffee ellipsis">{(o.items_preview || []).join(', ')}{o.item_count > (o.items_preview || []).length ? '…' : ''}</span>
@@ -181,7 +181,7 @@ export function OrderTrack() {
             )}
             {o.rider ? (
               <div className="box row g12" style={{ padding: 12 }}>
-                {o.rider.photo ? <img className="av" src={o.rider.photo} alt="" style={{ width: 52, height: 52, objectPosition: '45% 20%' }} /> : <span className="initials" style={{ width: 52, height: 52, background: 'var(--latte)', color: 'var(--brown)' }}><Bike size={22} /></span>}
+                {o.rider.photo ? <img decoding="async" loading="lazy" className="av" src={o.rider.photo} alt="" style={{ width: 52, height: 52, objectPosition: '45% 20%' }} /> : <span className="initials" style={{ width: 52, height: 52, background: 'var(--latte)', color: 'var(--brown)' }}><Bike size={22} /></span>}
                 <div className="col g4 grow">
                   <b className="t14">{o.rider.name} <span className="muted w5">· ★ {o.rider.rating}</span></b>
                   <span className="t12 muted">Bike {o.rider.bike_plate}</span>
@@ -202,10 +202,10 @@ export function OrderTrack() {
             <b className="t16 row g8"><Receipt size={18} />Order summary</b>
             {o.groups.map((g) => (
               <div key={g.stall.id} className="col g10">
-                <span className="row g8 t13 w6 coffee"><img className="av" src={g.stall.image} alt="" style={{ width: 22, height: 22 }} />{g.stall.name}</span>
+                <span className="row g8 t13 w6 coffee"><img decoding="async" loading="lazy" className="av" src={g.stall.image} alt="" style={{ width: 22, height: 22 }} />{g.stall.name}</span>
                 {g.items.map((it, i) => (
                   <div key={i} className="row g12">
-                    <img className="thumb" src={it.image} alt="" style={{ width: 44, height: 44 }} />
+                    <img decoding="async" loading="lazy" className="thumb" src={it.image} alt="" style={{ width: 44, height: 44 }} />
                     <div className="col grow"><b className="t14 w6">{it.name}</b><span className="t12 muted">{it.measure} × {it.qty}</span></div>
                     <b className="t14 nowrap">{naira(it.price * it.qty)}</b>
                   </div>

@@ -7,6 +7,7 @@ import { api, naira, timeAgo, initials } from '../lib/api';
 import { AreaList, StateSelect, stateLabel } from '../context/LocationContext';
 import { AddressForm, addressErrors, emptyAddress } from '../components/AddressForm';
 import { RecentOrderCard } from './Orders';
+import GoogleButton, { GOOGLE_CLIENT_ID } from '../components/GoogleButton';
 
 /** M16 account. */
 export function Account() {
@@ -88,8 +89,31 @@ export function Profile() {
         <span className="t12 muted">To change your phone number, contact support.</span>
         {error && <div className="form-error">{error}</div>}
         <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Save</button>
+        <ConnectGoogle />
       </form>
     </>
+  );
+}
+
+/** Sign in with Google next time: connect the Google account to this (already signed-in) account. */
+function ConnectGoogle() {
+  const { user, setUser } = useAuth();
+  const [error, setError] = useState(null);
+  const [done, setDone] = useState(false);
+  if (!GOOGLE_CLIENT_ID && !user.google) return null;
+  const connect = async (credential) => {
+    setError(null);
+    try { const r = await api('/auth/google', { method: 'POST', body: { credential } }); setUser(r.user); setDone(true); }
+    catch (e) { setError(e.message); }
+  };
+  return (
+    <div className="box col g10 pad" style={{ marginTop: 8 }}>
+      <b className="t14">Sign in with Google</b>
+      {user.google
+        ? <span className="t13 leaf row g6"><Check size={16} />{done ? 'Connected. Next time, just tap “Sign in with Google”.' : 'Your Google account is connected.'}</span>
+        : <><span className="t13 muted lh">Connect your Google account to sign in with one tap, without your password.</span><GoogleButton onCredential={connect} text="continue_with" /></>}
+      {error && <div className="form-error">{error}</div>}
+    </div>
   );
 }
 
@@ -226,7 +250,7 @@ export function Notifications() {
             const [Icon, color] = KIND_ICON[n.kind] || KIND_ICON.order;
             return (
               <Link key={n.id} to={n.link || '#'} className="row g12" style={{ padding: '14px 16px', alignItems: 'flex-start', background: n.read ? 'transparent' : '#fff', borderBottom: '1px solid var(--line)' }}>
-                {n.image ? <img className="av" src={n.image} alt="" style={{ width: 42, height: 42 }} /> : <span style={{ width: 42, height: 42, borderRadius: '50%', background: color, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}><Icon size={18} /></span>}
+                {n.image ? <img decoding="async" loading="lazy" className="av" src={n.image} alt="" style={{ width: 42, height: 42 }} /> : <span style={{ width: 42, height: 42, borderRadius: '50%', background: color, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}><Icon size={18} /></span>}
                 <div className="col g4 grow"><b className="t14 w6">{n.title}</b><span className="t13 muted lh">{n.body}</span></div>
                 <div className="col g6" style={{ alignItems: 'flex-end' }}><span className="t12 muted">{timeAgo(n.created_at)}</span>{!n.read && <i style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--leaf)', display: 'block' }} />}</div>
               </Link>

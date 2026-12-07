@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Leaf, Lock, Mail, MapPin, MessageCircle, Phone, ShieldCheck, User } from 'lucide-react';
-import { AppIcon, BackButton, Checkbox, Field, Logo, Spinner } from '../components/ui';
+import { BackButton, Checkbox, Field, Logo, Spinner } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { AreaList, StateSelect, useLocationPick } from '../context/LocationContext';
+import GoogleButton, { OrLine } from '../components/GoogleButton';
 
 /** Shared frame: full-height mobile screen; centred card on the website. */
 function AuthFrame({ children, back = true }) {
@@ -13,6 +14,7 @@ function AuthFrame({ children, back = true }) {
       <div className="w-only" style={{ padding: '22px 48px' }}><Link to="/"><Logo width={160} /></Link></div>
       <div className="page" style={{ maxWidth: 480, flex: 1, paddingTop: 14, paddingBottom: 40 }}>
         {back && <div className="m-only" style={{ marginBottom: 10 }}><BackButton /></div>}
+        <Link to="/" className="m-only" aria-label="Foodstuff home" style={{ marginBottom: 18, alignSelf: 'flex-start' }}><Logo width={150} /></Link>
         <div className="col g20 auth-card">{children}</div>
       </div>
     </div>
@@ -20,6 +22,36 @@ function AuthFrame({ children, back = true }) {
 }
 
 const nextOf = (state) => state?.next || '/';
+
+/** Continue with Google: signs existing customers in; new ones add their phone number next. */
+function useGoogleSignIn(state) {
+  const { signIn } = useAuth();
+  const nav = useNavigate();
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const go = async (credential) => {
+    setError(null); setBusy(true);
+    try {
+      const r = await api('/auth/google', { method: 'POST', body: { credential } });
+      if (r.needs_phone) { nav('/signup', { state: { ...state, google: { token: r.signup_token, name: r.name, email: r.email } } }); return; }
+      signIn(r.token, r.user);
+      nav(r.user.phone_verified ? nextOf(state) : '/verify', { replace: true, state: { next: nextOf(state) } });
+    } catch (e) { setError(e.message); setBusy(false); }
+  };
+  return { go, error, busy };
+}
+
+function GoogleBlock({ state, text }) {
+  const g = useGoogleSignIn(state);
+  return (
+    <div className="col g10">
+      <GoogleButton onCredential={g.go} text={text} />
+      {g.busy && <span className="row g8 t13 muted"><Spinner dark />Signing you in…</span>}
+      {g.error && <div className="form-error">{g.error}</div>}
+      <OrLine />
+    </div>
+  );
+}
 
 /** M01 onboarding (first visit, mobile). */
 export function Onboarding() {
@@ -64,8 +96,8 @@ export function SignIn() {
 
   return (
     <AuthFrame>
-      <AppIcon size={56} />
       <div className="col g6"><span className="t28 w7">Welcome back</span><span className="t15 muted">{state?.reason || (state?.next === '/checkout' ? 'Sign in to pay for your basket.' : 'Sign in to continue shopping.')}</span></div>
+      <GoogleBlock state={state} text="signin_with" />
       <form className="col g16" onSubmit={submit}>
         <div className="seg">
           <button type="button" className={mode === 'phone' ? 'on' : ''} onClick={() => setMode('phone')}>Phone number</button>
@@ -99,6 +131,7 @@ export function SignUp() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   if (user) return <Navigate to={user.phone_verified ? nextOf(state) : '/verify'} replace state={{ next: nextOf(state) }} />;
+  if (state?.google) return <GoogleFinish state={state} />;
   const set = (k) => (e) => { setForm({ ...form, [k]: e.target.value }); setErrors({ ...errors, [k]: null }); };
 
   const submit = async (e) => {
@@ -119,6 +152,7 @@ export function SignUp() {
         <span className="t28 w7">Create your account</span>
         <span className="t15 muted lh">{state?.next === '/checkout' ? 'Your basket is saved. Create your account, verify your phone, then pay.' : 'Join thousands of Nigerian homes buying foodstuff at market prices.'}</span>
       </div>
+      <GoogleBlock state={state} text="signup_with" />
       <form className="col g14" onSubmit={submit} noValidate>
         <Field label="Full name" name="name" icon={User} autoComplete="name" value={form.name} onChange={set('name')} error={errors.name} />
         <Field label="Phone number" name="phone" icon={Phone} type="tel" autoComplete="tel" placeholder="0803 000 0000" value={form.phone} onChange={set('phone')} error={errors.phone} />
@@ -137,6 +171,55 @@ export function SignUp() {
         <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Continue — verify phone</button>
       </form>
       <p className="t14 muted" style={{ textAlign: 'center' }}>Already have an account? <Link to="/signin" state={state} className="link">Sign in</Link></p>
+    </AuthFrame>
+  );
+}
+
+/** New customer from Google: we have their name and email; riders need a phone number (verified by SMS). */
+function GoogleFinish({ state }) {
+  const { signIn } = useAuth();
+  const nav = useNavigate();
+  const L = useLocationPick();
+  const g = state.google;
+  const [phone, setPhone] = useState('');
+  const [region, setRegion] = useState(L.state);
+  const [terms, setTerms] = useState(false);
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault(); setError(null);
+    if (!terms) { setErrors({ accept_terms: 'Please accept the terms to continue.' }); return; }
+    setBusy(true);
+    try {
+      const r = await api('/auth/google/complete', { method: 'POST', body: { signup_token: g.token, phone, state: region, accept_terms: true } });
+      signIn(r.token, r.user);
+      nav('/verify', { replace: true, state: { next: nextOf(state), devOtp: r.dev_otp } });
+    } catch (err) { setError(err.message); setErrors(err.errors || {}); setBusy(false); }
+  };
+
+  return (
+    <AuthFrame>
+      <div className="steps"><i className="on" /><i /></div>
+      <div className="col g6">
+        <span className="t28 w7">Almost there, {g.name.split(' ')[0]}</span>
+        <span className="t15 muted lh">Add your phone number. Riders call it on delivery, and we’ll text you a code to confirm it.</span>
+      </div>
+      <div className="box row g10 pad t14" style={{ alignItems: 'center' }}><Mail size={18} className="leaf" /><span className="grow" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{g.email}</span><span className="pill green">Google</span></div>
+      <form className="col g14" onSubmit={submit} noValidate>
+        <Field label="Phone number" name="phone" icon={Phone} type="tel" autoComplete="tel" placeholder="0803 000 0000" value={phone} onChange={(e) => { setPhone(e.target.value); setErrors({ ...errors, phone: null }); }} error={errors.phone} autoFocus />
+        <Field label="State" icon={MapPin} error={errors.state}>
+          <StateSelect value={region} onChange={(e) => setRegion(e.target.value)} aria-label="State" />
+        </Field>
+        <Checkbox checked={terms} onChange={(v) => { setTerms(v); setErrors({ ...errors, accept_terms: null }); }}>
+          I agree to the <Link to="/legal/terms" className="w6" target="_blank">Terms &amp; Conditions</Link>, <Link to="/legal/refunds" className="w6" target="_blank">Refund Policy</Link> and <Link to="/legal/privacy" className="w6" target="_blank">Privacy Policy</Link>, and I am 18 or older.
+        </Checkbox>
+        {errors.accept_terms && <span className="ferr">{errors.accept_terms}</span>}
+        {error && <div className="form-error">{error}</div>}
+        <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Continue — verify phone</button>
+      </form>
+      <p className="t14 muted" style={{ textAlign: 'center' }}>Not you? <Link to="/signin" state={{ next: state.next }} className="link">Use another account</Link></p>
     </AuthFrame>
   );
 }

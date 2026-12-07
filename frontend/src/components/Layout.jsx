@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Heart, House, LayoutGrid, Search, ShieldCheck, ShoppingCart, Store, User, X } from 'lucide-react';
-import { Logo } from './ui';
+import { Check, Heart, House, LayoutGrid, Search, ShieldCheck, ShoppingCart, Store, User, X } from 'lucide-react';
+import { Logo, PageLoader } from './ui';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
@@ -50,7 +50,7 @@ function WebNav() {
             ? <Link to="/account" className="row g8 t14 w5 nowrap"><User size={18} />{user.name.split(' ')[0]}</Link>
             : <Link to="/signin" className="row g8 t14 w5 nowrap"><User size={18} />Sign in</Link>}
           {user && ['admin', 'support'].includes(user.role) && <Link to="/admin" className="row g8 t14 w5 nowrap"><LayoutGrid size={18} />Admin</Link>}
-          <Link to="/cart" className="btn primary sm" style={{ padding: '10px 16px' }}><ShoppingCart size={18} />Basket · {cart.count}</Link>
+          <Link to="/cart" className="btn primary sm" style={{ padding: '10px 16px' }}><ShoppingCart size={18} />Basket · <span className="cart-count" key={cart.count}>{cart.count}</span></Link>
         </div>
       </div>
       <div className="wcat">
@@ -90,7 +90,7 @@ function TabBar() {
       {tabs.map(([to, Icon, label]) => (
         <NavLink key={to} to={to} end={to === '/'}>
           <Icon size={22} />{label}
-          {label === 'Basket' && cart.count > 0 && <span className="badge">{cart.count}</span>}
+          {label === 'Basket' && cart.count > 0 && <span className="badge" key={cart.count}>{cart.count}</span>}
         </NavLink>
       ))}
     </nav>
@@ -102,8 +102,9 @@ function Toast() {
   if (!toast) return null;
   return (
     <div className="toast" role="status" key={toast.id}>
-      {toast.msg}
-      {toast.link && <Link to={toast.link} onClick={dismissToast}>View</Link>}
+      <span className="toast-check" aria-hidden="true"><Check size={14} strokeWidth={3} /></span>
+      <span className="grow">{toast.msg}</span>
+      {toast.link && <Link to={toast.link} onClick={dismissToast} className="toast-btn">View basket</Link>}
     </div>
   );
 }
@@ -120,7 +121,7 @@ export default function Layout({ tabs = true }) {
     <div className="app">
       {priv && <Seo title={priv[1]} noindex />}
       <WebNav />
-      <main className="main"><Outlet /></main>
+      <main className="main"><Suspense fallback={<PageLoader />}><div className="page-enter" key={loc.pathname}><Outlet /></div></Suspense></main>
       <Footer />
       {tabs && <TabBar />}
       <Toast />

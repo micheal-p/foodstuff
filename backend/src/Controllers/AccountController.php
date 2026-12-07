@@ -45,7 +45,21 @@ final class AccountController
     public static function addresses(): array
     {
         $u = Auth::require();
-        return ['addresses' => all('SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id DESC', [$u['id']])];
+        $list = all('SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, id DESC', [$u['id']]);
+        // Checkout opens on the address they used last time (else their default), so they never type it twice.
+        $lastAddr = null;
+        foreach (all('SELECT address_json FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 5', [$u['id']]) as $o) {
+            $a = json_decode($o['address_json'], true);
+            if (is_array($a) && empty($a['for_other'])) { $lastAddr = $a; break; }
+        }
+        $norm = fn($s) => strtolower(trim((string) $s));
+        $lastId = null;
+        if ($lastAddr) foreach ($list as $a) {
+            if ($norm($a['line']) === $norm($lastAddr['line'] ?? '') && $norm($a['city']) === $norm($lastAddr['city'] ?? '') && $a['state'] === ($lastAddr['state'] ?? null)) { $lastId = (int) $a['id']; break; }
+        }
+        $keep = ['recipient', 'phone', 'line', 'area', 'city', 'state', 'landmark', 'instructions', 'lat', 'lng'];
+        return ['addresses' => $list, 'last_used_id' => $lastId,
+            'last_address' => $lastAddr && !$lastId ? array_intersect_key($lastAddr, array_flip($keep)) : null];
     }
 
     public static function storeAddress(): array

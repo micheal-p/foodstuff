@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 final class AdminController
 {
+    public const MAX_PHOTOS = 8;
+
     /* ---------- dashboard ---------- */
     public static function dashboard(): array
     {
@@ -31,7 +33,7 @@ final class AdminController
             'open_tickets' => (int) one("SELECT COUNT(*) c FROM tickets WHERE status <> 'resolved'")['c'],
             'week' => $week,
             'top_stalls' => array_map(fn($s) => ['name' => $s['name'], 'city' => $s['city'], 'rating' => (float) $s['rating'],
-                'image' => asset_url($s['image']), 'revenue' => (int) $s['revenue']], $topStalls),
+                'image' => img_url($s['image']), 'revenue' => (int) $s['revenue']], $topStalls),
             'latest_orders' => array_map([self::class, 'orderRow'], all('SELECT * FROM orders ORDER BY id DESC LIMIT 6')),
         ];
     }
@@ -195,8 +197,8 @@ final class AdminController
         $list = array_map(function ($p) {
             $stock = (int) $p['stock'];
             $state = $p['status'] === 'draft' ? 'draft' : ($stock === 0 ? 'sold_out' : ($stock <= $p['low_stock_at'] ? 'low_stock' : 'live'));
-            return ['id' => (int) $p['id'], 'name' => $p['name'], 'slug' => $p['slug'], 'image' => asset_url($p['image']),
-                'stall' => ['short_name' => $p['short_name'], 'image' => asset_url($p['stall_image'])], 'category' => $p['category'],
+            return ['id' => (int) $p['id'], 'name' => $p['name'], 'slug' => $p['slug'], 'image' => img_url($p['image']),
+                'stall' => ['short_name' => $p['short_name'], 'image' => img_url($p['stall_image'])], 'category' => $p['category'],
                 'measure' => $p['measure'], 'price' => (int) $p['price'], 'stock' => $stock,
                 'delivery_label' => delivery_label((int) $p['delivery_min'], (int) $p['delivery_max']), 'state' => $state];
         }, $rows);
@@ -210,7 +212,7 @@ final class AdminController
         Auth::requireStaff();
         $p = one('SELECT * FROM products WHERE id = ?', [(int) $id]) ?? abort(404, 'Product not found.');
         $p['variants'] = all('SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort, id', [$p['id']]);
-        $p['images'] = array_map(fn($i) => ['path' => $i['path'], 'url' => asset_url($i['path'])],
+        $p['images'] = array_map(fn($i) => ['path' => $i['path'], 'url' => img_url($i['path'])],
             all('SELECT path FROM product_images WHERE product_id = ? ORDER BY sort', [$p['id']]));
         return ['product' => $p];
     }
@@ -229,7 +231,8 @@ final class AdminController
         $variants = array_values(array_filter((array) input('variants', []), fn($v) => trim((string) ($v['measure'] ?? '')) !== ''));
         if (!$variants) abort(422, 'Add at least one measure with a price.', ['variants' => 'Required']);
         foreach ($variants as $v) if ((int) ($v['price'] ?? 0) <= 0) abort(422, 'Every measure needs a price.', ['variants' => 'Price required']);
-        $images = array_values(array_filter((array) input('images', []), fn($p) => is_string($p) && str_starts_with($p, 'uploads/')));
+        $images = array_values(array_unique(array_filter((array) input('images', []), fn($p) => is_string($p) && str_starts_with($p, 'uploads/') && !str_contains($p, '..'))));
+        if (count($images) > self::MAX_PHOTOS) abort(422, 'A product can have up to ' . self::MAX_PHOTOS . ' photos.', ['images' => 'Too many photos']);
 
         $data = [
             'name' => $d['name'], 'stall_id' => $d['stall_id'], 'category_id' => $d['category_id'] ?? null,
@@ -303,7 +306,8 @@ final class AdminController
     {
         Auth::requireStaff(['admin']);
         $path = SupportController::upload('file', 'products') ?? abort(422, 'Choose a photo to upload.');
-        return ['path' => $path, 'url' => asset_url($path)];
+        Images::variants($path);
+        return ['path' => $path, 'url' => img_url($path)];
     }
 
     /* ---------- orders & dispatch ---------- */
@@ -314,7 +318,7 @@ final class AdminController
         $stalls = all('SELECT DISTINCT s.short_name, s.image FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$o['id']]);
         return ['id' => (int) $o['id'], 'ref' => $o['ref'], 'customer' => $user['name'] ?? '—', 'customer_phone' => $user['phone'] ?? null,
             'area' => trim(($a['area'] ?? '') . ', ' . ($a['city'] ?? ''), ', '),
-            'stalls' => array_map(fn($s) => ['short_name' => $s['short_name'], 'image' => asset_url($s['image'])], $stalls),
+            'stalls' => array_map(fn($s) => ['short_name' => $s['short_name'], 'image' => img_url($s['image'])], $stalls),
             'total' => (int) $o['total'], 'status' => $o['status'], 'status_label' => Orders::STATUS_LABELS[$o['status']] ?? $o['status'],
             'payment_status' => $o['payment_status'], 'dispatch_no' => $o['dispatch_no'], 'delivery_slot' => $o['delivery_slot'],
             'created_at' => $o['created_at']];

@@ -8,7 +8,7 @@ final class CatalogController
         return [
             'id' => (int) $s['id'], 'slug' => $s['slug'], 'name' => $s['name'], 'short_name' => $s['short_name'],
             'market' => $s['market'], 'city' => $s['city'], 'story' => $s['story'],
-            'image' => asset_url($s['image']), 'cover' => asset_url($s['cover'] ?: $s['image']),
+            'image' => img_url($s['image']), 'cover' => img_url($s['cover'] ?: $s['image'], 'lg'),
             'rating' => (float) $s['rating'], 'reviews_count' => (int) $s['reviews_count'],
             'customers_count' => (int) $s['customers_count'], 'on_time_pct' => (int) $s['on_time_pct'],
             'delivery_label' => delivery_label((int) $s['delivery_min'], (int) $s['delivery_max']),
@@ -75,7 +75,7 @@ final class CatalogController
         $variant = one('SELECT * FROM product_variants WHERE product_id = ? ORDER BY (stock > 0) DESC, sort, id LIMIT 1', [$p['id']]);
         $inStock = (int) $p['total_stock'] > 0;
         return [
-            'id' => (int) $p['id'], 'slug' => $p['slug'], 'name' => $p['name'], 'image' => asset_url($p['image']),
+            'id' => (int) $p['id'], 'slug' => $p['slug'], 'name' => $p['name'], 'image' => img_url($p['image']),
             'group_key' => $p['group_key'],
             'price' => (int) ($variant['price'] ?? $p['min_price']), 'measure' => $variant['measure'] ?? '',
             'variant_id' => $variant ? (int) $variant['id'] : null,
@@ -87,7 +87,7 @@ final class CatalogController
             'rating' => (float) $p['rating'], 'reviews_count' => (int) $p['reviews_count'],
             'category' => $p['category_name'],
             'stall' => ['id' => (int) $p['stall_id'], 'slug' => $p['stall_slug'], 'name' => $p['stall_name'],
-                'short_name' => $p['short_name'], 'image' => asset_url($p['stall_image']), 'city' => $p['stall_city']],
+                'short_name' => $p['short_name'], 'image' => img_url($p['stall_image']), 'city' => $p['stall_city']],
         ];
     }
 
@@ -119,7 +119,7 @@ final class CatalogController
             'state' => $state, 'state_served' => $state ? Locations::served($state) : true,
             'delivery' => $state && Locations::served($state) ? self::deliveryFor($stalls) : null,
             'banner' => ['badge' => 'FIRST ORDER', 'title' => 'Free delivery on your first order', 'subtitle' => 'Use code WELCOME0 at checkout',
-                'image' => asset_url('uploads/seed/hero.jpg')],
+                'image' => img_url('uploads/seed/hero.jpg', 'lg')],
         ];
     }
 
@@ -224,8 +224,9 @@ final class CatalogController
         $variants = array_map(fn($v) => ['id' => (int) $v['id'], 'measure' => $v['measure'], 'price' => (int) $v['price'],
             'bulk_price' => $v['bulk_price'] !== null ? (int) $v['bulk_price'] : null, 'stock' => (int) $v['stock'], 'in_stock' => $v['stock'] > 0],
             all('SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort, id', [$p['id']]));
-        $images = array_map(fn($i) => asset_url($i['path']), all('SELECT path FROM product_images WHERE product_id = ? ORDER BY sort', [$p['id']]));
-        if (!$images) $images = [asset_url($p['image'])];
+        $paths = array_column(all('SELECT path FROM product_images WHERE product_id = ? ORDER BY sort, id', [$p['id']]), 'path') ?: [$p['image']];
+        $images = array_map(fn($x) => img_url($x, 'lg'), $paths);
+        $thumbs = array_map(fn($x) => img_url($x, 'sm'), $paths);
         [$zoneSql, $zoneParams] = self::stateSql();
         $others = all(self::PRODUCT_SELECT . " WHERE p.group_key = ? AND p.id <> ? AND p.status = 'live' AND s.active = 1 AND $zoneSql", [$p['group_key'], $p['id'], ...$zoneParams]);
         $measure = $variants[0]['measure'] ?? null;
@@ -244,7 +245,7 @@ final class CatalogController
         return [
             'product' => self::card($p) + [
                 'description' => $p['description'], 'origin' => $p['origin'], 'ships_from' => $p['ships_from'],
-                'variants' => $variants, 'images' => $images, 'tags' => $p['tags'],
+                'variants' => $variants, 'images' => $images, 'thumbs' => $thumbs, 'tags' => $p['tags'],
                 'allow_swap' => (bool) $p['allow_swap'],
                 'restock_alert' => $u ? (bool) one('SELECT 1 FROM restock_alerts WHERE user_id = ? AND product_id = ?', [$u['id'], $p['id']]) : false,
             ],

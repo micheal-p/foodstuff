@@ -120,7 +120,7 @@ export function TicketChat() {
           {t.messages.map((m) => (
             <div key={m.id} className={`bubble ${m.is_staff ? 'in' : 'out'}`}>
               {m.body}
-              {m.image && <a href={m.image} target="_blank" rel="noreferrer"><img src={m.image} alt="Attached" /></a>}
+              {m.image && <a href={m.image} target="_blank" rel="noreferrer"><img decoding="async" loading="lazy" src={m.image} alt="Attached" /></a>}
               <div className="meta">{m.is_staff ? `${m.author} · ` : ''}{clock(m.created_at)}</div>
             </div>
           ))}

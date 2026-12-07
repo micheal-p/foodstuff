@@ -65,7 +65,7 @@ function upgrade(string $sql, bool $mysql): void
     // New columns.
     foreach ([['users', 'state', 'VARCHAR(40)'], ['addresses', 'state', "VARCHAR(40) NOT NULL DEFAULT 'Lagos'"],
         ['addresses', 'instructions', 'VARCHAR(255)'], ['addresses', 'lat', 'DECIMAL(9,6)'], ['addresses', 'lng', 'DECIMAL(9,6)'],
-        ['stalls', 'lat', 'DECIMAL(9,6)'], ['stalls', 'lng', 'DECIMAL(9,6)']] as [$t, $c, $def]) {
+        ['stalls', 'lat', 'DECIMAL(9,6)'], ['stalls', 'lng', 'DECIMAL(9,6)'], ['users', 'google_id', 'VARCHAR(64)']] as [$t, $c, $def]) {
         if (!$hasColumn($t, $c)) { db()->exec("ALTER TABLE $t ADD COLUMN $c $def"); $done[] = "$t.$c"; }
     }
     // Old delivery zones were cities; they are states now.
@@ -93,9 +93,26 @@ function upgrade(string $sql, bool $mysql): void
             if ($s) update('addresses', ['state' => $s], 'id = :id', ['id' => $a['id']]);
         }
     }
+    // New indexes (they make pages load faster as the shop grows).
+    preg_match_all('/CREATE INDEX (\w+) ON (\w+) \(([^)]+)\);/', $sql, $ix, PREG_SET_ORDER);
+    foreach ($ix as [$stmt, $name, $table]) {
+        $has = $mysql
+            ? one('SELECT COUNT(*) c FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?', [$table, $name])['c'] > 0
+            : (bool) one("SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?", [$name]);
+        if (!$has) { db()->exec($stmt); $done[] = "index $name"; }
+    }
     echo $done ? 'Upgraded: ' . implode(', ', $done) . ".\n" : "Database is up to date.\n";
 }
 
 if ($seed) {
     require __DIR__ . '/seed.php';
+}
+
+// Fast-loading WebP copies of every product and store photo (only makes the missing ones).
+if (Images::supported()) {
+    $paths = array_merge(array_column(all('SELECT path FROM product_images'), 'path'), array_column(all('SELECT image FROM products'), 'image'),
+        array_column(all('SELECT image FROM stalls'), 'image'), array_column(all('SELECT cover FROM stalls'), 'cover'), ['uploads/seed/hero.jpg', 'uploads/seed/rider.jpg']);
+    $n = 0;
+    foreach (array_unique(array_filter($paths)) as $p) if (Images::variants($p)) $n++;
+    echo "Photos ready: $n.\n";
 }

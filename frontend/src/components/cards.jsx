@@ -3,15 +3,19 @@ import { BadgeCheck, Check, MapPin, Plus, Star, Truck } from 'lucide-react';
 import { naira } from '../lib/api';
 import { lineFrom, useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../lib/api';
+import { api, prefetch } from '../lib/api';
+import { useLocationPick } from '../context/LocationContext';
 
 export function ProductCard({ p }) {
   const cart = useCart();
   const inCart = cart.qtyOf(p.variant_id) > 0;
+  const L = useLocationPick();
+  // Start loading the product page as soon as a finger or mouse is on the card, so the tap opens it instantly.
+  const warm = () => prefetch(`/products/${p.slug}?state=${encodeURIComponent(L.state)}`);
   return (
     <div className={`pc ${p.in_stock ? '' : 'oos'}`}>
-      <Link to={`/product/${p.slug}`} className="im" aria-label={p.name}>
-        <img src={p.image} alt="" loading="lazy" />
+      <Link to={`/product/${p.slug}`} className="im" aria-label={p.name} onPointerEnter={warm} onTouchStart={warm} onFocus={warm}>
+        <img decoding="async" src={p.image} alt="" loading="lazy" />
         <span className="bd">
           {p.delivers === false
             ? <span className="pill white">Not in your state yet</span>
@@ -22,10 +26,10 @@ export function ProductCard({ p }) {
       </Link>
       <div className="body">
         <Link to={`/stall/${p.stall.slug}`} className="row g6">
-          <img className="av" src={p.stall.image} alt="" style={{ width: 16, height: 16 }} />
+          <img decoding="async" loading="lazy" className="av" src={p.stall.image} alt="" style={{ width: 16, height: 16 }} />
           <span className="t12 w5 muted">{p.stall.short_name}</span>
         </Link>
-        <Link to={`/product/${p.slug}`} className="nm">{p.name}</Link>
+        <Link to={`/product/${p.slug}`} className="nm" onPointerEnter={warm} onTouchStart={warm}>{p.name}</Link>
         <span className="t12 muted">{p.measure}</span>
         <div className="row between" style={{ paddingTop: 6, marginTop: 'auto' }}>
           <span className="price">{naira(p.price)}</span>
@@ -59,7 +63,7 @@ export function StallCard({ s, onStar }) {
   return (
     <Link to={`/stall/${s.slug}`} className="stc">
       <div className="cv">
-        <img src={s.image} alt="" loading="lazy" />
+        <img decoding="async" src={s.image} alt="" loading="lazy" />
         <StarButton stall={s} onChange={(v) => onStar?.(s.id, v)} />
       </div>
       <div className="body">

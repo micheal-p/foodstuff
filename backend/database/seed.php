@@ -90,6 +90,7 @@ tx(function () use ($t, $img) {
             'delivery_zones' => $zones[$s],
         ]);
         insert('product_images', ['product_id' => $pid, 'path' => $img($image), 'sort' => 0]);
+        insert('product_images', ['product_id' => $pid, 'path' => $img($s), 'sort' => 1]); // a second photo: the store it comes from
         foreach ($vars as $k => [$measure, $price, $stock, $bulk]) {
             insert('product_variants', ['product_id' => $pid, 'measure' => $measure, 'price' => $price, 'stock' => $stock, 'bulk_price' => $bulk, 'sort' => $k]);
         }

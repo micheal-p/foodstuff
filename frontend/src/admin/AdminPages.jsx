@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bike, ImagePlus, Pencil, Plus, Search, Send, Ticket, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Bike, ChevronLeft, ChevronRight, ImagePlus, Pencil, Plus, Search, Send, Ticket, Trash2, X } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, Field, Spinner, Empty } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, naira, timeAgo, clock, dateLabel } from '../lib/api';
@@ -46,7 +46,7 @@ export function Dashboard() {
         <div className="kpi g12">
           <b className="t16">Top stores this week</b>
           {data.top_stalls.map((s) => (
-            <div key={s.name} className="row g12"><img className="av" src={s.image} alt="" style={{ width: 38, height: 38 }} /><div className="col grow"><b className="t14">{s.name}</b><span className="t12 muted">{s.city} · ★ {s.rating}</span></div><b className="t14 nowrap">{naira(s.revenue)}</b></div>
+            <div key={s.name} className="row g12"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 38, height: 38 }} /><div className="col grow"><b className="t14">{s.name}</b><span className="t12 muted">{s.city} · ★ {s.rating}</span></div><b className="t14 nowrap">{naira(s.revenue)}</b></div>
           ))}
         </div>
       </div>
@@ -69,7 +69,7 @@ function OrderTable({ orders, selected, onSelect }) {
           <tr key={o.id} className={`click ${selected === o.id ? 'sel' : ''}`} onClick={() => (onSelect ? onSelect(o.id) : nav(`/admin/orders?open=${o.id}`))}>
             <td className="w6 nowrap">#{o.ref}</td>
             <td><div className="col"><b className="w6">{o.customer}</b><span className="t12 muted">{o.area}</span></div></td>
-            <td><span className="row g4">{o.stalls.map((s) => <img key={s.short_name} className="av" src={s.image} alt={s.short_name} title={s.short_name} style={{ width: 26, height: 26 }} />)}</span></td>
+            <td><span className="row g4">{o.stalls.map((s) => <img decoding="async" loading="lazy" key={s.short_name} className="av" src={s.image} alt={s.short_name} title={s.short_name} style={{ width: 26, height: 26 }} />)}</span></td>
             <td className="num w6">{naira(o.total)}</td>
             <td className="t13 muted">{o.delivery_slot}</td>
             <td><span className={`pill ${statusPill(o.status)}`}>{o.status_label}</span></td>
@@ -109,8 +109,8 @@ export function Products() {
             <tbody>
               {data.products.map((p) => (
                 <tr key={p.id}>
-                  <td><Link to={`/admin/products/${p.id}`} className="row g12"><img className="thumb" src={p.image} alt="" style={{ width: 44, height: 44, borderRadius: 10 }} /><b className="w6">{p.name}</b></Link></td>
-                  <td><span className="row g8"><img className="av" src={p.stall.image} alt="" style={{ width: 24, height: 24 }} />{p.stall.short_name}</span></td>
+                  <td><Link to={`/admin/products/${p.id}`} className="row g12"><img decoding="async" loading="lazy" className="thumb" src={p.image} alt="" style={{ width: 44, height: 44, borderRadius: 10 }} /><b className="w6">{p.name}</b></Link></td>
+                  <td><span className="row g8"><img decoding="async" loading="lazy" className="av" src={p.stall.image} alt="" style={{ width: 24, height: 24 }} />{p.stall.short_name}</span></td>
                   <td className="muted">{p.measure}</td>
                   <td className="num w6">{naira(p.price)}</td>
                   <td className={`num ${p.stock === 0 ? 'danger w6' : p.state === 'low_stock' ? 'warn w6' : ''}`}>{p.stock}</td>
@@ -128,6 +128,9 @@ export function Products() {
 }
 
 /* ================= Add / edit product (A03) ================= */
+/** Same limit as the server (AdminController::MAX_PHOTOS). */
+const MAX_PHOTOS = 8;
+
 const blank = { name: '', stall_id: '', category_id: '', description: '', origin: '', ships_from: '', delivery_min: 1, delivery_max: 2, status: 'live', group_key: '', tags: '', low_stock_at: 10, featured: false, allow_swap: true, delivery_zones: ['Lagos', 'Ogun', 'Oyo'], variants: [{ measure: '', price: '', stock: '', bulk_price: '' }], images: [] };
 const ZONES = ['Lagos', 'Ogun', 'Oyo', 'FCT', 'Enugu', 'Rivers']; // states we deliver to (server: Locations::SERVED)
 
@@ -159,14 +162,29 @@ export function ProductEdit() {
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setErrors({ ...errors, [k]: null }); };
   const setVar = (i, k, v) => setF({ ...f, variants: f.variants.map((x, j) => (j === i ? { ...x, [k]: v } : x)) });
 
-  const upload = async (files) => {
+  const room = MAX_PHOTOS - f.images.length;
+  const upload = async (picked) => {
+    const files = picked.filter((file) => /^image\/(jpeg|png|webp)$/.test(file.type));
+    if (files.length < picked.length) setError('Only JPG, PNG or WebP photos can be added.');
+    const tooBig = files.filter((file) => file.size > 5 * 1024 * 1024);
+    if (tooBig.length) setError(`${tooBig.map((x) => x.name).join(', ')} ${tooBig.length > 1 ? 'are' : 'is'} over 5MB. Use a smaller photo.`);
+    const ok = files.filter((file) => file.size <= 5 * 1024 * 1024).slice(0, Math.max(0, room));
+    if (files.length - tooBig.length > room) setError(`A product can have up to ${MAX_PHOTOS} photos.`);
+    if (!ok.length) return;
     setUploading(true);
-    try {
-      const added = [];
-      for (const file of files) { const form = new FormData(); form.append('file', file); added.push(await api('/admin/uploads', { method: 'POST', form })); }
-      setF((x) => ({ ...x, images: [...x.images, ...added] }));
-    } catch (e) { setError(e.message); } finally { setUploading(false); }
+    const results = await Promise.allSettled(ok.map((file) => { const form = new FormData(); form.append('file', file); return api('/admin/uploads', { method: 'POST', form }); }));
+    const added = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) setError(failed.reason?.message || 'A photo didn’t upload. Try again.');
+    setF((x) => ({ ...x, images: [...x.images, ...added].slice(0, MAX_PHOTOS) }));
+    setUploading(false);
   };
+  const movePhoto = (i, to) => setF((x) => {
+    const images = [...x.images];
+    const [it] = images.splice(i, 1);
+    images.splice(Math.max(0, Math.min(images.length, to)), 0, it);
+    return { ...x, images };
+  });
 
   const save = async (status) => {
     setBusy(true); setError(null); setErrors({});
@@ -199,16 +217,26 @@ export function ProductEdit() {
           <div className="kpi g14">
             <b className="t16">Photos</b>
             <div className="imgs">
-              <label className="drop" style={{ flex: '1 1 220px' }}>
-                <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" onChange={(e) => upload([...e.target.files])} />
-                {uploading ? <Spinner dark /> : <ImagePlus size={26} className="coffee" />}
-                <b className="t14">Add photos</b><span className="t12 muted">JPG, PNG or WebP up to 5MB. The first photo is the cover.</span>
-              </label>
+              {room > 0 && (
+                <label className={`drop ${uploading ? 'busy' : ''}`} style={{ flex: '1 1 220px' }}
+                  onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); upload([...e.dataTransfer.files]); }}>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" multiple className="sr-only" disabled={uploading}
+                    onChange={(e) => { upload([...e.target.files]); e.target.value = ''; }} />
+                  {uploading ? <Spinner dark /> : <ImagePlus size={26} className="coffee" />}
+                  <b className="t14">{uploading ? 'Uploading…' : 'Add photos'}</b>
+                  <span className="t12 muted">Choose several at once or drop them here. JPG, PNG or WebP up to 5MB. {f.images.length}/{MAX_PHOTOS} added.</span>
+                </label>
+              )}
               {f.images.map((img, i) => (
-                <div key={img.path} className="it">
-                  <img className="thumb" src={img.url} alt="" style={{ width: 120, height: 120, borderRadius: 14 }} />
+                <div key={img.path} className="it photo-it">
+                  <img decoding="async" loading="lazy" className="thumb" src={img.url} alt={`Photo ${i + 1}`} style={{ width: 120, height: 120, borderRadius: 14 }} />
                   {i === 0 && <span className="pill dark" style={{ position: 'absolute', left: 8, top: 8, fontSize: 10 }}>COVER</span>}
-                  <button className="round" aria-label="Remove photo" onClick={() => setF({ ...f, images: f.images.filter((_, j) => j !== i) })}><X size={14} /></button>
+                  <button type="button" className="round" aria-label={`Remove photo ${i + 1}`} onClick={() => setF((x) => ({ ...x, images: x.images.filter((_, j) => j !== i) }))}><X size={14} /></button>
+                  <div className="photo-tools">
+                    <button type="button" aria-label={`Move photo ${i + 1} left`} disabled={i === 0} onClick={() => movePhoto(i, i - 1)}><ChevronLeft size={14} /></button>
+                    {i > 0 && <button type="button" className="t12 w6" onClick={() => movePhoto(i, 0)}>Cover</button>}
+                    <button type="button" aria-label={`Move photo ${i + 1} right`} disabled={i === f.images.length - 1} onClick={() => movePhoto(i, i + 1)}><ChevronRight size={14} /></button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -304,7 +332,7 @@ function OrderPanel({ id, onChange, onClose }) {
   const [dispatch, setDispatch] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
-  useEffect(() => { if (data) { setRider(data.order.rider_id || data.riders.find((r) => !r.busy)?.id || null); setDispatch(data.order.dispatch_no || data.next_dispatch_no); } }, [data]);
+  useEffect(() => { if (data) { setRider(data.order.rider_id || data.riders.find((r) => !r.busy)?.id || null); setDispatch(data.order.dispatch_no || data.next_dispatch_no); } }, [data?.order.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <ErrorBox error={error} />;
   if (!data) return <div className="kpi"><PageLoader /></div>;
   const o = data.order;
@@ -325,7 +353,7 @@ function OrderPanel({ id, onChange, onClose }) {
       <div className="divider" />
       {o.groups.map((g) => (
         <div key={g.stall.id} className="col g6">
-          <span className="row g8 t13 w6 coffee"><img className="av" src={g.stall.image} alt="" style={{ width: 22, height: 22 }} />{g.stall.name}</span>
+          <span className="row g8 t13 w6 coffee"><img decoding="async" loading="lazy" className="av" src={g.stall.image} alt="" style={{ width: 22, height: 22 }} />{g.stall.name}</span>
           {g.items.map((it, i) => <span key={i} className="t13">{it.qty} × {it.name} <span className="muted">({it.measure})</span></span>)}
         </div>
       ))}
@@ -421,7 +449,7 @@ function TicketPanel({ id, onChange }) {
         {t.messages.map((m) => (
           <div key={m.id} className={`bubble ${m.is_staff ? 'out' : 'in'}`}>
             {m.body}
-            {m.image && <a href={m.image} target="_blank" rel="noreferrer"><img src={m.image} alt="Customer photo" /></a>}
+            {m.image && <a href={m.image} target="_blank" rel="noreferrer"><img decoding="async" loading="lazy" src={m.image} alt="Customer photo" /></a>}
             <div className="meta">{m.author} · {clock(m.created_at)}</div>
           </div>
         ))}
@@ -452,7 +480,7 @@ export function AdminStalls() {
       <div className="tablewrap">{!data ? <PageLoader /> : (
         <table className="stack"><thead><tr><th>Store</th><th>Market</th><th>Rating</th><th>Delivery</th><th className="num">Products</th></tr></thead>
           <tbody>{data.stalls.map((s) => (
-            <tr key={s.id}><td><Link to={`/stall/${s.slug}`} className="row g10"><img className="av" src={s.image} alt="" style={{ width: 36, height: 36 }} /><b>{s.name}</b></Link></td><td className="muted">{s.market}, {s.city}</td><td>★ {s.rating} <span className="muted">({s.reviews_count})</span></td><td>{s.delivery_label}</td><td className="num">{s.products_count}</td></tr>
+            <tr key={s.id}><td><Link to={`/stall/${s.slug}`} className="row g10"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 36, height: 36 }} /><b>{s.name}</b></Link></td><td className="muted">{s.market}, {s.city}</td><td>★ {s.rating} <span className="muted">({s.reviews_count})</span></td><td>{s.delivery_label}</td><td className="num">{s.products_count}</td></tr>
           ))}</tbody></table>
       )}</div>
     </>

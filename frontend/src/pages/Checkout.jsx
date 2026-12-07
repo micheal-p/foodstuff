@@ -62,9 +62,13 @@ export default function Checkout() {
     if (!user) { setAddresses(null); return; }
     api('/me/addresses').then((d) => {
       setAddresses(d.addresses);
-      if (d.addresses.length && !d.addresses.some((a) => a.id === addressId)) setAddressId((d.addresses.find((a) => a.is_default) || d.addresses[0]).id);
+      // Prefilled every time: the address used last time, else the default one.
+      if (d.addresses.length && !d.addresses.some((a) => a.id === addressId)) {
+        setAddressId((d.addresses.find((a) => a.id === d.last_used_id) || d.addresses.find((a) => a.is_default) || d.addresses[0]).id);
+      }
       if (!d.addresses.length) setNewAddr(true);
-      setAddr((a) => ({ ...a, recipient: a.recipient || user.name, phone: a.phone || user.phone }));
+      const last = !draft.address?.line && d.last_address;
+      setAddr((a) => ({ ...a, ...(last ? { ...last, pinned: last.lat != null } : {}), recipient: a.recipient || user.name, phone: a.phone || user.phone }));
     }).catch(() => setNewAddr(true));
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -243,10 +247,10 @@ export default function Checkout() {
             <b className="t18">Order summary</b>
             {quote?.groups.map((g) => (
               <div key={g.stall.id} className="col g10">
-                <span className="row g8 t13 w6 coffee"><img className="av" src={g.stall.image} alt="" style={{ width: 22, height: 22 }} />{g.stall.name}<span className="grow" /><span className="t12 leaf w5">{g.delivery_label}</span></span>
+                <span className="row g8 t13 w6 coffee"><img decoding="async" loading="lazy" className="av" src={g.stall.image} alt="" style={{ width: 22, height: 22 }} />{g.stall.name}<span className="grow" /><span className="t12 leaf w5">{g.delivery_label}</span></span>
                 {g.items.map((it) => (
                   <div key={it.variant_id} className="row g12">
-                    <img className="thumb" src={it.image} alt="" style={{ width: 48, height: 48 }} />
+                    <img decoding="async" loading="lazy" className="thumb" src={it.image} alt="" style={{ width: 48, height: 48 }} />
                     <div className="col grow"><b className="t14 w6">{it.name}</b><span className="t12 muted">{it.measure} × {it.qty}</span></div>
                     <b className="t14 nowrap">{naira(it.line_total)}</b>
                   </div>

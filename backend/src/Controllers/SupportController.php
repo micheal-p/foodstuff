@@ -15,6 +15,7 @@ final class SupportController
         $info = @getimagesize($f['tmp_name']);
         $ext = match ($info['mime'] ?? '') { 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', default => null };
         if (!$ext) abort(422, 'Upload a JPG, PNG or WebP photo.');
+        if ($info[0] * $info[1] > 30_000_000) abort(422, 'That photo is too large. Use one under 30 megapixels.');
         $rel = "uploads/$dir/" . date('Ym') . '/' . bin2hex(random_bytes(10)) . ".$ext";
         $abs = BASE_PATH . '/public/' . $rel;
         if (!is_dir(dirname($abs))) mkdir(dirname($abs), 0775, true);

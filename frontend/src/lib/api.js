@@ -4,7 +4,7 @@ const TOKEN_KEY = 'fs_token';
 
 export const tokenStore = {
   get: () => { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } },
-  set: (t) => { try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ } },
+  set: (t) => { cache.clear(); try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ } },
 };
 
 export class ApiError extends Error {
@@ -40,6 +40,31 @@ export async function api(path, { method = 'GET', body, form, signal } = {}) {
     throw new ApiError(res.status, data.message || 'Something went wrong.', data.errors || {});
   }
   return data;
+}
+
+/*
+ * Page data kept in memory for this visit, so going back to a page (or opening one we fetched ahead
+ * on hover / touch) shows instantly while a fresh copy loads in the background.
+ * Keyed by the signed-in account, so one person never sees another's data.
+ */
+const cache = new Map();
+const MAX_CACHED = 80;
+const cacheKey = (path) => `${(tokenStore.get() || '').slice(-12)}|${path}`;
+export const cached = (path) => cache.get(cacheKey(path))?.data;
+export function remember(path, data) {
+  cache.delete(cacheKey(path));
+  cache.set(cacheKey(path), { data, at: Date.now() });
+  if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
+}
+export const forgetAll = () => cache.clear();
+const inflight = new Map();
+
+/** Fetch a page's data ahead of time (e.g. when a finger touches a product card). */
+export function prefetch(path) {
+  const k = cacheKey(path);
+  const hit = cache.get(k);
+  if ((hit && Date.now() - hit.at < 30_000) || inflight.has(k)) return;
+  inflight.set(k, api(path).then((d) => remember(path, d)).catch(() => {}).finally(() => inflight.delete(k)));
 }
 
 export const naira = (n) => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');

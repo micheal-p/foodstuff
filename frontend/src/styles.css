@@ -231,8 +231,11 @@ img { display: block; max-width: 100%; }
 .sheet .grab { width: 44px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 14px; }
 @keyframes up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 156px; z-index: 100; background: var(--esp); color: #fff; padding: 12px 18px; border-radius: 14px; font-size: 14px; font-weight: 500; box-shadow: var(--shadow); display: flex; gap: 10px; align-items: center; animation: up .2s ease; max-width: calc(100vw - 32px); }
-.toast a { color: #9BE0A4; font-weight: 600; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: 156px; z-index: 100; background: var(--esp); color: #fff; padding: 12px 18px; border-radius: 14px; font-size: 14px; font-weight: 500; box-shadow: var(--shadow); display: flex; gap: 10px; align-items: center; animation: toast-in .28s cubic-bezier(.2,.9,.3,1.2); max-width: calc(100vw - 32px); }
+@keyframes toast-in { from { transform: translate(-50%, 16px) scale(.96); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+.toast { gap: 12px; padding: 10px 10px 10px 14px; width: max-content; max-width: min(420px, calc(100vw - 32px)); line-height: 1.35; }
+.toast-check { width: 24px; height: 24px; border-radius: 50%; background: var(--leaf); display: grid; place-items: center; flex: none; }
+.toast .toast-btn { flex: none; background: #fff; color: var(--esp); font-size: 13px; font-weight: 700; padding: 8px 12px; border-radius: 10px; white-space: nowrap; }
 
 /* ---------- misc ---------- */
 .skeleton { background: linear-gradient(90deg, var(--latte) 25%, #fff 50%, var(--latte) 75%); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: 16px; }
@@ -334,7 +337,7 @@ tr.click:hover td, tr.sel td { background: #FDF8F2; }
 .drop { border: 2px dashed var(--caramel); background: #FDF8F2; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; cursor: pointer; }
 .imgs { display: flex; gap: 10px; flex-wrap: wrap; }
 .imgs .it { position: relative; }
-.imgs .it button { position: absolute; top: 6px; right: 6px; }
+.imgs .it > .round { position: absolute; top: 6px; right: 6px; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 @media (min-width: 1000px) {
   .adm { grid-template-columns: 250px minmax(0, 1fr); }
@@ -481,3 +484,64 @@ tr.changed td { background: #FFF8EC; }
 .save-bar.show { opacity: 1; pointer-events: auto; transform: none; }
 .save-bar .btn.soft { background: rgba(255,255,255,.14); color: #fff; }
 .box.surge-on { border-color: #F1C27A; background: #FFF8EC; }
+
+/* ---------- product photo gallery ---------- */
+.gallery { position: relative; overflow: hidden; background: var(--latte); }
+.gallery.rounded { border-radius: 24px; }
+.gallery.dim img { filter: grayscale(.4); }
+.gallery-track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; outline: none; }
+.gallery-track::-webkit-scrollbar { display: none; }
+.gallery-track img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: center; scroll-snap-stop: always; user-select: none; }
+.gallery-track:focus-visible { box-shadow: inset 0 0 0 3px var(--leaf); }
+.gallery-bar { position: absolute; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; padding: 14px 16px; background: linear-gradient(180deg, rgba(42,23,14,.45), rgba(42,23,14,0)); pointer-events: none; }
+.gallery-bar > * { pointer-events: auto; }
+.gallery-dots { position: absolute; bottom: 12px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; pointer-events: none; }
+.gallery-dots span { width: 7px; height: 7px; border-radius: 99px; background: rgba(255,255,255,.6); box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: width .25s, background .25s; }
+.gallery-dots span.on { width: 20px; background: #fff; }
+.gallery-count { position: absolute; bottom: 10px; right: 12px; background: rgba(42,23,14,.6); color: #fff; font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 99px; }
+.gallery-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.92); color: var(--esp); display: none; align-items: center; justify-content: center; box-shadow: var(--shadow); opacity: 0; transition: opacity .2s, transform .15s; }
+.gallery-arrow.prev { left: 12px; } .gallery-arrow.next { right: 12px; }
+.gallery-arrow:active { transform: translateY(-50%) scale(.92); }
+@media (hover: hover) { .gallery-arrow { display: flex; } .gallery:hover .gallery-arrow, .gallery-arrow:focus-visible { opacity: 1; } }
+.gallery-thumb { width: 84px; height: 84px; border-radius: 14px; overflow: hidden; opacity: .6; outline: 2px solid transparent; outline-offset: 2px; transition: opacity .2s, outline-color .2s; }
+.gallery-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.gallery-thumb.on, .gallery-thumb:hover { opacity: 1; }
+.gallery-thumb.on { outline-color: var(--brown); }
+
+/* ---------- motion: small touches so pages feel alive (all off with "reduce motion") ---------- */
+.page-enter { animation: page-in .3s ease-out both; }
+/* opacity only: a moving wrapper would shift the page's fixed bars while it plays */
+@keyframes page-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.grid > .pc, .hscroll > .pc, .grid > .stc, .hscroll > .stc { animation: rise .45s cubic-bezier(.2,.7,.3,1) both; }
+.grid > :nth-child(2), .hscroll > :nth-child(2) { animation-delay: .04s; }
+.grid > :nth-child(3), .hscroll > :nth-child(3) { animation-delay: .08s; }
+.grid > :nth-child(4), .hscroll > :nth-child(4) { animation-delay: .12s; }
+.grid > :nth-child(5), .hscroll > :nth-child(5) { animation-delay: .16s; }
+.grid > :nth-child(n+6), .hscroll > :nth-child(n+6) { animation-delay: .2s; }
+.pc, .stc { transition: transform .25s cubic-bezier(.2,.7,.3,1), box-shadow .25s; }
+.pc .im img, .stc .cv img { transition: transform .5s cubic-bezier(.2,.7,.3,1); }
+@media (hover: hover) {
+  .pc:hover, .stc:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(42,23,14,.12); }
+  .pc:hover .im img, .stc:hover .cv img { transform: scale(1.04); }
+}
+.add { transition: transform .15s, background .2s; }
+.add:active { transform: scale(.88); }
+.add.done { animation: pop .35s cubic-bezier(.2,.9,.3,1.4); }
+.tabbar .badge, .cart-count { display: inline-block; animation: pop .35s cubic-bezier(.2,.9,.3,1.4); }
+@keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.ibtn, .chip, .tabbar a { transition: transform .12s, background .2s, color .2s; }
+.ibtn:active, .chip:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) { .page-enter, .pc, .stc, .tabbar .badge, .cart-count, .add.done { animation: none !important; } .pc:hover, .stc:hover { transform: none; } }
+
+/* admin: product photo tools */
+.photo-it .photo-tools { position: absolute; left: 6px; right: 6px; bottom: 6px; display: flex; justify-content: space-between; gap: 4px; }
+.photo-tools button { background: rgba(255,255,255,.94); color: var(--esp); border-radius: 8px; min-width: 26px; height: 26px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.photo-tools button:disabled { opacity: .35; }
+.drop.busy { opacity: .7; pointer-events: none; }
+
+/* Continue with Google */
+.google-btn { display: flex; justify-content: center; width: 100%; }
+.or-line { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
+.or-line::before, .or-line::after { content: ''; flex: 1; height: 1px; background: var(--line, #E9DCCD); }
+.imgs .photo-it { align-self: flex-start; width: 120px; height: 120px; }
