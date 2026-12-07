@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /checkout
+Disallow: /cart
+Disallow: /orders
+Disallow: /payment
+Disallow: /support
+Disallow: /notifications
+Disallow: /verify
+Disallow: /api/
+
+Sitemap: https://foodstuff.ng/sitemap.xml

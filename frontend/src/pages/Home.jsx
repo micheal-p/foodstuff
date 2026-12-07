@@ -1,16 +1,20 @@
 import { Link } from 'react-router-dom';
-import { Bell, ChevronDown, Headset, Leaf, MapPin, Repeat, ShieldCheck, SlidersHorizontal, Truck } from 'lucide-react';
+import { Bell, Headset, Leaf, Repeat, ShieldCheck, SlidersHorizontal, Truck } from 'lucide-react';
 import { useApi, ErrorBox } from '../components/ui';
 import { ProductCard, StallCard, Skeletons } from '../components/cards';
 import { SearchBox, useUnread } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
+import { DeliverTo, NotServedBanner, useLocationPick } from '../context/LocationContext';
+import { useSeo } from '../lib/seo';
 
 export default function Home() {
   const { user } = useAuth();
   const unread = useUnread();
-  const { data, error, reload, setData } = useApi('/home', [user?.id]);
+  const L = useLocationPick();
+  const { data, error, reload, setData } = useApi(`/home?state=${encodeURIComponent(L.state)}`, [user?.id]);
   const onStar = (id, v) => setData((d) => ({ ...d, stalls: d.stalls.map((s) => (s.id === id ? { ...s, starred: v } : s)) }));
   const stalls = data?.stalls || [];
+  useSeo({ path: '/', keywords: ['buy rice online Nigeria', '50kg bag of rice price', 'beans price', 'garri price', 'palm oil price', 'yam delivery', 'fresh pepper', `foodstuff ${L.state}`] });
 
   return (
     <>
@@ -18,16 +22,14 @@ export default function Home() {
       <div className="m-only">
         <div className="page col g16" style={{ paddingTop: 14 }}>
           <div className="row between">
-            <div className="col g4">
-              <span className="row g4 t12 muted"><MapPin size={14} className="leaf" />Deliver to</span>
-              <span className="row g4 t16 w7">{user?.city || 'Lagos'} <ChevronDown size={16} /></span>
-            </div>
+            <DeliverTo />
             <Link to={user ? '/notifications' : '/signin'} className="ibtn" aria-label="Notifications"><Bell size={20} />{unread > 0 && <span className="dot" />}</Link>
           </div>
           <div className="row g10">
             <div className="grow"><SearchBox /></div>
             <Link to="/market" className="ibtn dark" style={{ width: 50, height: 50, borderRadius: 16 }} aria-label="Filters"><SlidersHorizontal size={20} /></Link>
           </div>
+          <NotServedBanner />
           {data && (
             <div className="promo" style={{ backgroundImage: `url(${data.banner.image})` }}>
               <div className="txt"><span className="pill solid">{data.banner.badge}</span><b>{data.banner.title}</b><span className="t12 w5" style={{ color: 'var(--latte)' }}>{data.banner.subtitle}</span></div>
@@ -40,10 +42,10 @@ export default function Home() {
             </div>
           )}
           <div>
-            <div className="sec-h"><h3>{stalls.some((s) => s.starred) ? 'Your mamas' : 'Meet the mamas'}</h3><Link to="/stalls">See all</Link></div>
-            <div className="mamas">
+            <div className="sec-h"><h3>{stalls.some((s) => s.starred) ? 'Your stores' : 'Shop by store'}</h3><Link to="/stores">See all</Link></div>
+            <div className="stores-row">
               {stalls.map((s) => (
-                <Link key={s.id} to={`/stall/${s.slug}`} className="mama">
+                <Link key={s.id} to={`/stall/${s.slug}`} className="store-chip">
                   <span className={`ring ${s.starred ? 'on' : ''}`}><img className="av" src={s.image} alt="" style={{ width: 62, height: 62 }} /></span>
                   {s.short_name}
                 </Link>
@@ -64,25 +66,26 @@ export default function Home() {
           <div className="whero" style={{ backgroundImage: 'url(/uploads/seed/hero.jpg)' }}>
             <div className="txt">
               <span className="pill" style={{ background: 'rgba(255,255,255,.14)', color: '#fff' }}><Leaf size={14} />Fresh from Nigerian markets</span>
-              <h1>Your market mamas, delivered.</h1>
-              <p className="t18 lh" style={{ color: 'var(--latte)' }}>Shop rice, beans, pepper and fresh produce from trusted stalls across Lagos, Ibadan, Abuja and Enugu.</p>
+              <h1>Fresh from the market, delivered.</h1>
+              <p className="t18 lh" style={{ color: 'var(--latte)' }}>Shop rice, beans, pepper and fresh produce from trusted stores at market prices, delivered across Lagos, Ogun, Oyo, Abuja, Enugu and Port Harcourt.</p>
               <div className="row g12">
                 <Link to="/market" className="btn green">Start shopping</Link>
-                <Link to="/stalls" className="btn" style={{ background: 'rgba(255,255,255,.1)', color: '#fff', border: '1px solid rgba(255,255,255,.35)' }}>Meet the mamas</Link>
+                <Link to="/stores" className="btn" style={{ background: 'rgba(255,255,255,.1)', color: '#fff', border: '1px solid rgba(255,255,255,.35)' }}>Browse stores</Link>
               </div>
             </div>
           </div>
           <div className="perks">
             {[[Truck, 'Delivery in 1–3 days', 'Same day in Ibadan'], [ShieldCheck, 'Pay safely with Paystack', 'Card, transfer or USSD'],
-              [Repeat, 'Sold out? We swap', 'Another mama fills your order'], [Headset, 'Real humans on support', 'Chat 7am – 10pm daily']].map(([Icon, a, b]) => (
+              [Repeat, 'Sold out? We swap', 'Another store fills your order'], [Headset, 'Real humans on support', 'Chat 7am – 10pm daily']].map(([Icon, a, b]) => (
               <div key={a} className="box row g14" style={{ padding: 18 }}>
                 <span className="ibtn" style={{ background: 'var(--leafsoft)', border: 0, color: 'var(--leaf)' }}><Icon size={20} /></span>
                 <div className="col"><b>{a}</b><span className="t13 muted">{b}</span></div>
               </div>
             ))}
           </div>
+          <NotServedBanner style={{ marginTop: 24 }} />
           <section className="section">
-            <div className="sec-h"><h2>{stalls.some((s) => s.starred) ? 'Your mamas' : 'Meet the mamas'}</h2><Link to="/stalls">All stalls →</Link></div>
+            <div className="sec-h"><h2>{stalls.some((s) => s.starred) ? 'Your stores' : 'Shop by store'}</h2><Link to="/stores">All stores →</Link></div>
             <div className="sgrid">{data ? stalls.slice(0, 4).map((s) => <StallCard key={s.id} s={s} onStar={onStar} />) : <Skeletons n={4} h={240} />}</div>
           </section>
           <section className="section">

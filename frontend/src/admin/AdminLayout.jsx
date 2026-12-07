@@ -4,13 +4,14 @@ import { Bike, Home, LayoutGrid, LogOut, Package, ShoppingCart, Store, Ticket, U
 import { Logo } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, initials } from '../lib/api';
+import { Seo } from '../lib/seo';
 
 const NAV = [
   ['/admin', LayoutGrid, 'Dashboard', null, true],
   ['/admin/products', Package, 'Products'],
   ['/admin/orders', ShoppingCart, 'Orders & dispatch', 'orders'],
   ['/admin/tickets', Ticket, 'Support tickets', 'tickets'],
-  ['/admin/stalls', Store, 'Stalls (mamas)'],
+  ['/admin/stalls', Store, 'Stores'],
   ['/admin/riders', Bike, 'Riders'],
   ['/admin/customers', Users, 'Customers'],
 ];
@@ -25,6 +26,8 @@ export default function AdminLayout() {
     <NavLink key={to} to={to} end={end}><Icon size={18} />{label}{key && counts[key] > 0 && <span className="cnt">{counts[key]}</span>}</NavLink>
   ));
   return (
+    <>
+    <Seo title="Admin" noindex />
     <div className="adm">
       <aside className="side">
         <Link to="/admin" style={{ padding: '4px 8px 24px' }}><Logo width={150} color="#fff" /></Link>
@@ -43,5 +46,6 @@ export default function AdminLayout() {
         <main className="amain"><Outlet /></main>
       </div>
     </div>
+    </>
   );
 }

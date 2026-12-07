@@ -13,7 +13,9 @@ export function ProductCard({ p }) {
       <Link to={`/product/${p.slug}`} className="im" aria-label={p.name}>
         <img src={p.image} alt="" loading="lazy" />
         <span className="bd">
-          {p.in_stock
+          {p.delivers === false
+            ? <span className="pill white">Not in your state yet</span>
+            : p.in_stock
             ? <span className="pill white"><Truck size={12} />{p.delivery_label}</span>
             : <span className="pill red" style={{ background: '#fff' }}>Sold out</span>}
         </span>
@@ -27,9 +29,9 @@ export function ProductCard({ p }) {
         <span className="t12 muted">{p.measure}</span>
         <div className="row between" style={{ paddingTop: 6, marginTop: 'auto' }}>
           <span className="price">{naira(p.price)}</span>
-          {p.in_stock
+          {p.in_stock && p.delivers !== false
             ? <button className={`add ${inCart ? 'done' : ''}`} aria-label={`Add ${p.name} to basket`} onClick={() => cart.add(lineFrom(p))}>{inCart ? <Check size={16} /> : <Plus size={16} />}</button>
-            : <Link to={`/product/${p.slug}`} className="t12 w6 leaf">Other mamas</Link>}
+            : <Link to={`/product/${p.slug}`} className="t12 w6 leaf">{p.in_stock ? 'View' : 'Other stores'}</Link>}
         </div>
       </div>
     </div>
@@ -41,14 +43,14 @@ export function StarButton({ stall, onChange, className = 'follow' }) {
   const nav = useNavigate();
   const toggle = async (e) => {
     e.preventDefault(); e.stopPropagation();
-    if (!user) { nav('/signin', { state: { next: window.location.pathname, reason: 'Sign in to star your favourite mamas.' } }); return; }
+    if (!user) { nav('/signin', { state: { next: window.location.pathname, reason: 'Sign in to save your favourite stores.' } }); return; }
     const prev = stall.starred;
     onChange?.(!prev);
     try { const r = await api(`/stalls/${stall.id}/star`, { method: 'POST' }); onChange?.(r.starred); } catch { onChange?.(prev); }
   };
   return (
     <button className={className} onClick={toggle} aria-pressed={stall.starred}>
-      <Star size={14} fill={stall.starred ? 'currentColor' : 'none'} />{stall.starred ? 'Starred' : 'Star stall'}
+      <Star size={14} fill={stall.starred ? 'currentColor' : 'none'} />{stall.starred ? 'Starred' : 'Save store'}
     </button>
   );
 }

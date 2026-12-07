@@ -8,6 +8,7 @@ CREATE TABLE users (
   email VARCHAR(191) UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'customer',      -- customer | admin | support
+  state VARCHAR(40),
   city VARCHAR(120),
   phone_verified_at VARCHAR(32),
   wallet_balance INTEGER NOT NULL DEFAULT 0,          -- naira
@@ -66,7 +67,7 @@ CREATE TABLE products (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   stall_id INTEGER NOT NULL,
   category_id INTEGER,
-  group_key VARCHAR(120) NOT NULL,                    -- same item across stalls, e.g. "palm-oil-5l"
+  group_key VARCHAR(120) NOT NULL,                    -- same item across stores, e.g. "palm-oil-5l"
   name VARCHAR(160) NOT NULL,
   slug VARCHAR(191) NOT NULL UNIQUE,
   description TEXT,
@@ -75,7 +76,7 @@ CREATE TABLE products (
   ships_from VARCHAR(160),
   delivery_min INTEGER NOT NULL DEFAULT 1,
   delivery_max INTEGER NOT NULL DEFAULT 2,
-  delivery_zones VARCHAR(255),
+  delivery_zones VARCHAR(255),                        -- states, e.g. "Lagos,Ogun,Oyo"
   tags VARCHAR(255),
   status VARCHAR(20) NOT NULL DEFAULT 'live',         -- live | draft
   featured INTEGER NOT NULL DEFAULT 0,
@@ -127,6 +128,7 @@ CREATE TABLE addresses (
   line VARCHAR(255) NOT NULL,
   area VARCHAR(120),
   city VARCHAR(80) NOT NULL,
+  state VARCHAR(40) NOT NULL DEFAULT 'Lagos',
   landmark VARCHAR(255),
   is_default INTEGER NOT NULL DEFAULT 0,
   created_at VARCHAR(32) NOT NULL
@@ -201,7 +203,7 @@ CREATE TABLE order_events (
 CREATE TABLE notifications (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL,
-  kind VARCHAR(20) NOT NULL,                          -- order | mama | offer | ticket | payment
+  kind VARCHAR(20) NOT NULL,                          -- order | store | offer | ticket | payment
   title VARCHAR(160) NOT NULL,
   body VARCHAR(255) NOT NULL,
   link VARCHAR(255),

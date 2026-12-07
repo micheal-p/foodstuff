@@ -22,7 +22,7 @@ final class Orders
      * Price a basket on the server. Prices from the client are never trusted.
      * @param array $items [['variant_id' => int, 'qty' => int], ...]
      */
-    public static function quote(array $items, ?string $promo, ?array $user): array
+    public static function quote(array $items, ?string $promo, ?array $user, ?string $state = null): array
     {
         $qtys = [];
         foreach ($items as $it) {
@@ -34,23 +34,24 @@ final class Orders
 
         $in = implode(',', array_fill(0, count($qtys), '?'));
         $rows = all("SELECT v.id variant_id, v.measure, v.price, v.stock, p.id product_id, p.name, p.slug, p.image,
-                p.status, p.delivery_min, p.delivery_max, s.id stall_id, s.name stall_name, s.short_name, s.image stall_image, s.slug stall_slug, s.active
+                p.status, p.delivery_min, p.delivery_max, p.delivery_zones, s.id stall_id, s.name stall_name, s.short_name, s.image stall_image, s.slug stall_slug, s.active
             FROM product_variants v JOIN products p ON p.id = v.product_id JOIN stalls s ON s.id = p.stall_id
             WHERE v.id IN ($in)", array_keys($qtys));
 
         $groups = []; $subtotal = 0; $problems = [];
         foreach ($rows as $r) {
             $qty = $qtys[$r['variant_id']];
-            $available = $r['status'] === 'live' && $r['active'] && $r['stock'] >= $qty;
+            $delivers = Locations::delivers($r['delivery_zones'], $state);
+            $available = $r['status'] === 'live' && $r['active'] && $r['stock'] >= $qty && $delivers;
             if (!$available) {
                 $problems[] = ['variant_id' => (int) $r['variant_id'], 'name' => $r['name'],
-                    'message' => $r['stock'] > 0 ? "Only {$r['stock']} left" : 'Sold out'];
+                    'message' => !$delivers ? "{$r['short_name']} doesn't deliver to $state yet" : ($r['stock'] > 0 ? "Only {$r['stock']} left" : 'Sold out')];
             }
             $line = [
                 'variant_id' => (int) $r['variant_id'], 'product_id' => (int) $r['product_id'],
                 'name' => $r['name'], 'slug' => $r['slug'], 'measure' => $r['measure'],
                 'image' => asset_url($r['image']), 'price' => (int) $r['price'], 'qty' => $qty,
-                'line_total' => (int) $r['price'] * $qty, 'stock' => (int) $r['stock'], 'available' => $available,
+                'line_total' => (int) $r['price'] * $qty, 'stock' => (int) $r['stock'], 'available' => $available, 'delivers' => $delivers,
             ];
             $sid = (int) $r['stall_id'];
             $groups[$sid] ??= ['stall' => ['id' => $sid, 'name' => $r['stall_name'], 'short_name' => $r['short_name'],
@@ -98,15 +99,15 @@ final class Orders
             'promo' => $promoInfo,
             'problems' => $problems,
             'item_count' => array_sum($qtys),
+            'state' => $state,
         ];
     }
 
     public static function create(array $user, array $input): array
     {
-        $quote = self::quote($input['items'] ?? [], $input['promo_code'] ?? null, $user);
-        if ($quote['problems']) abort(409, 'Some items in your basket are no longer available.', ['problems' => $quote['problems']]);
-
         $address = self::resolveAddress($user, $input);
+        $quote = self::quote($input['items'] ?? [], $input['promo_code'] ?? null, $user, $address['state']);
+        if ($quote['problems']) abort(409, 'Some items in your basket can’t be delivered right now.', ['problems' => $quote['problems']]);
         $method = ($input['payment_method'] ?? 'paystack') === 'wallet' ? 'wallet' : 'paystack';
         if ($method === 'wallet' && $user['wallet_balance'] < $quote['total']) abort(422, 'Your wallet balance is not enough for this order.');
 
@@ -140,15 +141,16 @@ final class Orders
             if (!$a) abort(422, 'Choose a delivery address.');
         } else {
             $a = $input['address'] ?? [];
-            foreach (['recipient', 'phone', 'line', 'city'] as $f) {
+            foreach (['recipient', 'phone', 'line', 'city', 'state'] as $f) {
                 if (empty(trim((string) ($a[$f] ?? '')))) abort(422, 'Please complete your delivery address.', ["address.$f" => 'Required']);
             }
             $a = array_map(fn($v) => is_string($v) ? mb_substr(trim($v), 0, 255) : $v,
-                array_intersect_key($a, array_flip(['label', 'recipient', 'phone', 'line', 'area', 'city', 'landmark'])));
+                array_intersect_key($a, array_flip(['label', 'recipient', 'phone', 'line', 'area', 'city', 'state', 'landmark'])));
+            if (!Locations::served($a['state'])) abort(422, "We don't deliver to {$a['state']} yet.", ['address.state' => 'Not served yet']);
             if (!empty($input['save_address'])) {
                 insert('addresses', [
                     'user_id' => $user['id'], 'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'],
-                    'phone' => $a['phone'], 'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'],
+                    'phone' => $a['phone'], 'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'state' => $a['state'],
                     'landmark' => $a['landmark'] ?? null,
                     'is_default' => one('SELECT id FROM addresses WHERE user_id = ?', [$user['id']]) ? 0 : 1, 'created_at' => now(),
                 ]);
@@ -156,7 +158,8 @@ final class Orders
         }
         return [
             'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'], 'phone' => $a['phone'],
-            'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'landmark' => $a['landmark'] ?? null,
+            'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'state' => $a['state'] ?? 'Lagos',
+            'landmark' => $a['landmark'] ?? null,
         ];
     }
 
@@ -183,7 +186,7 @@ final class Orders
             $total = '₦' . number_format((int) $fresh['total']);
             Notify::user((int) $fresh['user_id'], 'payment', 'Payment confirmed', "$total received via $via for #{$fresh['ref']}.", "/orders/{$fresh['ref']}");
             foreach (all('SELECT DISTINCT s.short_name, s.image FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$order['id']]) as $s) {
-                Notify::user((int) $fresh['user_id'], 'mama', "{$s['short_name']} is packing your basket",
+                Notify::user((int) $fresh['user_id'], 'store', "{$s['short_name']} is packing your basket",
                     "“Thank you my dear! I’ll pick the best for you.”", "/orders/{$fresh['ref']}", $s['image']);
             }
             $user = one('SELECT phone FROM users WHERE id = ?', [$fresh['user_id']]);

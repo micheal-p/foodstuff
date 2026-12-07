@@ -103,7 +103,7 @@ final class AdminController
             'delivery_min' => $d['delivery_min'], 'delivery_max' => $d['delivery_max'], 'status' => $d['status'] ?? 'live',
             'group_key' => slugify($d['group_key'] ?? '') ?: slugify($d['name']), 'tags' => $d['tags'] ?? null,
             'low_stock_at' => $d['low_stock_at'] ?? 10, 'featured' => input('featured') ? 1 : 0, 'allow_swap' => input('allow_swap', true) ? 1 : 0,
-            'delivery_zones' => implode(',', array_map('strval', (array) input('delivery_zones', []))),
+            'delivery_zones' => implode(',', array_values(array_filter(array_map('strval', (array) input('delivery_zones', [])), [Locations::class, 'isState']))),
             'image' => $images[0] ?? null,
         ];
         $pid = tx(function () use ($id, $data, $variants, $images) {
@@ -146,7 +146,7 @@ final class AdminController
     {
         $p = one('SELECT p.name, p.slug, p.image, s.short_name FROM products p JOIN stalls s ON s.id = p.stall_id WHERE p.id = ?', [$productId]);
         foreach (all('SELECT user_id FROM restock_alerts WHERE product_id = ?', [$productId]) as $r) {
-            Notify::user((int) $r['user_id'], 'mama', "{$p['short_name']} restocked {$p['name']}", 'The item you wanted is back in stock.', "/product/{$p['slug']}", $p['image']);
+            Notify::user((int) $r['user_id'], 'store', "{$p['short_name']} restocked {$p['name']}", 'The item you wanted is back in stock.', "/product/{$p['slug']}", $p['image']);
         }
         q('DELETE FROM restock_alerts WHERE product_id = ?', [$productId]);
     }
@@ -251,7 +251,7 @@ final class AdminController
         $extra = $d['status'] === 'delivered' ? ['delivered_at' => now()] : [];
         update('orders', ['status' => $d['status']] + $extra, 'id = :id', ['id' => $o['id']]);
         Orders::event((int) $o['id'], $d['status'], input('note'));
-        $msg = ['packing' => ['Your mamas are packing', 'Your basket is being packed and quality checked.'],
+        $msg = ['packing' => ['Your order is being packed', 'Your basket is being packed and quality checked.'],
             'delivered' => ['Order delivered', "Order #{$o['ref']} was delivered. Enjoy your food!"],
             'cancelled' => ['Order cancelled', "Order #{$o['ref']} was cancelled. Any payment will be refunded to your wallet."]][$d['status']] ?? null;
         if ($msg) Notify::user((int) $o['user_id'], 'order', $msg[0], $msg[1], "/orders/{$o['ref']}");

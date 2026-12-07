@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { BadgeCheck, Bell, ChevronRight, Heart, Info, Package, ShieldCheck, ShoppingCart, Star, Truck } from 'lucide-react';
+import { BadgeCheck, Bell, ChevronRight, Heart, Info, MapPin, Package, ShieldCheck, ShoppingCart, Star, Truck } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, BackButton, Qty } from '../components/ui';
 import { ProductCard, StarButton } from '../components/cards';
 import { lineFrom, useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api, naira } from '../lib/api';
+import { stateLabel, useLocationPick } from '../context/LocationContext';
+import { Seo, SITE_URL, breadcrumbs } from '../lib/seo';
 
 export default function Product() {
   const { slug } = useParams();
   const { user } = useAuth();
   const nav = useNavigate();
   const cart = useCart();
-  const { data, error, reload, setData } = useApi(`/products/${slug}`, [user?.id]);
+  const L = useLocationPick();
+  const { data, error, reload, setData } = useApi(`/products/${slug}?state=${encodeURIComponent(L.state)}`, [user?.id]);
   const [variantId, setVariantId] = useState(null);
   const [qty, setQty] = useState(1);
   const [img, setImg] = useState(0);
@@ -41,6 +44,14 @@ export default function Product() {
     setData((d) => ({ ...d, product: { ...d.product, restock_alert: r.subscribed } }));
     cart.notify(r.subscribed ? `We’ll tell you when ${p.stall.short_name} restocks` : 'Restock alert removed');
   };
+
+  const NoDelivery = !p.delivers && (
+    <div className="notice" style={{ alignItems: 'center' }}>
+      <MapPin size={20} className="warn" style={{ flex: 'none' }} />
+      <span className="t13 coffee lh grow">{p.stall.short_name} doesn’t deliver to <b>{stateLabel(L.state)}</b> yet. Delivers to {p.delivery_zones.map(stateLabel).join(', ')}.{alt ? ` ${alt.stall.short_name} delivers to you.` : ''}</span>
+      <button className="btn sm soft" onClick={L.openPicker}>Change</button>
+    </div>
+  );
 
   const SoldOutBox = soldOut && (
     <div className="box col g12 pad">
@@ -85,8 +96,25 @@ export default function Product() {
     </div>
   );
 
+  const prices = p.variants.map((v) => v.price);
+  const seo = {
+    title: `${p.name}${variant ? ` (${variant.measure})` : ''} — ${naira(p.price)} from ${stall.name}`,
+    description: `Buy ${p.name} online from ${stall.name}, ${stall.market}, ${stall.city}. ${p.variants.map((v) => `${v.measure} ${naira(v.price)}`).join(', ')}. ${p.delivery_label} delivery. ${(p.description || '').slice(0, 90)}`,
+    path: `/product/${p.slug}`, image: p.image, type: 'product',
+    keywords: [`${p.name} price`, `buy ${p.name} online`, `${p.name} price in Nigeria`, `${p.name} ${stall.city}`, p.category].filter(Boolean),
+    jsonLd: { '@context': 'https://schema.org', '@graph': [{
+      '@type': 'Product', name: p.name, image: p.images, description: p.description, sku: String(p.id), category: p.category,
+      brand: { '@type': 'Brand', name: stall.name },
+      ...(p.reviews_count ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: p.rating, reviewCount: p.reviews_count } } : {}),
+      offers: { '@type': 'AggregateOffer', priceCurrency: 'NGN', lowPrice: Math.min(...prices), highPrice: Math.max(...prices), offerCount: prices.length,
+        availability: p.in_stock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', url: `${SITE_URL}/product/${p.slug}`,
+        seller: { '@type': 'Organization', name: stall.name } },
+    }, breadcrumbs([['Home', '/'], [p.category || 'Market', '/market'], [p.name, `/product/${p.slug}`]])] },
+  };
+
   return (
     <>
+      <Seo {...seo} />
       {/* ---------- mobile (M07) ---------- */}
       <div className="m-only main has-sticky" style={{ padding: 0 }}>
         <div className="mediahead" style={{ height: 340, backgroundImage: `url(${p.images[img]})`, backgroundPosition: 'center' }}>
@@ -107,6 +135,7 @@ export default function Product() {
             <span className="pill green"><Truck size={14} />Delivery: {p.delivery_label}</span>
             <span className="pill green"><ShieldCheck size={14} />Quality checked</span>
           </div>
+          {NoDelivery}
           {p.description && <p className="t14 coffee lh">{p.description}</p>}
           {SoldOutBox}
           {!soldOut && Variants}
@@ -146,6 +175,7 @@ export default function Product() {
               <span className="pill green"><ShieldCheck size={14} />Quality checked</span>
               {!soldOut && <span className="pill latte"><Package size={14} />{p.stock} in stock</span>}
             </div>
+            {NoDelivery}
             {p.description && <p className="t16 coffee lh">{p.description}</p>}
             {SoldOutBox}
             {!soldOut && Variants}
@@ -153,7 +183,7 @@ export default function Product() {
               <div className="row g12">
                 <Qty value={qty} min={1} onChange={setQty} />
                 <button className="btn primary grow" onClick={addToCart}><ShoppingCart size={18} />Add to basket · {naira(unit * qty)}</button>
-                <Link to="/my-mamas" className="ibtn" style={{ width: 52, height: 52 }} aria-label="My mamas"><Heart size={20} /></Link>
+                <Link to="/saved" className="ibtn" style={{ width: 52, height: 52 }} aria-label="Saved stores"><Heart size={20} /></Link>
               </div>
             )}
             {soldOut && alt && <button className="btn primary" onClick={buyAlt}>Buy from {alt.stall.short_name} · {naira(alt.price)}</button>}

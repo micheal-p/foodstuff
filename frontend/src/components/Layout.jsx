@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronDown, House, LayoutGrid, MapPin, Search, ShieldCheck, ShoppingCart, Store, User, X } from 'lucide-react';
+import { Heart, House, LayoutGrid, Search, ShieldCheck, ShoppingCart, Store, User, X } from 'lucide-react';
 import { Logo } from './ui';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import { DeliverTo } from '../context/LocationContext';
+import { Seo } from '../lib/seo';
 
 const CATS = [['', 'All categories'], ['grains', 'Grains & Rice'], ['beans', 'Beans'], ['tubers', 'Tubers & Yam'], ['veg', 'Pepper & Vegetables'],
   ['oils', 'Oils'], ['fish', 'Fish & Protein'], ['garri', 'Garri & Flour'], ['spices', 'Spices']];
 
-export function SearchBox({ autoFocus, placeholder = 'Search rice, pepper, Mama Bisi…' }) {
+export function SearchBox({ autoFocus, placeholder = 'Search rice, beans, palm oil…' }) {
   const [params] = useSearchParams();
   const loc = useLocation();
   const nav = useNavigate();
@@ -41,9 +43,9 @@ function WebNav() {
       <div className="wnav">
         <div className="page inner">
           <Link to="/" aria-label="Foodstuff home"><Logo width={160} /></Link>
-          <span className="row g6 t14 w5 nowrap"><MapPin size={18} className="leaf" />{user?.city || 'Lagos'}<ChevronDown size={16} /></span>
-          <div className="search"><SearchBox placeholder="Search rice, pepper, palm oil or a mama’s stall…" /></div>
-          <Link to="/my-mamas" className="row g8 t14 w5 nowrap"><Store size={18} />My Mamas</Link>
+          <DeliverTo variant="web" />
+          <div className="search"><SearchBox placeholder="Search rice, beans, palm oil or a store…" /></div>
+          <Link to="/saved" className="row g8 t14 w5 nowrap"><Heart size={18} />Saved stores</Link>
           {user
             ? <Link to="/account" className="row g8 t14 w5 nowrap"><User size={18} />{user.name.split(' ')[0]}</Link>
             : <Link to="/signin" className="row g8 t14 w5 nowrap"><User size={18} />Sign in</Link>}
@@ -68,10 +70,10 @@ function Footer() {
       <div className="page inner">
         <div className="col g14">
           <Logo width={160} color="#fff" />
-          <p className="lh" style={{ opacity: .8 }}>Nigeria’s favourite market, online. Shop from trusted mamas and get it delivered to your door.</p>
+          <p className="lh" style={{ opacity: .8 }}>Nigeria’s favourite market, online. Shop from trusted stores and get it delivered to your door.</p>
           <span className="row g8"><ShieldCheck size={18} />Payments secured by Paystack</span>
         </div>
-        <div><h5>Shop</h5><ul><li><Link to="/market">Marketplace</Link></li><li><Link to="/stalls">All stalls</Link></li><li><Link to="/market?sort=price">Best prices</Link></li><li><Link to="/my-mamas">My mamas</Link></li></ul></div>
+        <div><h5>Shop</h5><ul><li><Link to="/market">Marketplace</Link></li><li><Link to="/stores">All stores</Link></li><li><Link to="/market?sort=price">Best prices</Link></li><li><Link to="/saved">Saved stores</Link></li></ul></div>
         <div><h5>Help</h5><ul><li><Link to="/orders">Track an order</Link></li><li><Link to="/support">Help &amp; support</Link></li><li><Link to="/support/new">Open a ticket</Link></li><li><Link to="/legal/delivery">Delivery areas</Link></li></ul></div>
         <div><h5>Legal</h5><ul><li><Link to="/legal/terms">Terms &amp; Conditions</Link></li><li><Link to="/legal/privacy">Privacy Policy</Link></li><li><Link to="/legal/refunds">Refund Policy</Link></li></ul></div>
         <div><h5>Contact</h5><ul><li>hello@foodstuff.ng</li><li>0700-FOODSTUFF</li><li>Mon–Sat, 7am – 10pm</li></ul></div>
@@ -82,7 +84,7 @@ function Footer() {
 
 function TabBar() {
   const cart = useCart();
-  const tabs = [['/', House, 'Home'], ['/market', Search, 'Market'], ['/my-mamas', Store, 'My Mamas'], ['/cart', ShoppingCart, 'Basket'], ['/account', User, 'Account']];
+  const tabs = [['/', House, 'Home'], ['/market', Search, 'Market'], ['/saved', Heart, 'Saved'], ['/cart', ShoppingCart, 'Basket'], ['/account', User, 'Account']];
   return (
     <nav className="tabbar" aria-label="Main">
       {tabs.map(([to, Icon, label]) => (
@@ -107,11 +109,16 @@ function Toast() {
 }
 
 /** Shopper layout. `tabs` shows the mobile tab bar (off on focused flows like checkout). */
+const PRIVATE = [['/cart', 'My basket'], ['/checkout', 'Checkout'], ['/saved', 'Saved stores'], ['/orders', 'My orders'], ['/account', 'My account'],
+  ['/notifications', 'Notifications'], ['/support', 'Help & support'], ['/payment', 'Payment']];
+
 export default function Layout({ tabs = true }) {
   const loc = useLocation();
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
+  const priv = PRIVATE.find(([p]) => loc.pathname.startsWith(p));
   return (
     <div className="app">
+      {priv && <Seo title={priv[1]} noindex />}
       <WebNav />
       <main className="main"><Outlet /></main>
       <Footer />

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, Pencil, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
+import { Bell, Heart, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, Pencil, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, Field, Spinner, Sheet, Avatar } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, naira, timeAgo, initials } from '../lib/api';
+import { AreaList, StateSelect, stateLabel } from '../context/LocationContext';
 
 /** M16 account. */
 export function Account() {
@@ -11,7 +12,7 @@ export function Account() {
   const nav = useNavigate();
   const { data } = useApi('/me', [user?.id]);
   const rows = [
-    [Store, `My mamas${data ? ` (${data.starred_count} starred)` : ''}`, '/my-mamas'],
+    [Heart, `Saved stores${data ? ` (${data.starred_count})` : ''}`, '/saved'],
     [Package, 'My orders', '/orders'],
     [Bell, `Notifications${data?.unread_notifications ? ` · ${data.unread_notifications} new` : ''}`, '/notifications'],
     [MapPin, 'Saved addresses', '/account/addresses'],
@@ -27,7 +28,7 @@ export function Account() {
         <WHead title="My account" />
         <div className="row g14">
           <span className="initials" style={{ width: 60, height: 60, fontSize: 22 }}>{initials(user.name)}</span>
-          <div className="col grow"><b className="t20">{user.name}</b><span className="t13 muted">{user.phone}{user.city ? ` · ${user.city}` : ''}</span></div>
+          <div className="col grow"><b className="t20">{user.name}</b><span className="t13 muted">{user.phone}{user.city || user.state ? ` · ${[user.city, user.state && stateLabel(user.state)].filter(Boolean).join(', ')}` : ''}</span></div>
           <Link to="/account/profile" className="ibtn" aria-label="Edit profile"><Pencil size={18} /></Link>
         </div>
         <div className="row g10">
@@ -35,7 +36,7 @@ export function Account() {
             <span className="t12" style={{ opacity: .75 }}>Wallet balance</span><b className="t20">{naira(user.wallet_balance)}</b><span className="t12 w6" style={{ color: '#9BE0A4' }}>Refunds land here</span>
           </Link>
           <div className="col g4" style={{ flex: 1, background: 'var(--leafsoft)', borderRadius: 18, padding: 16 }}>
-            <span className="t12 leaf">Mama points</span><b className="t20 leaf">{user.points.toLocaleString()}</b><span className="t12 leaf w6">1 point per ₦100</span>
+            <span className="t12 leaf">Foodstuff points</span><b className="t20 leaf">{user.points.toLocaleString()}</b><span className="t12 leaf w6">1 point per ₦100</span>
           </div>
         </div>
         <div className="box" style={{ padding: '4px 16px' }}>
@@ -56,7 +57,7 @@ export function Account() {
 export function Profile() {
   const { user, setUser } = useAuth();
   const nav = useNavigate();
-  const [form, setForm] = useState({ name: user.name, email: user.email || '', city: user.city || '' });
+  const [form, setForm] = useState({ name: user.name, email: user.email || '', city: user.city || '', state: user.state || 'Lagos' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const save = async (e) => {
@@ -71,7 +72,9 @@ export function Profile() {
         <WHead title="Edit profile" />
         <Field label="Full name" name="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <Field label="Email" name="email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-        <Field label="City / area" name="city" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+        <Field label="State"><StateSelect value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} aria-label="State" /></Field>
+        <Field label="City / town" name="city" list="profile-areas" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+        <AreaList id="profile-areas" state={form.state} />
         <Field label="Phone number" name="phone" value={user.phone} disabled />
         <span className="t12 muted">To change your phone number, contact support.</span>
         {error && <div className="form-error">{error}</div>}
@@ -81,7 +84,7 @@ export function Profile() {
   );
 }
 
-const emptyAddr = { label: 'Home', recipient: '', phone: '', line: '', area: '', city: 'Lagos', landmark: '' };
+const emptyAddr = { label: 'Home', recipient: '', phone: '', line: '', area: '', city: '', state: 'Lagos', landmark: '' };
 
 export function Addresses() {
   const { user } = useAuth();
@@ -111,7 +114,7 @@ export function Addresses() {
             <MapPin size={20} className="leaf" style={{ flex: 'none', marginTop: 2 }} />
             <div className="col g4 grow">
               <b className="t14">{a.label} · {a.recipient} {a.is_default ? <span className="pill green" style={{ marginLeft: 6 }}>Default</span> : null}</b>
-              <span className="t13 muted lh">{a.line}{a.area ? `, ${a.area}` : ''}, {a.city}{a.landmark ? ` · Landmark: ${a.landmark}` : ''}<br />{a.phone}</span>
+              <span className="t13 muted lh">{a.line}{a.area ? `, ${a.area}` : ''}, {a.city}, {stateLabel(a.state)}{a.landmark ? ` · Landmark: ${a.landmark}` : ''}<br />{a.phone}</span>
             </div>
             <button className="ibtn" aria-label="Edit" onClick={() => setEdit(a)}><Pencil size={16} /></button>
             <button className="ibtn" aria-label="Delete" onClick={() => del(a.id)}><Trash2 size={16} /></button>
@@ -126,8 +129,12 @@ export function Addresses() {
             <Field label="Receiver’s name" {...f('recipient')} />
             <Field label="Phone number" type="tel" {...f('phone')} />
             <Field label="Street address" {...f('line')} />
-            <Field label="Area" {...f('area')} />
-            <Field label="City" error={errors.city}><select value={edit.city} onChange={(e) => setEdit({ ...edit, city: e.target.value })}>{['Lagos', 'Ibadan', 'Abuja', 'Enugu', 'Port Harcourt'].map((c) => <option key={c}>{c}</option>)}</select></Field>
+            <div className="grid-2">
+              <Field label="State" error={errors.state}><StateSelect servedOnly value={edit.state || 'Lagos'} onChange={(e) => setEdit({ ...edit, state: e.target.value })} aria-label="State" /></Field>
+              <Field label="City / town" list="addr-areas" {...f('city')} />
+            </div>
+            <AreaList id="addr-areas" state={edit.state || 'Lagos'} />
+            <Field label="Area / estate (optional)" {...f('area')} />
             <Field label="Landmark" {...f('landmark')} />
             {errors._ && <div className="form-error">{errors._}</div>}
             <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Save address</button>
@@ -150,7 +157,7 @@ export function WalletPage() {
           <>
             <div className="row g10">
               <div className="col g4" style={{ flex: 1, background: 'var(--brown)', color: '#fff', borderRadius: 18, padding: 18 }}><span className="t12" style={{ opacity: .75 }}>Balance</span><b className="t28">{naira(data.balance)}</b></div>
-              <div className="col g4" style={{ flex: 1, background: 'var(--leafsoft)', borderRadius: 18, padding: 18 }}><span className="t12 leaf">Mama points</span><b className="t28 leaf">{data.points.toLocaleString()}</b></div>
+              <div className="col g4" style={{ flex: 1, background: 'var(--leafsoft)', borderRadius: 18, padding: 18 }}><span className="t12 leaf">Foodstuff points</span><b className="t28 leaf">{data.points.toLocaleString()}</b></div>
             </div>
             <p className="t13 muted lh">Refunds for sold-out, damaged or cancelled items go straight to your wallet. You can pay for your next basket with it at checkout.</p>
             <div className="box" style={{ padding: '4px 16px' }}>
@@ -181,7 +188,7 @@ export function DeleteAccount() {
       <MHead title="Delete account" />
       <form className="page col g14" style={{ maxWidth: 520 }} onSubmit={submit}>
         <WHead title="Delete account" />
-        <p className="t14 coffee lh">This removes your name, phone, email, addresses and starred mamas. Order records are kept without your details, as the law requires for receipts. Wallet balance will be lost.</p>
+        <p className="t14 coffee lh">This removes your name, phone, email, addresses and saved stores. Order records are kept without your details, as the law requires for receipts. Wallet balance will be lost.</p>
         <Field label="Confirm your password" type="password" name="password" value={password} onChange={(e) => setPassword(e.target.value)} />
         {error && <div className="form-error">{error}</div>}
         <button className="btn danger block" disabled={!password}>Delete my account</button>
@@ -190,7 +197,7 @@ export function DeleteAccount() {
   );
 }
 
-const KIND_ICON = { order: [Bike, 'var(--brown)'], payment: [Check, 'var(--leaf)'], offer: [Tag, 'var(--caramel)'], ticket: [Ticket, 'var(--coffee)'], mama: [Store, 'var(--coffee)'] };
+const KIND_ICON = { order: [Bike, 'var(--brown)'], payment: [Check, 'var(--leaf)'], offer: [Tag, 'var(--caramel)'], ticket: [Ticket, 'var(--coffee)'], store: [Store, 'var(--coffee)'] };
 
 /** M14 notifications. */
 export function Notifications() {
@@ -204,7 +211,7 @@ export function Notifications() {
       <div className="page" style={{ maxWidth: 760 }}>
         <WHead title="Notifications" right={<button className="btn outline sm" onClick={readAll}>Mark all read</button>} />
         <div className="chips" style={{ margin: '4px 0 12px' }}>
-          {[['', 'All'], ['order', 'Orders'], ['mama', 'Mamas'], ['offer', 'Offers'], ['ticket', 'Support']].map(([k, l]) => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{l}</button>)}
+          {[['', 'All'], ['order', 'Orders'], ['store', 'Stores'], ['offer', 'Offers'], ['ticket', 'Support']].map(([k, l]) => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{l}</button>)}
         </div>
         <ErrorBox error={error} retry={reload} />
         {data && !data.notifications.length && <Empty icon={Bell} title="You’re all caught up" />}

@@ -16,6 +16,9 @@ $r->post('/api/auth/delete-account', [AuthController::class, 'deleteAccount']);
 
 // Catalogue (public)
 $r->get('/api/home', [CatalogController::class, 'home']);
+$r->get('/api/locations', [CatalogController::class, 'locations']);
+$r->get('/api/sitemap.xml', [SeoController::class, 'sitemap']);
+$r->get('/sitemap.xml', [SeoController::class, 'sitemap']);
 $r->get('/api/categories', [CatalogController::class, 'categories']);
 $r->get('/api/stalls', [CatalogController::class, 'stalls']);
 $r->get('/api/stalls/{slug}', [CatalogController::class, 'showStall']);

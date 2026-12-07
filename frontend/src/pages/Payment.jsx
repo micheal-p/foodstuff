@@ -114,7 +114,7 @@ export function PaymentDone() {
         <span style={{ width: 64, height: 64, borderRadius: '50%', background: 'var(--leaf)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Check size={32} /></span>
       </span>
       <span className="t28 w7" style={{ marginTop: 12 }}>Payment received!</span>
-      <span className="t15 muted lh">Your mamas are packing your basket. We’ll notify you when the rider is on the way.</span>
+      <span className="t15 muted lh">Your order is being packed and quality checked. We’ll notify you when the rider is on the way.</span>
       <div className="box col g10 pad" style={{ width: '100%', textAlign: 'left' }}>
         <div className="summary-row"><span>Order number</span><b>#{order.ref}</b></div>
         <div className="summary-row"><span>Paid</span><b>{naira(order.total)} · {order.payment_method === 'wallet' ? 'Wallet' : 'Paystack'}</b></div>
@@ -124,7 +124,7 @@ export function PaymentDone() {
       {first && (
         <div className="notice" style={{ width: '100%', textAlign: 'left' }}>
           <img className="av" src={first.image} alt="" style={{ width: 44, height: 44 }} />
-          <span className="t13 coffee lh"><b>{first.short_name} says:</b> “Thank you my dear! I’ll pick the best for you.”</span>
+          <span className="t13 coffee lh"><b>{first.name}</b> is packing your order now. Every item is quality checked before it leaves the store.</span>
         </div>
       )}
       <Link to={`/orders/${order.ref}`} className="btn primary block">Track my order</Link>

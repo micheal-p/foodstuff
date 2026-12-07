@@ -11,7 +11,9 @@ final class AuthController
             'email' => 'email,max:191',
             'password' => 'required,min:8,max:200',
             'city' => 'max:120',
+            'state' => 'max:40',
         ]);
+        if (!empty($d['state']) && !Locations::isState($d['state'])) abort(422, 'Choose a valid state.', ['state' => 'Invalid']);
         if (!input('accept_terms')) abort(422, 'Please accept the Terms & Conditions.', ['accept_terms' => 'Required']);
         $phone = normalize_phone($d['phone']);
         if (one('SELECT id FROM users WHERE phone = ?', [$phone])) abort(422, 'This phone number already has an account. Sign in instead.', ['phone' => 'Already registered']);
@@ -21,10 +23,10 @@ final class AuthController
         $id = insert('users', [
             'name' => $d['name'], 'phone' => $phone, 'email' => $email,
             'password_hash' => password_hash($d['password'], PASSWORD_DEFAULT),
-            'city' => $d['city'] ?? null, 'created_at' => now(),
+            'city' => $d['city'] ?? null, 'state' => $d['state'] ?? null, 'created_at' => now(),
         ]);
         $user = one('SELECT * FROM users WHERE id = ?', [$id]);
-        Notify::user($id, 'offer', 'Welcome to Foodstuff!', 'Use code MAMA0 for free delivery on your first basket.', '/');
+        Notify::user($id, 'offer', 'Welcome to Foodstuff!', 'Use code WELCOME0 for free delivery on your first order.', '/');
         $devOtp = Auth::sendOtp($user);
         return ['token' => Auth::issueToken($id), 'user' => Auth::publicUser($user), 'dev_otp' => $devOtp];
     }

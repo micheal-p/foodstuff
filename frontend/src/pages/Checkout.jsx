@@ -6,10 +6,10 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api, deliverySlots, naira } from '../lib/api';
 import { Summary, useQuote } from './Cart';
+import { AreaList, StateSelect, stateLabel, useLocationPick } from '../context/LocationContext';
 
-const CITIES = ['Lagos', 'Ibadan', 'Abuja', 'Enugu', 'Port Harcourt'];
-const SUBS = [['swap', 'Get it from another mama', 'Same item, similar price'], ['refund', 'Refund to my wallet', ''], ['call', 'Call me first', '']];
-const emptyAddr = { label: 'Home', recipient: '', phone: '', line: '', area: '', city: 'Lagos', landmark: '' };
+const SUBS = [['swap', 'Get it from another store', 'Same item, similar price'], ['refund', 'Refund to my wallet', ''], ['call', 'Call me first', '']];
+const emptyAddr = { label: 'Home', recipient: '', phone: '', line: '', area: '', city: '', state: 'Lagos', landmark: '' };
 
 /**
  * Checkout (M10 / W04). Anyone can fill it in. Pressing Pay is the only step that needs
@@ -22,7 +22,8 @@ export default function Checkout() {
   const draft = useMemo(() => cart.draft() || {}, []); // eslint-disable-line react-hooks/exhaustive-deps
   const slots = useMemo(deliverySlots, []);
 
-  const [addr, setAddr] = useState({ ...emptyAddr, ...(draft.address || {}) });
+  const L = useLocationPick();
+  const [addr, setAddr] = useState({ ...emptyAddr, state: L.served ? L.state : 'Lagos', city: L.served ? L.area : '', ...(draft.address || {}) });
   const [addresses, setAddresses] = useState(null);
   const [addressId, setAddressId] = useState(draft.address_id || null);
   const [newAddr, setNewAddr] = useState(false);
@@ -35,7 +36,10 @@ export default function Checkout() {
   const [error, setError] = useState(null);
   const [paying, setPaying] = useState(false);
   const [gate, setGate] = useState(false);
-  const { quote, error: quoteError } = useQuote(promo);
+  const savedAddr = addresses?.find((a) => a.id === addressId);
+  const usingSaved = !!(user && addresses?.length && !newAddr && addressId);
+  const deliverState = usingSaved ? savedAddr?.state : addr.state;
+  const { quote, error: quoteError } = useQuote(promo, deliverState);
 
   // Keep everything the customer typed, so nothing is lost while they sign up.
   useEffect(() => {
@@ -54,7 +58,6 @@ export default function Checkout() {
 
   if (!cart.items.length) return <Navigate to="/cart" replace />;
 
-  const usingSaved = !!(user && addresses?.length && !newAddr && addressId);
   const set = (k) => (e) => { setAddr((a) => ({ ...a, [k]: e.target.value })); setErrors((x) => ({ ...x, [k]: null })); };
 
   const validateAddress = () => {
@@ -63,7 +66,8 @@ export default function Checkout() {
     if (addr.recipient.trim().length < 2) e.recipient = 'Who should receive it?';
     if (!/^\+?[0-9 ]{10,16}$/.test(addr.phone.trim())) e.phone = 'Enter a valid phone number.';
     if (addr.line.trim().length < 4) e.line = 'Enter the street address.';
-    if (!addr.city) e.city = 'Choose a city.';
+    if (!addr.state) e.state = 'Choose a state.';
+    if (addr.city.trim().length < 2) e.city = 'Enter your city or town.';
     setErrors(e);
     return !Object.keys(e).length;
   };
@@ -71,7 +75,7 @@ export default function Checkout() {
   const pay = async () => {
     setError(null);
     if (!validateAddress()) { document.getElementById('address')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    if (quote?.problems.length) { setError(new Error('Some items are sold out. Go back to your basket to change them.')); return; }
+    if (quote?.problems.length) { setError(new Error(quote.problems.some((p) => p.message.includes('deliver')) ? `Some items can’t be delivered to ${stateLabel(deliverState)}. Remove them in your basket or choose another store.` : 'Some items are sold out. Go back to your basket to change them.')); return; }
     if (!user) { setGate(true); return; }
     if (!user.phone_verified) { nav('/verify', { state: { next: '/checkout' } }); return; }
 
@@ -105,7 +109,7 @@ export default function Checkout() {
           {addresses.map((a) => (
             <button key={a.id} className={`option ${a.id === addressId ? 'on' : ''}`} onClick={() => setAddressId(a.id)}>
               <span className={`radio ${a.id === addressId ? 'on' : ''}`} />
-              <span className="col g4"><b className="t14">{a.label} · {a.recipient}</b><span className="t13 muted lh">{a.line}{a.area ? `, ${a.area}` : ''}, {a.city}{a.landmark ? <><br />Landmark: {a.landmark}</> : null} · {a.phone}</span></span>
+              <span className="col g4"><b className="t14">{a.label} · {a.recipient}</b><span className="t13 muted lh">{a.line}{a.area ? `, ${a.area}` : ''}, {a.city}, {stateLabel(a.state)}{a.landmark ? <><br />Landmark: {a.landmark}</> : null} · {a.phone}</span></span>
             </button>
           ))}
         </div>
@@ -116,12 +120,14 @@ export default function Checkout() {
             <Field label="Phone number" name="phone" type="tel" value={addr.phone} onChange={set('phone')} error={errors.phone} autoComplete="tel" placeholder="0803 000 0000" />
           </div>
           <Field label="Street address" name="line" value={addr.line} onChange={set('line')} error={errors.line} autoComplete="street-address" placeholder="House number and street" />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
-            <Field label="Area" name="area" value={addr.area} onChange={set('area')} placeholder="e.g. Lekki Phase 1" />
-            <Field label="City" error={errors.city}>
-              <select value={addr.city} onChange={set('city')} aria-label="City">{CITIES.map((c) => <option key={c}>{c}</option>)}</select>
+          <div className="grid-2">
+            <Field label="State" error={errors.state}>
+              <StateSelect servedOnly value={addr.state} onChange={(e) => { setAddr((a) => ({ ...a, state: e.target.value, city: '' })); setErrors((x) => ({ ...x, state: null })); }} aria-label="State" />
             </Field>
+            <Field label="City / town" name="city" value={addr.city} onChange={set('city')} error={errors.city} placeholder={addr.state === 'Lagos' ? 'e.g. Lekki' : 'City or town'} list="checkout-areas" autoComplete="address-level2" />
+            <AreaList id="checkout-areas" state={addr.state} />
           </div>
+          <Field label="Area / estate (optional)" name="area" value={addr.area} onChange={set('area')} placeholder="e.g. Lekki Phase 1" />
           <Field label="Landmark (helps the rider find you)" name="landmark" value={addr.landmark} onChange={set('landmark')} placeholder="e.g. Opposite Mega Plaza" />
         </div>
       )}
@@ -242,10 +248,10 @@ export default function Checkout() {
           <p className="t14 muted lh" style={{ maxWidth: 360 }}>Create a free account so we can send your receipt, your rider’s details and your delivery code. Your basket and address are saved.</p>
           <div className="box col g8 pad" style={{ width: '100%', textAlign: 'left' }}>
             <div className="summary-row"><span>Items</span><span>{quote?.item_count}</span></div>
-            <div className="summary-row"><span>Deliver to</span><span>{addr.area || addr.city}</span></div>
+            <div className="summary-row"><span>Deliver to</span><span>{[addr.city, stateLabel(addr.state)].filter(Boolean).join(', ')}</span></div>
             <div className="summary-row"><span>Total</span><b className="brown">{quote && naira(quote.total)}</b></div>
           </div>
-          <button className="btn primary block" onClick={() => nav('/signup', { state: { next: '/checkout', prefill: { name: addr.recipient, phone: addr.phone, city: addr.city } } })}>Create account & continue</button>
+          <button className="btn primary block" onClick={() => nav('/signup', { state: { next: '/checkout', prefill: { name: addr.recipient, phone: addr.phone, city: addr.city, state: addr.state } } })}>Create account & continue</button>
           <button className="btn outline block" onClick={() => nav('/signin', { state: { next: '/checkout' } })}>I already have an account</button>
         </div>
       </Sheet>

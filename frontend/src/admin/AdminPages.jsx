@@ -44,7 +44,7 @@ export function Dashboard() {
           </div>
         </div>
         <div className="kpi g12">
-          <b className="t16">Top stalls this week</b>
+          <b className="t16">Top stores this week</b>
           {data.top_stalls.map((s) => (
             <div key={s.name} className="row g12"><img className="av" src={s.image} alt="" style={{ width: 38, height: 38 }} /><div className="col grow"><b className="t14">{s.name}</b><span className="t12 muted">{s.city} · ★ {s.rating}</span></div><b className="t14 nowrap">{naira(s.revenue)}</b></div>
           ))}
@@ -63,7 +63,7 @@ function OrderTable({ orders, selected, onSelect }) {
   if (!orders.length) return <Empty icon={Ticket} title="No orders here yet" />;
   return (
     <table className="stack">
-      <thead><tr><th>Order</th><th>Customer</th><th>Stalls</th><th className="num">Total</th><th>Delivery</th><th>Status</th><th>Dispatch</th></tr></thead>
+      <thead><tr><th>Order</th><th>Customer</th><th>Stores</th><th className="num">Total</th><th>Delivery</th><th>Status</th><th>Dispatch</th></tr></thead>
       <tbody>
         {orders.map((o) => (
           <tr key={o.id} className={`click ${selected === o.id ? 'sel' : ''}`} onClick={() => (onSelect ? onSelect(o.id) : nav(`/admin/orders?open=${o.id}`))}>
@@ -98,14 +98,14 @@ export function Products() {
         <span className="grow" />
         <div className="input" style={{ minHeight: 40, width: 240 }}><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" style={{ minHeight: 38, fontSize: 14 }} /></div>
         <div className="input" style={{ minHeight: 40 }}>
-          <select value={stall} onChange={(e) => setP('stall', e.target.value)} style={{ minHeight: 38, fontSize: 14 }}><option value="">All stalls</option>{data?.stalls.map((s) => <option key={s.id} value={s.id}>{s.short_name}</option>)}</select>
+          <select value={stall} onChange={(e) => setP('stall', e.target.value)} style={{ minHeight: 38, fontSize: 14 }}><option value="">All stores</option>{data?.stalls.map((s) => <option key={s.id} value={s.id}>{s.short_name}</option>)}</select>
         </div>
       </div>
       <ErrorBox error={error} retry={reload} />
       {!data ? <PageLoader /> : (
         <div className="tablewrap">
           <table className="stack">
-            <thead><tr><th>Product</th><th>Stall</th><th>Measure</th><th className="num">Price</th><th className="num">Stock</th><th>Delivers in</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Product</th><th>Store</th><th>Measure</th><th className="num">Price</th><th className="num">Stock</th><th>Delivers in</th><th>Status</th><th /></tr></thead>
             <tbody>
               {data.products.map((p) => (
                 <tr key={p.id}>
@@ -128,8 +128,8 @@ export function Products() {
 }
 
 /* ================= Add / edit product (A03) ================= */
-const blank = { name: '', stall_id: '', category_id: '', description: '', origin: '', ships_from: '', delivery_min: 1, delivery_max: 2, status: 'live', group_key: '', tags: '', low_stock_at: 10, featured: false, allow_swap: true, delivery_zones: ['Lagos', 'Ibadan', 'Abuja'], variants: [{ measure: '', price: '', stock: '', bulk_price: '' }], images: [] };
-const ZONES = ['Lagos', 'Ibadan', 'Abuja', 'Enugu', 'Port Harcourt'];
+const blank = { name: '', stall_id: '', category_id: '', description: '', origin: '', ships_from: '', delivery_min: 1, delivery_max: 2, status: 'live', group_key: '', tags: '', low_stock_at: 10, featured: false, allow_swap: true, delivery_zones: ['Lagos', 'Ogun', 'Oyo'], variants: [{ measure: '', price: '', stock: '', bulk_price: '' }], images: [] };
+const ZONES = ['Lagos', 'Ogun', 'Oyo', 'FCT', 'Enugu', 'Rivers']; // states we deliver to (server: Locations::SERVED)
 
 export function ProductEdit() {
   const { id } = useParams();
@@ -223,7 +223,7 @@ export function ProductEdit() {
               <Field label="Search tags" name="tags" value={f.tags || ''} onChange={set('tags')} placeholder="beans, oloyin" />
               <Field label="Compare group" name="group_key" value={f.group_key || ''} onChange={set('group_key')} placeholder="e.g. palm-oil-5l" />
             </div>
-            <span className="t12 muted">Products with the same compare group are shown side by side, so customers can buy from another mama when one is sold out.</span>
+            <span className="t12 muted">Products with the same compare group are shown side by side, so customers can buy from another store when one is sold out.</span>
           </div>
           <div className="kpi g14">
             <b className="t16">Prices &amp; measures</b>
@@ -248,8 +248,8 @@ export function ProductEdit() {
         </div>
         <div className="col g20">
           <div className="kpi g14">
-            <b className="t16">Stall &amp; location</b>
-            <Field label="Sold by" error={errors.stall_id}><select value={f.stall_id} onChange={(e) => setF({ ...f, stall_id: e.target.value, ships_from: f.ships_from || '' })}><option value="">Choose a mama…</option>{stalls.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+            <b className="t16">Store &amp; delivery</b>
+            <Field label="Sold by" error={errors.stall_id}><select value={f.stall_id} onChange={(e) => setF({ ...f, stall_id: e.target.value, ships_from: f.ships_from || '' })}><option value="">Choose a store…</option>{stalls.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
             <Field label="Ships from" name="ships_from" value={f.ships_from || ''} onChange={set('ships_from')} placeholder={stallName ? `${stallName.name}` : 'Market, city'} />
           </div>
           <div className="kpi g14">
@@ -264,7 +264,7 @@ export function ProductEdit() {
           </div>
           <div className="kpi g14">
             <b className="t16">Visibility</b>
-            {[['featured', 'Feature on Home'], ['allow_swap', 'Allow swap from another mama when sold out']].map(([k, l]) => (
+            {[['featured', 'Feature on Home'], ['allow_swap', 'Allow swap from another store when sold out']].map(([k, l]) => (
               <button key={k} className="row between t14" style={{ textAlign: 'left', gap: 12 }} onClick={() => setF({ ...f, [k]: !f[k] })}><span>{l}</span><span className={`toggle ${f[k] ? 'on' : ''}`} /></button>
             ))}
             <Field label="Low-stock alert at (units)" type="number" name="low_stock_at" value={f.low_stock_at} onChange={set('low_stock_at')} />
@@ -316,7 +316,7 @@ function OrderPanel({ id, onChange, onClose }) {
   return (
     <div className="kpi g14" style={{ position: 'sticky', top: 20 }}>
       <div className="row between"><b className="t18">#{o.ref}</b><span className="row g8"><span className={`pill ${statusPill(o.status)}`}>{o.status_label}</span><button aria-label="Close" onClick={onClose}><X size={18} /></button></span></div>
-      <span className="t13 muted lh">{o.customer?.name} · {o.customer?.phone}<br />{o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.landmark ? ` · ${o.address.landmark}` : ''}<br />{o.delivery_slot} · If sold out: <b>{{ swap: 'swap mama', refund: 'refund', call: 'call first' }[o.substitution]}</b></span>
+      <span className="t13 muted lh">{o.customer?.name} · {o.customer?.phone}<br />{o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}{o.address.landmark ? ` · ${o.address.landmark}` : ''}<br />{o.delivery_slot} · If sold out: <b>{{ swap: 'swap store', refund: 'refund', call: 'call first' }[o.substitution]}</b></span>
       <div className="divider" />
       {o.groups.map((g) => (
         <div key={g.stall.id} className="col g6">
@@ -442,10 +442,10 @@ export function AdminStalls() {
   const { data, error } = useApi('/admin/stalls');
   return (
     <>
-      <Head title="Stalls (mamas)" sub="The storefronts customers shop from." />
+      <Head title="Stores" sub="The storefronts customers shop from." />
       <ErrorBox error={error} />
       <div className="tablewrap">{!data ? <PageLoader /> : (
-        <table className="stack"><thead><tr><th>Stall</th><th>Market</th><th>Rating</th><th>Delivery</th><th className="num">Products</th></tr></thead>
+        <table className="stack"><thead><tr><th>Store</th><th>Market</th><th>Rating</th><th>Delivery</th><th className="num">Products</th></tr></thead>
           <tbody>{data.stalls.map((s) => (
             <tr key={s.id}><td><Link to={`/stall/${s.slug}`} className="row g10"><img className="av" src={s.image} alt="" style={{ width: 36, height: 36 }} /><b>{s.name}</b></Link></td><td className="muted">{s.market}, {s.city}</td><td>★ {s.rating} <span className="muted">({s.reviews_count})</span></td><td>{s.delivery_label}</td><td className="num">{s.products_count}</td></tr>
           ))}</tbody></table>

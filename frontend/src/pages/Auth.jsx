@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, Eye, EyeOff, Leaf, Lock, Mail, MapPin, MessageCircle, Phone, ShieldCheck, User } from 'lucide-react';
+import { Eye, EyeOff, Leaf, Lock, Mail, MapPin, MessageCircle, Phone, ShieldCheck, User } from 'lucide-react';
 import { AppIcon, BackButton, Checkbox, Field, Logo, Spinner } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import { AreaList, StateSelect, useLocationPick } from '../context/LocationContext';
 
 /** Shared frame: full-height mobile screen; centred card on the website. */
 function AuthFrame({ children, back = true }) {
@@ -30,8 +31,8 @@ export function Onboarding() {
         <div className="grow" />
         <div className="col g14" style={{ padding: '0 24px 44px' }}>
           <span className="pill" style={{ background: 'rgba(255,255,255,.16)', color: '#fff' }}><Leaf size={14} />Fresh from Nigerian markets</span>
-          <h1 style={{ fontSize: 34, lineHeight: 1.15, color: '#fff' }}>Your market mamas, now in your pocket.</h1>
-          <p className="t15 lh" style={{ color: 'var(--latte)' }}>Shop rice, beans, pepper and fresh produce from trusted stalls. Pay securely and track every delivery to your door.</p>
+          <h1 style={{ fontSize: 34, lineHeight: 1.15, color: '#fff' }}>Fresh from the market. Delivered to your door.</h1>
+          <p className="t15 lh" style={{ color: 'var(--latte)' }}>Shop rice, beans, pepper and fresh produce from trusted stores. Pay securely and track every delivery to your door.</p>
           <Link to="/" onClick={() => { try { localStorage.setItem('fs_onboarded', '1'); } catch { /* ignore */ } }} className="btn green block">Start shopping</Link>
           <Link to="/signin" onClick={() => { try { localStorage.setItem('fs_onboarded', '1'); } catch { /* ignore */ } }} className="btn block" style={{ background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.35)', color: '#fff' }}>I already have an account</Link>
         </div>
@@ -64,7 +65,7 @@ export function SignIn() {
   return (
     <AuthFrame>
       <AppIcon size={56} />
-      <div className="col g6"><span className="t28 w7">Welcome back</span><span className="t15 muted">{state?.reason || (state?.next === '/checkout' ? 'Sign in to pay for your basket.' : 'Sign in to continue shopping with your mamas.')}</span></div>
+      <div className="col g6"><span className="t28 w7">Welcome back</span><span className="t15 muted">{state?.reason || (state?.next === '/checkout' ? 'Sign in to pay for your basket.' : 'Sign in to continue shopping.')}</span></div>
       <form className="col g16" onSubmit={submit}>
         <div className="seg">
           <button type="button" className={mode === 'phone' ? 'on' : ''} onClick={() => setMode('phone')}>Phone number</button>
@@ -91,7 +92,8 @@ export function SignUp() {
   const { state } = useLocation();
   const nav = useNavigate();
   const pre = state?.prefill || {};
-  const [form, setForm] = useState({ name: pre.name || '', phone: pre.phone || '', email: '', password: '', city: pre.city || 'Lagos' });
+  const L = useLocationPick();
+  const [form, setForm] = useState({ name: pre.name || '', phone: pre.phone || '', email: '', password: '', city: pre.city || '', state: pre.state || L.state });
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
@@ -115,16 +117,18 @@ export function SignUp() {
       <div className="steps"><i className="on" /><i /></div>
       <div className="col g6">
         <span className="t28 w7">Create your account</span>
-        <span className="t15 muted lh">{state?.next === '/checkout' ? 'Your basket is saved. Create your account, verify your phone, then pay.' : 'Join Nigerian homes who shop from trusted market mamas.'}</span>
+        <span className="t15 muted lh">{state?.next === '/checkout' ? 'Your basket is saved. Create your account, verify your phone, then pay.' : 'Join thousands of Nigerian homes buying foodstuff at market prices.'}</span>
       </div>
       <form className="col g14" onSubmit={submit} noValidate>
         <Field label="Full name" name="name" icon={User} autoComplete="name" value={form.name} onChange={set('name')} error={errors.name} />
         <Field label="Phone number" name="phone" icon={Phone} type="tel" autoComplete="tel" placeholder="0803 000 0000" value={form.phone} onChange={set('phone')} error={errors.phone} />
         <Field label="Email address (optional)" name="email" icon={Mail} type="email" autoComplete="email" value={form.email} onChange={set('email')} error={errors.email} />
         <Field label="Password (8+ characters)" name="password" icon={Lock} type="password" autoComplete="new-password" value={form.password} onChange={set('password')} error={errors.password} />
-        <Field label="Delivery city" icon={MapPin} right={<ChevronDown size={18} />}>
-          <select value={form.city} onChange={set('city')} aria-label="Delivery city">{['Lagos', 'Ibadan', 'Abuja', 'Enugu', 'Port Harcourt'].map((c) => <option key={c}>{c}</option>)}</select>
+        <Field label="State" icon={MapPin} error={errors.state}>
+          <StateSelect value={form.state} onChange={set('state')} aria-label="State" />
         </Field>
+        <Field label="City / town (optional)" name="city" list="signup-areas" placeholder={form.state === 'Lagos' ? 'e.g. Ikeja' : 'City or town'} value={form.city} onChange={set('city')} error={errors.city} autoComplete="address-level2" />
+        <AreaList id="signup-areas" state={form.state} />
         <Checkbox checked={terms} onChange={(v) => { setTerms(v); setErrors({ ...errors, accept_terms: null }); }}>
           I agree to the <Link to="/legal/terms" className="w6" target="_blank">Terms &amp; Conditions</Link>, <Link to="/legal/refunds" className="w6" target="_blank">Refund Policy</Link> and <Link to="/legal/privacy" className="w6" target="_blank">Privacy Policy</Link>, and I am 18 or older.
         </Checkbox>

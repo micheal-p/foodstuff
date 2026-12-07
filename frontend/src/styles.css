@@ -1,4 +1,4 @@
-/* Foodstuff — coffee brown for trust, leaf green for freshness, Outfit for every word.
+/* Foodstuff — coffee brown for trust, leaf green for freshness, Inter for every word (same type as Kelvo).
    Mobile first: below 900px the app uses the mobile design (tab bar, sheets);
    from 900px it switches to the website layout (top nav, footer, grids). */
 :root {
@@ -6,11 +6,13 @@
   --leaf: #3FA34D; --leafsoft: #E4F3E5; --muted: #7A6457; --line: #EADFD3; --danger: #D64532; --warn: #E8A33D; --white: #fff;
   --shadow: 0 2px 6px rgba(74,31,10,.06), 0 12px 28px -6px rgba(74,31,10,.10);
   --radius: 20px;
-  --font: 'Outfit Variable', 'Outfit', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font: 'Inter Variable', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
 html { -webkit-text-size-adjust: 100%; }
-body { font-family: var(--font); background: var(--cream); color: var(--esp); -webkit-font-smoothing: antialiased; font-size: 15px; line-height: 1.45; overflow-x: clip; }
+body { font-family: var(--font); font-feature-settings: 'cv11', 'ss01'; background: var(--cream); color: var(--esp); -webkit-font-smoothing: antialiased; font-size: 15px; line-height: 1.45; overflow-x: clip; letter-spacing: -.005em; }
+h1, h2, h3, .t24, .t28, .t20 { letter-spacing: -.02em; }
+h1, h2, h3 { font-weight: 600; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 input, select, textarea { font: inherit; color: inherit; }
@@ -28,7 +30,10 @@ img { display: block; max-width: 100%; }
 .g4 { gap: 4px } .g6 { gap: 6px } .g8 { gap: 8px } .g10 { gap: 10px } .g12 { gap: 12px } .g14 { gap: 14px } .g16 { gap: 16px } .g20 { gap: 20px } .g24 { gap: 24px }
 .muted { color: var(--muted); } .leaf { color: var(--leaf); } .brown { color: var(--brown); } .coffee { color: var(--coffee); } .danger { color: var(--danger); } .warn { color: var(--warn); }
 .t12 { font-size: 12px } .t13 { font-size: 13px } .t14 { font-size: 14px } .t16 { font-size: 16px } .t18 { font-size: 18px } .t20 { font-size: 20px } .t24 { font-size: 24px } .t28 { font-size: 28px }
-.w5 { font-weight: 500 } .w6 { font-weight: 600 } .w7 { font-weight: 700 }
+.w4 { font-weight: 400 } .w5 { font-weight: 500 } .w6 { font-weight: 600 } .w7 { font-weight: 650 }
+.upper { text-transform: uppercase; letter-spacing: .06em; }
+.ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .nowrap { white-space: nowrap; }
 .divider { height: 1px; background: var(--line); }
 .page { width: 100%; max-width: 1312px; margin: 0 auto; padding: 0 16px; }
@@ -143,12 +148,12 @@ img { display: block; max-width: 100%; }
 .stc .follow { position: absolute; top: 12px; right: 12px; z-index: 2; background: #fff; border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 600; color: var(--brown); display: flex; gap: 5px; align-items: center; }
 .stc .body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
 
-/* ---------- mamas row ---------- */
-.mamas { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 6px; }
-.mamas::-webkit-scrollbar { display: none; }
-.mama { display: flex; flex-direction: column; align-items: center; gap: 7px; flex: none; width: 74px; font-size: 12px; font-weight: 500; text-align: center; }
-.mama .ring { padding: 3px; border-radius: 50%; border: 2px solid var(--line); }
-.mama .ring.on { border-color: var(--leaf); }
+/* ---------- stores row ---------- */
+.stores-row { display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 6px; }
+.stores-row::-webkit-scrollbar { display: none; }
+.store-chip { display: flex; flex-direction: column; align-items: center; gap: 7px; flex: none; width: 74px; font-size: 12px; font-weight: 500; text-align: center; }
+.store-chip .ring { padding: 3px; border-radius: 50%; border: 2px solid var(--line); }
+.store-chip .ring.on { border-color: var(--leaf); }
 
 /* ---------- app chrome: mobile ---------- */
 .app { min-height: 100vh; display: flex; flex-direction: column; }
@@ -189,7 +194,7 @@ img { display: block; max-width: 100%; }
 .whero { border-radius: 28px; position: relative; overflow: hidden; background-size: cover; background-position: center; min-height: 420px; display: flex; align-items: center; }
 .whero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(42,23,14,.96) 0%, rgba(42,23,14,.75) 38%, rgba(42,23,14,0) 72%); }
 .whero .txt { position: relative; padding: 56px; max-width: 620px; display: flex; flex-direction: column; gap: 18px; color: #fff; }
-.whero h1 { font-size: 52px; line-height: 1.08; letter-spacing: -.02em; font-weight: 700; text-wrap: balance; }
+.whero h1 { font-size: 56px; line-height: 1.06; letter-spacing: -.035em; font-weight: 600; text-wrap: balance; }
 .perks { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 16px; margin-top: 20px; }
 
 /* ---------- media heads (stall, product) ---------- */
@@ -345,3 +350,19 @@ tr.click:hover td, tr.sel td { background: #FDF8F2; }
   .stack td { border: 0; padding: 3px 14px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- location picker ---------- */
+.deliver-btn { text-align: left; border-radius: 12px; padding: 4px 6px; margin: -4px -6px; transition: background .15s; }
+.deliver-btn:hover { background: var(--latte); }
+.deliver-strip { margin: 4px 0 12px; flex-wrap: wrap; }
+.picker-list { max-height: min(60vh, 520px); overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+.picker-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 13px 12px; border-radius: 14px; min-height: 52px; }
+.picker-row:hover, .picker-row.on { background: var(--latte); }
+.picker-row + .picker-row { margin-top: 2px; }
+.soon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.soon { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font-size: 13px; color: var(--muted); text-align: left; min-height: 44px; }
+.soon.on { border-color: var(--caramel); color: var(--esp); }
+@media (min-width: 900px) {
+  .overlay:has(.picker) { align-items: center; }
+  .sheet:has(.picker) { border-radius: 24px; max-width: 560px; padding: 24px; }
+}

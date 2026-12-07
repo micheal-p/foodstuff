@@ -1,7 +1,8 @@
 # Foodstuff — marketplace web app
 
-Shop from the market mamas (Mama Bisi, Iya Funke, Aunty Rukky, Mama Ihedioha): search, compare stalls,
-star your mama, fill your basket, check out, pay with Paystack and track the rider.
+Buy foodstuff online in Nigeria from trusted stores (Bisi Fresh Produce, Funke Provisions, Rukky's Pantry,
+Ihedioha Farm Foods): choose your state, search and compare stores, fill your basket, check out, pay with
+Paystack and track the rider.
 
 - **backend/** — plain PHP 8.1+ JSON API (no framework, no Composer). SQLite by default, MySQL supported.
 - **frontend/** — React 18 + Vite. One codebase: the **mobile design** below 900px wide (tab bar, sheets),
@@ -69,17 +70,42 @@ code is shown on screen (and written to `backend/storage/app.log`). Set `APP_ENV
 ## What's inside
 
 **Customers:** onboarding · sign up / sign in (phone or email) · phone OTP · forgot password ·
-home with starred mamas first · market search with "N mamas sell X" and best price · categories ·
-stall pages with story and Star · product page with measures (mudu, derica, paint bucket, bags),
-bulk price, "sold out → Aunty Rukky has it", restock alerts · basket grouped by stall · checkout with
-landmark, delivery slot, substitution choice, promo codes (MAMA0, GRAINS10), Paystack or wallet ·
+**location picker** (all 36 states + FCT; served states with their areas, the rest "coming soon";
+products, stores and checkout follow the chosen state) · home with saved stores first · market search
+with "N stores sell X" and best price · categories · store pages · product page with measures (mudu,
+derica, paint bucket, bags), bulk price, "sold out → Rukky's Pantry has it", restock alerts · basket
+grouped by store · checkout with state, city/town, landmark, delivery slot, substitution choice, promo
+codes (WELCOME0, GRAINS10), Paystack or wallet ·
 order tracking with rider, dispatch number, delivery code and timeline · notifications · support
 tickets with photo upload · wallet and points · saved addresses · delete account · legal pages.
 
-**Admin:** dashboard (revenue, orders, low stock, weekly chart, top stalls) · products with photo upload,
-prices per measure, stock, bulk price, delivery days and zones, compare group, draft/live ·
+**Admin:** dashboard (revenue, orders, low stock, weekly chart, top stores) · products with photo upload,
+prices per measure, stock, bulk price, delivery days and the states it delivers to, compare group, draft/live ·
 orders & dispatch (pack → assign rider + dispatch number → delivered, cancel with wallet refund) ·
-support tickets (reply, refund to wallet, resolve) · stalls, riders, customers.
+support tickets (reply, refund to wallet, resolve) · stores, riders, customers.
+
+## Where we deliver
+
+States and their delivery areas live in `backend/src/Locations.php` (`SERVED`). Today: Lagos, FCT (Abuja),
+Oyo, Ogun, Rivers and Enugu. Each product lists the states it delivers to (`delivery_zones`, set in Admin →
+Products). The shopper's state is sent as `?state=` on catalogue requests; quotes and orders are checked
+against the delivery address's state on the server. To open a new state, add it to `SERVED` with its areas.
+
+## SEO
+
+- `frontend/index.html`: title, description, keywords, canonical, Open Graph / WhatsApp / X cards
+  (`public/og-image.jpg`), and JSON-LD (Organization, WebSite with site search).
+- Every public page sets its own title, description, keywords and canonical (`src/lib/seo.js`), with
+  Product + Offer + Breadcrumb JSON-LD on product pages and GroceryStore JSON-LD on store pages.
+  Private pages (basket, checkout, account, admin) are `noindex`.
+- `public/robots.txt`, `public/manifest.webmanifest`, and a live `sitemap.xml` from the API
+  (`GET /sitemap.xml`: home, market, categories, stores, every live product). On your host, route
+  `/sitemap.xml` to the PHP API like `/api`.
+- Set `VITE_SITE_URL` in `frontend/.env` and the `Sitemap:` line in `robots.txt` to your real domain,
+  then submit the sitemap in Google Search Console.
+- This is a single-page app: Google renders JavaScript, so pages are indexed, but WhatsApp/Facebook link
+  previews only see the tags in `index.html`. For per-product link previews, add server-side rendering
+  or a prerender service later.
 
 ## API overview
 

@@ -72,6 +72,7 @@ final class Auth
             'email' => $u['email'],
             'role' => $u['role'],
             'city' => $u['city'],
+            'state' => $u['state'] ?? null,
             'phone_verified' => (bool) $u['phone_verified_at'],
             'wallet_balance' => (int) $u['wallet_balance'],
             'points' => (int) $u['points'],

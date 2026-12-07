@@ -5,19 +5,31 @@ import { ProductCard, Skeletons } from '../components/cards';
 import { SearchBox } from '../components/Layout';
 import { lineFrom, useCart } from '../context/CartContext';
 import { naira } from '../lib/api';
+import { NotServedBanner, stateLabel, useLocationPick } from '../context/LocationContext';
+import { useSeo } from '../lib/seo';
 
 const SORTS = [['popular', 'Popular'], ['price', 'Best price'], ['fastest', 'Fastest'], ['rating', 'Top rated']];
 
-/** Market: search, filter and compare the same item across mamas. */
+/** Market: search, filter and compare the same item across stores. */
 export default function Market() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const category = params.get('category') || '';
   const sort = params.get('sort') || (q ? 'price' : 'popular');
-  const qs = new URLSearchParams({ ...(q && { q }), ...(category && { category }), sort }).toString();
+  const L = useLocationPick();
+  const qs = new URLSearchParams({ ...(q && { q }), ...(category && { category }), sort, state: L.state }).toString();
   const { data, error, reload } = useApi(`/products?${qs}`);
   const cats = useApi('/categories');
   const cart = useCart();
+  const catName = cats.data?.categories.find((c) => c.slug === category)?.name;
+  useSeo({
+    title: q ? `${q} price in Nigeria — compare stores` : catName ? `Buy ${catName} online in Nigeria` : 'Online food market — rice, beans, garri, palm oil',
+    description: q ? `Compare ${q} prices from trusted stores and buy online. Delivered in ${L.state === 'FCT' ? 'Abuja' : L.state} and across Nigeria.`
+      : catName ? `Shop ${catName.toLowerCase()} at market prices from trusted Nigerian stores. Pay securely and get it delivered to your door.`
+      : 'Browse the Foodstuff market: rice, beans, garri, palm oil, yam, pepper and more at market prices, delivered across Nigeria.',
+    path: q ? `/market?q=${encodeURIComponent(q)}` : category ? `/market?category=${category}` : '/market',
+    keywords: [q, catName && `${catName} price Nigeria`, catName && `buy ${catName} online`].filter(Boolean),
+  });
 
   const set = (k, v) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
   const products = data?.products || [];
@@ -41,21 +53,23 @@ export default function Market() {
         ))}
       </div>
 
+      <NotServedBanner style={{ marginTop: 14 }} />
       <ErrorBox error={error} retry={reload} />
 
       {data && (
         <div className="row between" style={{ margin: '16px 0 12px' }}>
-          <b className="t14">{comparing ? `${data.stall_count} mamas sell ${q}` : `${data.total} item${data.total === 1 ? '' : 's'}`}</b>
+          <b className="t14">{comparing ? `${data.stall_count} stores sell ${q}` : `${data.total} item${data.total === 1 ? '' : 's'}`}</b>
+          {L.served && <span className="t13 muted">Delivering to {stateLabel(L.state)}</span>}
         </div>
       )}
 
       {!data && !error && <div className="pgrid" style={{ marginTop: 16 }}><Skeletons n={6} /></div>}
 
       {data && !products.length && (
-        <Empty icon={Search} title="Nothing found" text={`No mama sells “${q}” yet. Try another word, or browse the categories.`} action={<Link to="/market" className="btn outline">Browse the market</Link>} />
+        <Empty icon={Search} title="Nothing found" text={q ? `No store delivering to ${stateLabel(L.state)} sells “${q}” yet. Try another word, or browse the categories.` : `Nothing here delivers to ${stateLabel(L.state)} yet.`} action={<Link to="/market" className="btn outline">Browse the market</Link>} />
       )}
 
-      {/* Compare view (mobile design M08): one row per mama, best price highlighted. */}
+      {/* Compare view (mobile design M08): one row per store, best price highlighted. */}
       {comparing && (
         <div className="col g12 m-only" style={{ display: 'flex' }}>
           {products.map((p) => {

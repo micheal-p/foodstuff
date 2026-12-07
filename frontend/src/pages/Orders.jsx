@@ -91,7 +91,7 @@ export function OrderTrack() {
                 <Link to="/support/new" state={{ order_ref: o.ref }} className="ibtn" aria-label="Message support"><MessageCircle size={18} /></Link>
               </div>
             ) : o.payment_status === 'paid' && (
-              <div className="notice"><Bike size={20} className="coffee" /><span className="t13 coffee lh">A rider will be assigned when your mamas finish packing. You’ll get an SMS with their name, phone and dispatch number.</span></div>
+              <div className="notice"><Bike size={20} className="coffee" /><span className="t13 coffee lh">A rider will be assigned when your order is packed. You’ll get an SMS with their name, phone and dispatch number.</span></div>
             )}
             {o.delivery_code && o.status !== 'delivered' && (
               <div className="row between box pad"><span className="t14">Delivery code — show it to the rider</span><b className="t20 leaf" style={{ letterSpacing: '.2em' }}>{o.delivery_code}</b></div>

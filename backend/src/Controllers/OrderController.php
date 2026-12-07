@@ -6,7 +6,8 @@ final class OrderController
     /** Guests can price their basket and see the full checkout. */
     public static function quote(): array
     {
-        return Orders::quote((array) input('items', []), input('promo_code'), Auth::user());
+        $state = input('state');
+        return Orders::quote((array) input('items', []), input('promo_code'), Auth::user(), Locations::isState($state) ? $state : null);
     }
 
     /** Placing an order (the Pay button) requires an account with a verified phone. */

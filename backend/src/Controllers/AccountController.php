@@ -6,10 +6,11 @@ final class AccountController
     public static function updateProfile(): array
     {
         $u = Auth::require();
-        $d = validate(['name' => 'required,min:2,max:120', 'email' => 'email,max:191', 'city' => 'max:120']);
+        $d = validate(['name' => 'required,min:2,max:120', 'email' => 'email,max:191', 'city' => 'max:120', 'state' => 'max:40']);
+        if (!empty($d['state']) && !Locations::isState($d['state'])) abort(422, 'Choose a valid state.', ['state' => 'Invalid']);
         $email = isset($d['email']) ? strtolower($d['email']) : null;
         if ($email && one('SELECT id FROM users WHERE email = ? AND id <> ?', [$email, $u['id']])) abort(422, 'This email is used by another account.', ['email' => 'Taken']);
-        update('users', ['name' => $d['name'], 'email' => $email, 'city' => $d['city'] ?? null], 'id = :id', ['id' => $u['id']]);
+        update('users', ['name' => $d['name'], 'email' => $email, 'city' => $d['city'] ?? null, 'state' => $d['state'] ?? null], 'id = :id', ['id' => $u['id']]);
         return ['user' => Auth::publicUser(one('SELECT * FROM users WHERE id = ?', [$u['id']]))];
     }
 
@@ -29,7 +30,14 @@ final class AccountController
     private static function addressRules(): array
     {
         return ['label' => 'max:40', 'recipient' => 'required,min:2,max:120', 'phone' => 'required,phone',
-            'line' => 'required,min:4,max:255', 'area' => 'max:120', 'city' => 'required,max:80', 'landmark' => 'max:255'];
+            'line' => 'required,min:4,max:255', 'area' => 'max:120', 'city' => 'required,max:80', 'state' => 'required,max:40', 'landmark' => 'max:255'];
+    }
+
+    private static function validAddress(): array
+    {
+        $d = validate(self::addressRules());
+        if (!Locations::served($d['state'])) abort(422, "We don't deliver to {$d['state']} yet.", ['state' => 'Not served yet']);
+        return $d;
     }
 
     public static function addresses(): array
@@ -41,7 +49,7 @@ final class AccountController
     public static function storeAddress(): array
     {
         $u = Auth::require();
-        $d = validate(self::addressRules());
+        $d = self::validAddress();
         $first = !one('SELECT id FROM addresses WHERE user_id = ?', [$u['id']]);
         $id = insert('addresses', $d + ['user_id' => $u['id'], 'label' => $d['label'] ?? 'Home', 'is_default' => $first || input('is_default') ? 1 : 0, 'created_at' => now()]);
         if (input('is_default')) q('UPDATE addresses SET is_default = 0 WHERE user_id = ? AND id <> ?', [$u['id'], $id]);
@@ -52,7 +60,7 @@ final class AccountController
     {
         $u = Auth::require();
         one('SELECT id FROM addresses WHERE id = ? AND user_id = ?', [(int) $id, $u['id']]) ?? abort(404, 'Address not found.');
-        $d = validate(self::addressRules());
+        $d = self::validAddress();
         update('addresses', $d, 'id = :id', ['id' => (int) $id]);
         if (input('is_default')) {
             q('UPDATE addresses SET is_default = 0 WHERE user_id = ?', [$u['id']]);

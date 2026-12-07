@@ -5,7 +5,7 @@ import { PageLoader, Empty } from './components/ui';
 import { useAuth } from './context/AuthContext';
 import Home from './pages/Home';
 import Market from './pages/Market';
-import Stall, { Stalls, MyMamas } from './pages/Stall';
+import Stall, { Stalls, SavedStores } from './pages/Stall';
 import Product from './pages/Product';
 import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
@@ -65,9 +65,11 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="market" element={<Market />} />
-          <Route path="stalls" element={<Stalls />} />
+          <Route path="stores" element={<Stalls />} />
+          <Route path="stalls" element={<Navigate to="/stores" replace />} />
           <Route path="stall/:slug" element={<Stall />} />
-          <Route path="my-mamas" element={<MyMamas />} />
+          <Route path="saved" element={<SavedStores />} />
+          <Route path="my-mamas" element={<Navigate to="/saved" replace />} />
           <Route path="cart" element={<Cart />} />
           <Route path="legal/:doc?" element={<Legal />} />
           <Route path="orders" element={authed(<Orders />)} />

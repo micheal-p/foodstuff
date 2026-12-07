@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-/** Demo data: the four mamas, their products, riders, promo codes and two accounts. */
+/** Demo data: the four stores, their products, riders, promo codes and two accounts. */
 
 $t = now();
 $img = fn(string $n) => "uploads/seed/$n.jpg";
@@ -12,17 +12,17 @@ tx(function () use ($t, $img) {
     foreach ($cats as $slug => $name) $catId[$slug] = insert('categories', ['slug' => $slug, 'name' => $name, 'sort' => $i++]);
 
     $stalls = [
-        'bisi' => ['mama-bisi', "Mama Bisi's Stall", 'Mama Bisi', 'Stall 14, Oyingbo Market', 'Lagos',
-            "I’ve sold pepper and tomatoes in Oyingbo for 22 years. My customers are family — I pick every basket like I’m cooking for my own house.",
+        'bisi' => ['bisi-fresh-produce', 'Bisi Fresh Produce', 'Bisi Fresh', 'Stall 14, Oyingbo Market', 'Lagos',
+            "Fresh pepper, tomatoes and onions from Oyingbo Market, trading for 22 years. Every basket is hand-picked and sorted the morning it ships.",
             4.9, 2300, 2300, 98, 1, 2, 'Pepper, Tomatoes, Onions', 'Open 6am – 7pm, Mon–Sat'],
-        'funke' => ['iya-funke', 'Iya Funke Provisions', 'Iya Funke', 'Shop 8, Bodija Market', 'Ibadan',
-            "My mother sold rice in Bodija before me. 30 years later I still check every bag myself — no stones, no weevils.",
+        'funke' => ['funke-provisions', 'Funke Provisions', 'Funke Provisions', 'Shop 8, Bodija Market', 'Ibadan',
+            "A family grains business in Bodija Market for over 30 years. Every bag of rice, beans and garri is checked by hand: no stones, no weevils.",
             4.9, 1800, 1240, 97, 0, 1, 'Rice, Beans, Garri', 'Open 7am – 7pm, Mon–Sat'],
-        'rukky' => ['aunty-rukky', "Aunty Rukky's Pantry", 'Aunty Rukky', 'Wuse Market', 'Abuja',
-            "Everything in my pantry is what I use in my own kitchen: pure palm oil, proper smoked fish and fresh spices.",
+        'rukky' => ['rukky-pantry', "Rukky's Pantry", "Rukky's Pantry", 'Wuse Market', 'Abuja',
+            "Kitchen essentials from Wuse Market: pure palm oil, properly smoked fish and fresh spices, sealed and quality checked.",
             4.8, 1100, 980, 95, 1, 3, 'Palm oil, Spices, Fish', 'Open 8am – 6pm, Mon–Sat'],
-        'ihedioha' => ['mama-ihedioha', 'Mama Ihedioha Foods', 'Mama Ihedioha', 'Ogbete Market', 'Enugu',
-            "From my farm in Nsukka to your kitchen. Big tubers, sweet plantain and fresh ugu every week.",
+        'ihedioha' => ['ihedioha-farm-foods', 'Ihedioha Farm Foods', 'Ihedioha Farms', 'Ogbete Market', 'Enugu',
+            "Farm-direct from Nsukka to your kitchen: big yam tubers, sweet plantain and fresh ugu every week.",
             4.9, 860, 760, 96, 2, 3, 'Yam, Plantain, Ugu', 'Open 7am – 6pm, Mon–Sat'],
     ];
     $sid = [];
@@ -33,6 +33,8 @@ tx(function () use ($t, $img) {
             'specialties' => $s[12], 'hours' => $s[13], 'created_at' => $t]);
     }
     $ships = ['bisi' => 'Oyingbo Market, Lagos', 'funke' => 'Bodija Market, Ibadan', 'rukky' => 'Wuse Market, Abuja', 'ihedioha' => 'Ogbete Market, Enugu'];
+    // Which states each store delivers to.
+    $zones = ['bisi' => 'Lagos,Ogun', 'funke' => 'Oyo,Lagos,Ogun', 'rukky' => 'FCT,Lagos,Enugu,Rivers', 'ihedioha' => 'Enugu,Rivers,FCT,Lagos'];
     $days = ['bisi' => [1, 2], 'funke' => [0, 1], 'rukky' => [1, 3], 'ihedioha' => [2, 3]];
 
     // [stall, group, name, category, image, description, origin, featured, sold, rating, [[measure, price, stock, bulk]...]]
@@ -84,7 +86,7 @@ tx(function () use ($t, $img) {
             'description' => $desc, 'origin' => $origin, 'image' => $img($image), 'ships_from' => $ships[$s],
             'delivery_min' => $days[$s][0], 'delivery_max' => $days[$s][1], 'tags' => strtolower("$name, $cat"),
             'featured' => $feat, 'sold_count' => $sold, 'rating' => $rating, 'reviews_count' => intdiv($sold, 3), 'created_at' => now(),
-            'delivery_zones' => 'Lagos,Ibadan,Abuja,Enugu',
+            'delivery_zones' => $zones[$s],
         ]);
         insert('product_images', ['product_id' => $pid, 'path' => $img($image), 'sort' => 0]);
         foreach ($vars as $k => [$measure, $price, $stock, $bulk]) {
@@ -98,7 +100,7 @@ tx(function () use ($t, $img) {
         insert('riders', ['name' => $n, 'phone' => $p, 'bike_plate' => $b, 'city' => $c, 'rating' => $r, 'photo' => $n === 'Tunde A.' ? $img('rider') : null]);
     }
 
-    insert('promo_codes', ['code' => 'MAMA0', 'kind' => 'free_delivery', 'value' => 0, 'first_order_only' => 1]);
+    insert('promo_codes', ['code' => 'WELCOME0', 'kind' => 'free_delivery', 'value' => 0, 'first_order_only' => 1]);
     insert('promo_codes', ['code' => 'GRAINS10', 'kind' => 'percent', 'value' => 10, 'first_order_only' => 0]);
 
     $adminPass = env('ADMIN_PASSWORD', 'admin12345');
@@ -106,14 +108,14 @@ tx(function () use ($t, $img) {
         'password_hash' => password_hash($adminPass, PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
     insert('users', ['name' => 'Kemi (Support)', 'phone' => '+2348000000002', 'email' => 'support@foodstuff.ng', 'role' => 'support',
         'password_hash' => password_hash($adminPass, PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
-    $demo = insert('users', ['name' => 'Adaeze Okafor', 'phone' => '+2348034127788', 'email' => 'demo@foodstuff.ng', 'city' => 'Lekki, Lagos',
+    $demo = insert('users', ['name' => 'Adaeze Okafor', 'phone' => '+2348034127788', 'email' => 'demo@foodstuff.ng', 'state' => 'Lagos', 'city' => 'Lekki',
         'password_hash' => password_hash('password123', PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'wallet_balance' => 3200, 'points' => 1240, 'created_at' => $t]);
     insert('addresses', ['user_id' => $demo, 'label' => 'Home', 'recipient' => 'Adaeze Okafor', 'phone' => '0803 412 7788',
-        'line' => '12B Admiralty Way', 'area' => 'Lekki Phase 1', 'city' => 'Lagos', 'landmark' => 'Opposite Mega Plaza', 'is_default' => 1, 'created_at' => $t]);
+        'line' => '12B Admiralty Way', 'area' => 'Lekki Phase 1', 'city' => 'Lekki', 'state' => 'Lagos', 'landmark' => 'Opposite Mega Plaza', 'is_default' => 1, 'created_at' => $t]);
     insert('stars', ['user_id' => $demo, 'stall_id' => $sid['funke'], 'created_at' => $t]);
     insert('stars', ['user_id' => $demo, 'stall_id' => $sid['bisi'], 'created_at' => $t]);
     insert('wallet_transactions', ['user_id' => $demo, 'amount' => 3200, 'reason' => 'Refund for ticket #T-311', 'created_at' => $t]);
-    Notify::user($demo, 'mama', 'Mama Bisi: fresh pepper today', '“My tatashe just came from Jos. Very fresh!”', '/stall/mama-bisi', $img('bisi'));
+    Notify::user($demo, 'store', 'Bisi Fresh: new pepper in today', 'Fresh tatashe and ata rodo just arrived from Jos.', '/stall/bisi-fresh-produce', $img('bisi'));
     Notify::user($demo, 'offer', 'Weekend market deal', '10% off grains this weekend with code GRAINS10.', '/market?category=grains');
 });
 
