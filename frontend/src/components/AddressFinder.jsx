@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Crosshair, MapPin, Search } from 'lucide-react';
 import { Spinner } from './ui';
-import { currentPlace, searchPlaces } from '../lib/geo';
+import { searchPlaces } from '../lib/geo';
+import { LocateHelp, useLocate } from './Locate';
 import { stateLabel } from '../context/LocationContext';
 
 /**
@@ -13,9 +14,8 @@ export function AddressFinder({ state, onPick, placeholder = 'Search street, est
   const [results, setResults] = useState([]);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [locating, setLocating] = useState(false);
-  const [error, setError] = useState(null);
   const box = useRef(null);
+  const input = useRef(null);
 
   useEffect(() => {
     if (q.trim().length < 2) { setResults([]); return undefined; }
@@ -34,17 +34,14 @@ export function AddressFinder({ state, onPick, placeholder = 'Search street, est
     return () => document.removeEventListener('pointerdown', close);
   }, []);
 
-  const pick = (p) => { onPick(p); setQ(''); setOpen(false); setError(null); };
-  const locate = async () => {
-    setLocating(true); setError(null);
-    try { pick(await currentPlace()); } catch (e) { setError(e.message); } finally { setLocating(false); }
-  };
+  const pick = (p) => { onPick(p); setQ(''); setOpen(false); };
+  const { locate, locating, error } = useLocate(pick);
 
   return (
     <div className="col g8 finder" ref={box}>
       <div className="input">
         <Search size={18} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => results.length && setOpen(true)} placeholder={placeholder}
+        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => results.length && setOpen(true)} placeholder={placeholder}
           aria-label="Search your address" autoComplete="off" role="combobox" aria-expanded={open} aria-controls="finder-list" />
         {busy && <Spinner dark />}
       </div>
@@ -66,7 +63,7 @@ export function AddressFinder({ state, onPick, placeholder = 'Search street, est
       <button type="button" className="row g8 t13 w6 leaf" style={{ alignSelf: 'flex-start' }} onClick={locate} disabled={locating}>
         {locating ? <Spinner dark /> : <Crosshair size={16} />}{locating ? 'Finding you…' : 'Use my current location'}
       </button>
-      {error && <span className="ferr">{error}</span>}
+      <LocateHelp error={error} onRetry={locate} onSearch={() => input.current?.focus()} />
     </div>
   );
 }

@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Check, ChevronLeft, ChevronRight, Crosshair, MapPin, Search, X } from 'lucide-react';
 import { Sheet, Spinner } from '../components/ui';
-import { currentPlace, searchPlaces } from '../lib/geo';
+import { searchPlaces } from '../lib/geo';
+import { LocateHelp, useLocate } from '../components/Locate';
 import { useAuth } from './AuthContext';
 import { api } from '../lib/api';
 
@@ -12,6 +14,9 @@ export const STATES = ['Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bay
 const SERVED = ['Lagos', 'FCT', 'Oyo', 'Ogun', 'Rivers', 'Enugu'];
 const FALLBACK = [...SERVED, ...STATES.filter((s) => !SERVED.includes(s))].map((name) => ({ name, label: name === 'FCT' ? 'FCT (Abuja)' : name, served: SERVED.includes(name), areas: [] }));
 const KEY = 'fs_location_v1';
+const SKIP_KEY = 'fs_location_skipped';
+// Pages where we never interrupt with the location question.
+const NO_ASK = /^\/(welcome|signin|signup|verify|forgot-password|admin|payment|legal|track)/;
 
 const LocationContext = createContext(null);
 export const useLocationPick = () => useContext(LocationContext);
@@ -19,25 +24,39 @@ export const useLocationPick = () => useContext(LocationContext);
 export const stateLabel = (s) => (s === 'FCT' ? 'Abuja (FCT)' : s);
 
 export function LocationProvider({ children }) {
-  const { user } = useAuth();
+  const { user, ready } = useAuth();
+  const { pathname } = useLocation();
   const [states, setStates] = useState(FALLBACK);
   const [loc, setLoc] = useState(() => {
     try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; }
   });
   const [open, setOpen] = useState(false);
+  const [first, setFirst] = useState(false); // first visit: ask before showing delivery times
 
   useEffect(() => { api('/locations').then((d) => setStates(d.states)).catch(() => {}); }, []);
   // First visit with an account: start from the state on their profile.
   useEffect(() => { if (!loc && user?.state) setLoc({ state: user.state, area: '' }); }, [user?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (loc) localStorage.setItem(KEY, JSON.stringify(loc)); }, [loc]);
+  // First visit: the first thing we ask is where to deliver, so stores, prices and delivery times are right for you.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current || !ready || loc || user?.state || NO_ASK.test(pathname)) return;
+    let skipped = false; try { skipped = !!sessionStorage.getItem(SKIP_KEY); } catch { /* private mode */ }
+    if (skipped) return;
+    asked.current = true; setFirst(true); setOpen(true);
+  }, [ready, loc, user?.state, pathname]);
+  const close = useCallback(() => {
+    setOpen(false);
+    if (first) { try { sessionStorage.setItem(SKIP_KEY, '1'); } catch { /* private mode */ } setFirst(false); }
+  }, [first]);
 
   const state = loc?.state || 'Lagos';
   const info = states.find((s) => s.name === state) || FALLBACK.find((s) => s.name === state);
-  const choose = useCallback((s, area = '') => { setLoc({ state: s, area }); setOpen(false); }, []);
+  const choose = useCallback((s, area = '') => { setLoc({ state: s, area }); setOpen(false); setFirst(false); }, []);
 
   const value = useMemo(() => ({
     state, area: loc?.area || '', served: !!info?.served, chosen: !!loc,
-    label: loc?.area ? `${loc.area}, ${stateLabel(state)}` : stateLabel(state),
+    label: !loc ? 'Choose location' : loc.area ? `${loc.area}, ${stateLabel(state)}` : stateLabel(state),
     states, servedStates: states.filter((s) => s.served), info,
     choose, openPicker: () => setOpen(true),
   }), [state, loc, info, states, choose]);
@@ -45,30 +64,25 @@ export function LocationProvider({ children }) {
   return (
     <LocationContext.Provider value={value}>
       {children}
-      <Sheet open={open} onClose={() => setOpen(false)} label="Choose your delivery location">
-        {open && <Picker states={states} current={state} currentArea={loc?.area || ''} onPick={choose} onClose={() => setOpen(false)} />}
+      <Sheet open={open} onClose={close} label="Choose your delivery location">
+        {open && <Picker states={states} current={loc ? state : ''} currentArea={loc?.area || ''} onPick={choose} onClose={close} first={first} />}
       </Sheet>
     </LocationContext.Provider>
   );
 }
 
-function Picker({ states, current, currentArea, onPick, onClose }) {
+function Picker({ states, current, currentArea, onPick, onClose, first }) {
   const [q, setQ] = useState('');
   const [step, setStep] = useState(null); // a served state whose areas are shown
   const [places, setPlaces] = useState([]);
-  const [locating, setLocating] = useState(false);
-  const [geoError, setGeoError] = useState(null);
+  const search = useRef(null);
+  const { locate, locating, error: geoError } = useLocate((p) => onPick(p.state, p.served ? (p.area || p.city || '') : ''));
   useEffect(() => {
     if (q.trim().length < 3) { setPlaces([]); return undefined; }
     const ctrl = new AbortController();
     const t = setTimeout(() => searchPlaces(q.trim(), null, ctrl.signal).then((r) => setPlaces(r.filter((p) => p.source === 'osm'))).catch(() => {}), 300);
     return () => { clearTimeout(t); ctrl.abort(); };
   }, [q]);
-  const locate = async () => {
-    setLocating(true); setGeoError(null);
-    try { const p = await currentPlace(); onPick(p.state, p.served ? (p.area || p.city || '') : ''); }
-    catch (e) { setGeoError(e.message); } finally { setLocating(false); }
-  };
   const match = (s) => (s.label + ' ' + s.areas.join(' ')).toLowerCase().includes(q.trim().toLowerCase());
   const served = states.filter((s) => s.served && match(s));
   const soon = states.filter((s) => !s.served && match(s));
@@ -98,18 +112,20 @@ function Picker({ states, current, currentArea, onPick, onClose }) {
   return (
     <div className="col g14 picker">
       <div className="row between">
-        <div className="col"><b className="t20">Where should we deliver?</b><span className="t13 muted">Prices and stores change with your state.</span></div>
+        <div className="col"><b className="t20">Where should we deliver?</b><span className="t13 muted">{first ? 'So we show the stores, prices and delivery times for your area.' : 'Prices and stores change with your state.'}</span></div>
         <button className="ibtn" onClick={onClose} aria-label="Close"><X size={20} /></button>
       </div>
-      <div className="input"><Search size={18} /><input autoFocus={window.innerWidth >= 900} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search state or area, e.g. Lekki" aria-label="Search state or area" /></div>
+      <div className="input"><Search size={18} /><input ref={search} autoFocus={!first && window.innerWidth >= 900} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search state or area, e.g. Lekki" aria-label="Search state or area" /></div>
       <div className="col g14 picker-list">
         {!q && (
-          <div className="col g4">
-            <button className="picker-row" onClick={locate} disabled={locating}>
-              {locating ? <Spinner dark /> : <Crosshair size={18} className="leaf" />}
-              <span className="col grow"><span className="t15 w6 leaf">{locating ? 'Finding you…' : 'Use my current location'}</span><span className="t12 muted">We’ll ask your browser for permission</span></span>
+          <div className={`col g8 ${first ? 'picker-first' : ''}`}>
+            <button className={first ? 'btn green' : 'picker-row'} onClick={locate} disabled={locating}>
+              {locating ? <Spinner dark={!first} /> : <Crosshair size={18} className={first ? '' : 'leaf'} />}
+              {first ? (locating ? 'Finding you…' : 'Use my current location')
+                : <span className="col grow"><span className="t15 w6 leaf">{locating ? 'Finding you…' : 'Use my current location'}</span><span className="t12 muted">We’ll ask your browser for permission</span></span>}
             </button>
-            {geoError && <span className="ferr" style={{ padding: '0 12px' }}>{geoError}</span>}
+            {first && !geoError && <span className="t12 muted" style={{ textAlign: 'center' }}>Or pick your state below.</span>}
+            <LocateHelp error={geoError} onRetry={locate} onSearch={() => search.current?.focus()} />
           </div>
         )}
         {served.length > 0 && (

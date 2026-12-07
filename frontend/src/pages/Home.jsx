@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
 import { SeasonBanner } from '../context/SeasonContext';
-import { Bell, Headset, Leaf, Repeat, ShieldCheck, SlidersHorizontal, Truck } from 'lucide-react';
+import { Bell, Headset, Leaf, MapPin, Repeat, ShieldCheck, SlidersHorizontal, Truck } from 'lucide-react';
 import { useApi, ErrorBox } from '../components/ui';
 import { ProductCard, StallCard, Skeletons } from '../components/cards';
 import { SearchBox, useUnread } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
-import { DeliverTo, NotServedBanner, useLocationPick } from '../context/LocationContext';
+import { DeliverTo, NotServedBanner, stateLabel, useLocationPick } from '../context/LocationContext';
 import { useSeo } from '../lib/seo';
 import { RecentOrderCard } from './Orders';
 
@@ -13,7 +13,7 @@ export default function Home() {
   const { user } = useAuth();
   const unread = useUnread();
   const L = useLocationPick();
-  const { data, error, reload, setData } = useApi(`/home?state=${encodeURIComponent(L.state)}`, [user?.id]);
+  const { data, error, reload, setData } = useApi(`/home${L.chosen ? `?state=${encodeURIComponent(L.state)}` : ''}`, [user?.id]);
   const onStar = (id, v) => setData((d) => ({ ...d, stalls: d.stalls.map((s) => (s.id === id ? { ...s, starred: v } : s)) }));
   const stalls = data?.stalls || [];
   const recent = useApi(user ? `/me/recent?state=${encodeURIComponent(L.state)}` : null, [user?.id]).data;
@@ -29,6 +29,13 @@ export default function Home() {
       <div className="hscroll">{recent.buy_again.map((p) => <ProductCard key={p.id} p={p} />)}</div>
     </div>
   );
+  // Delivery promise for the customer's own area, never another city's (e.g. "same day in Ibadan" to someone in Lagos).
+  const where = L.area || stateLabel(L.state);
+  const d = data?.delivery;
+  const deliveryPerk = !L.chosen ? [MapPin, 'Delivery to your area', 'Choose your location to see times →', L.openPicker]
+    : !L.served ? [MapPin, `Coming soon to ${stateLabel(L.state)}`, `We deliver in ${L.servedStates.length} states today`, L.openPicker]
+    : d ? [Truck, `${d.fastest} delivery to ${where}`, `${d.stores} store${d.stores === 1 ? '' : 's'} deliver to ${stateLabel(L.state)}`]
+    : [Truck, `Delivery to ${where}`, 'Times shown on every product'];
   useSeo({ path: '/', keywords: ['buy rice online Nigeria', '50kg bag of rice price', 'beans price', 'garri price', 'palm oil price', 'yam delivery', 'fresh pepper', `foodstuff ${L.state}`] });
 
   return (
@@ -94,9 +101,9 @@ export default function Home() {
             </div>
           </div>
           <div className="perks">
-            {[[Truck, 'Delivery in 1–3 days', 'Same day in Ibadan'], [ShieldCheck, 'Pay safely with Paystack', 'Card, transfer or USSD'],
-              [Repeat, 'Sold out? We swap', 'Another store fills your order'], [Headset, 'Real humans on support', 'Chat 7am – 10pm daily']].map(([Icon, a, b]) => (
-              <div key={a} className="box row g14" style={{ padding: 18 }}>
+            {[deliveryPerk, [ShieldCheck, 'Pay safely with Paystack', 'Card, transfer or USSD'],
+              [Repeat, 'Sold out? We swap', 'Another store fills your order'], [Headset, 'Real humans on support', 'Chat 7am – 10pm daily']].map(([Icon, a, b, onClick]) => (
+              <div key={a} className="box row g14" style={{ padding: 18 }} {...(onClick ? { role: 'button', tabIndex: 0, onClick, onKeyDown: (e) => e.key === 'Enter' && onClick(), style: { padding: 18, cursor: 'pointer' } } : {})}>
                 <span className="ibtn" style={{ background: 'var(--leafsoft)', border: 0, color: 'var(--leaf)' }}><Icon size={20} /></span>
                 <div className="col"><b>{a}</b><span className="t13 muted">{b}</span></div>
               </div>

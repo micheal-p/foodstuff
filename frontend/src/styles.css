@@ -426,7 +426,7 @@ tr.click:hover td, tr.sel td { background: #FDF8F2; }
 .logo-decor { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .season-swing { transform-box: fill-box; transform-origin: 50% 0; animation: season-swing 3s ease-in-out infinite; }
 @keyframes season-swing { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
-.season-banner { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 20px; color: #fff; background: #2E7D3A; }
+.season-banner { position: relative; overflow: hidden; display: flex; align-items: center; gap: 14px; padding: 16px 48px 16px 18px; border-radius: 20px; color: #fff; background: #2E7D3A; }
 .season-banner.s-christmas { background: linear-gradient(120deg, #B3172A, #D62839 55%, #2E7D3A); }
 .season-banner.s-newyear { background: linear-gradient(120deg, #2B1E5C, #7B4BD6); }
 .season-banner.s-easter { background: linear-gradient(120deg, #F6B3C4, #A7D8F0); color: #4A2F23; }
@@ -446,6 +446,7 @@ tr.click:hover td, tr.sel td { background: #FDF8F2; }
 @keyframes snow { from { background-position: 0 0; } to { background-position: 30px 70px; } }
 @media (max-width: 899px) {
   .season-banner { flex-wrap: wrap; padding: 14px; gap: 12px; }
+  .season-banner > .col { padding-right: 26px; }
   .season-banner > .col { flex: 1 1 calc(100% - 62px); }
   .season-banner .t18 { font-size: 16px; }
   .season-banner .season-cta { margin-left: 60px; }
@@ -453,3 +454,8 @@ tr.click:hover td, tr.sel td { background: #FDF8F2; }
 .season-preview { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 80; display: flex; align-items: center; gap: 10px;
   padding: 8px 8px 8px 16px; border-radius: 999px; background: #241914; color: #fff; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.25); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .snow, .season-swing { animation: none; } }
+
+/* ---------- location blocked help ---------- */
+.locate-help { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: #FFF8EC; border: 1px solid #F1DFC0; }
+.locate-help ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.picker-first { padding: 16px; border-radius: 18px; background: var(--leafsoft); display: flex; flex-direction: column; gap: 12px; }

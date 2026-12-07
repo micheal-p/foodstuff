@@ -117,9 +117,21 @@ final class CatalogController
             'stalls' => array_map(fn($s) => self::stall($s, $starred), $stalls),
             'popular' => array_map([self::class, 'card'], $popular),
             'state' => $state, 'state_served' => $state ? Locations::served($state) : true,
+            'delivery' => $state && Locations::served($state) ? self::deliveryFor($stalls) : null,
             'banner' => ['badge' => 'FIRST ORDER', 'title' => 'Free delivery on your first order', 'subtitle' => 'Use code WELCOME0 at checkout',
                 'image' => asset_url('uploads/seed/hero.jpg')],
         ];
+    }
+
+    /** How fast we deliver to a state: the quickest store, and the slowest, among stores that deliver there. */
+    private static function deliveryFor(array $stalls): ?array
+    {
+        if (!$stalls) return null;
+        usort($stalls, fn($a, $b) => [(int) $a['delivery_max'], (int) $a['delivery_min']] <=> [(int) $b['delivery_max'], (int) $b['delivery_min']]);
+        $fast = $stalls[0];
+        $max = max(array_map(fn($s) => (int) $s['delivery_max'], $stalls));
+        return ['fastest' => delivery_label((int) $fast['delivery_min'], (int) $fast['delivery_max']), 'fastest_store' => $fast['short_name'] ?: $fast['name'],
+            'slowest_days' => $max, 'stores' => count($stalls)];
     }
 
     public static function categoryList(): array
