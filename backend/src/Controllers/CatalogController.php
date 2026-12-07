@@ -37,11 +37,19 @@ final class CatalogController
         return array_keys($map[$id] ?? []);
     }
 
-    /** Keep only items that deliver to the chosen state (when we serve it). */
-    private static function forState(array $cards): array
+    /**
+     * SQL condition: the product delivers to the chosen state (only when we serve it; otherwise everything is
+     * listed and marked "not in your state yet"). Empty delivery_zones means every state we serve.
+     * @return array{0: string, 1: array} [sql, params]
+     */
+    private static function stateSql(): array
     {
         $s = self::state();
-        return $s && Locations::served($s) ? array_values(array_filter($cards, fn($c) => $c['delivers'])) : $cards;
+        if (!$s || !Locations::served($s)) return ['1 = 1', []];
+        $zones = env('DB_DRIVER', 'sqlite') === 'mysql'
+            ? "CONCAT(',', REPLACE(p.delivery_zones, ' ', ''), ',')"
+            : "(',' || REPLACE(p.delivery_zones, ' ', '') || ',')";
+        return ["(p.delivery_zones IS NULL OR p.delivery_zones = '' OR $zones LIKE ?)", ['%,' . str_replace(' ', '', $s) . ',%']];
     }
 
     public static function locations(): array
@@ -98,7 +106,8 @@ final class CatalogController
         $starred = self::starredIds();
         $stalls = all('SELECT * FROM stalls WHERE active = 1 ORDER BY customers_count DESC');
         usort($stalls, fn($a, $b) => (int) in_array((int) $b['id'], $starred, true) <=> (int) in_array((int) $a['id'], $starred, true));
-        $popular = all(self::PRODUCT_SELECT . " WHERE p.status = 'live' AND s.active = 1 ORDER BY p.featured DESC, p.sold_count DESC LIMIT 30");
+        [$zoneSql, $zoneParams] = self::stateSql();
+        $popular = all(self::PRODUCT_SELECT . " WHERE p.status = 'live' AND s.active = 1 AND $zoneSql ORDER BY p.featured DESC, p.sold_count DESC LIMIT 10", $zoneParams);
         $state = self::state();
         if ($state && Locations::served($state)) {
             $stalls = array_values(array_filter($stalls, fn($s) => in_array($state, self::stallZones((int) $s['id']), true)));
@@ -106,7 +115,7 @@ final class CatalogController
         return [
             'categories' => self::categoryList(),
             'stalls' => array_map(fn($s) => self::stall($s, $starred), $stalls),
-            'popular' => array_slice(self::forState(array_map([self::class, 'card'], $popular)), 0, 10),
+            'popular' => array_map([self::class, 'card'], $popular),
             'state' => $state, 'state_served' => $state ? Locations::served($state) : true,
             'banner' => ['badge' => 'FIRST ORDER', 'title' => 'Free delivery on your first order', 'subtitle' => 'Use code WELCOME0 at checkout',
                 'image' => asset_url('uploads/seed/hero.jpg')],
@@ -171,6 +180,8 @@ final class CatalogController
         if ($cat = input('category')) { $where[] = 'c.slug = ?'; $params[] = $cat; }
         if ($stall = input('stall')) { $where[] = 's.slug = ?'; $params[] = $stall; }
         if ($city = input('city')) { $where[] = 's.city = ?'; $params[] = $city; }
+        [$zoneSql, $zoneParams] = self::stateSql();
+        $where[] = $zoneSql; array_push($params, ...$zoneParams);
         $order = match (input('sort', 'popular')) {
             'price' => '(min_price_in_stock IS NULL), min_price_in_stock ASC',
             'fastest' => 'p.delivery_max ASC, p.sold_count DESC',
@@ -179,8 +190,8 @@ final class CatalogController
             default => 'p.sold_count DESC',
         };
         $limit = min(60, max(1, (int) input('limit', 40)));
-        $rows = all(self::PRODUCT_SELECT . ' WHERE ' . implode(' AND ', $where) . " ORDER BY $order", $params);
-        $cards = array_slice(self::forState(array_map([self::class, 'card'], $rows)), 0, $limit);
+        $rows = all(self::PRODUCT_SELECT . ' WHERE ' . implode(' AND ', $where) . " ORDER BY $order LIMIT $limit", $params);
+        $cards = array_map([self::class, 'card'], $rows);
         if (input('sort') === 'price') usort($cards, fn($a, $b) => [$b['in_stock'], $a['price']] <=> [$a['in_stock'], $b['price']]);
 
         // "N stores sell X": count stores per item group in the results.
@@ -203,7 +214,8 @@ final class CatalogController
             all('SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort, id', [$p['id']]));
         $images = array_map(fn($i) => asset_url($i['path']), all('SELECT path FROM product_images WHERE product_id = ? ORDER BY sort', [$p['id']]));
         if (!$images) $images = [asset_url($p['image'])];
-        $others = all(self::PRODUCT_SELECT . " WHERE p.group_key = ? AND p.id <> ? AND p.status = 'live' AND s.active = 1", [$p['group_key'], $p['id']]);
+        [$zoneSql, $zoneParams] = self::stateSql();
+        $others = all(self::PRODUCT_SELECT . " WHERE p.group_key = ? AND p.id <> ? AND p.status = 'live' AND s.active = 1 AND $zoneSql", [$p['group_key'], $p['id'], ...$zoneParams]);
         $measure = $variants[0]['measure'] ?? null;
         $alsoSold = array_map(function ($o) use ($measure) {
             $c = self::card($o);
@@ -212,12 +224,11 @@ final class CatalogController
             if ($same) $c = ['price' => (int) $same['price'], 'measure' => $same['measure'], 'variant_id' => (int) $same['id']] + $c;
             return $c;
         }, $others);
-        $alsoSold = self::forState($alsoSold);
         usort($alsoSold, fn($a, $b) => [$b['in_stock'], $a['price']] <=> [$a['in_stock'], $b['price']]);
         $u = Auth::user();
         $stall = one('SELECT * FROM stalls WHERE id = ?', [$p['stall_id']]);
-        $related = all(self::PRODUCT_SELECT . " WHERE p.category_id = ? AND p.group_key <> ? AND p.status = 'live' ORDER BY p.sold_count DESC LIMIT 5",
-            [$p['category_id'], $p['group_key']]);
+        $related = all(self::PRODUCT_SELECT . " WHERE p.category_id = ? AND p.group_key <> ? AND p.status = 'live' AND s.active = 1 AND $zoneSql ORDER BY p.sold_count DESC LIMIT 5",
+            [$p['category_id'], $p['group_key'], ...$zoneParams]);
         return [
             'product' => self::card($p) + [
                 'description' => $p['description'], 'origin' => $p['origin'], 'ships_from' => $p['ships_from'],
@@ -227,7 +238,7 @@ final class CatalogController
             ],
             'stall' => self::stall($stall, self::starredIds()),
             'also_sold_by' => $alsoSold,
-            'related' => self::forState(array_map([self::class, 'card'], $related)),
+            'related' => array_map([self::class, 'card'], $related),
         ];
     }
 

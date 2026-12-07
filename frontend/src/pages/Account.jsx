@@ -99,6 +99,7 @@ export function Addresses() {
   const { user } = useAuth();
   const { data, error, reload } = useApi('/me/addresses');
   const [edit, setEdit] = useState(null);
+  const [pickErr, setPickErr] = useState(null);
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const save = async (e) => {
@@ -135,7 +136,8 @@ export function Addresses() {
           <form className="col g12" onSubmit={save}>
             <b className="t20">{edit.id ? 'Edit address' : 'New address'}</b>
             <div className="seg">{['Home', 'Office', 'Other'].map((l) => <button type="button" key={l} className={edit.label === l ? 'on' : ''} onClick={() => setEdit({ ...edit, label: l })}>{l}</button>)}</div>
-            <AddressFinder state={edit.state || 'Lagos'} onPick={(p) => setEdit((e) => ({ ...e, line: p.line || e.line, area: p.area || '', city: p.city || e.city, state: p.served ? p.state : e.state }))} />
+            <AddressFinder state={edit.state || 'Lagos'} onPick={(p) => { setPickErr(p.served ? null : `We don’t deliver to ${p.state === 'FCT' ? 'Abuja (FCT)' : p.state} yet.`); if (p.served) setEdit((e) => ({ ...e, line: p.line || e.line, area: p.area || '', city: p.city || e.city, state: p.state })); }} />
+            {pickErr && <span className="ferr">{pickErr}</span>}
             <Field label="Receiver’s name" {...f('recipient')} />
             <Field label="Phone number" type="tel" {...f('phone')} />
             <Field label="Street address" {...f('line')} />

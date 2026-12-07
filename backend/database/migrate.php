@@ -2,7 +2,8 @@
 declare(strict_types=1);
 /**
  * Create the database tables and (optionally) load demo data.
- *   php database/migrate.php            create tables if the database is empty
+ *   php database/migrate.php            create tables if the database is empty, or upgrade an existing one
+ *                                       (adds new tables/columns, converts old city delivery zones to states)
  *   php database/migrate.php --fresh    drop everything and recreate
  *   php database/migrate.php --seed     also load the demo stalls, products, riders and users
  */
@@ -40,7 +41,49 @@ if (!$exists) {
     }
     echo "Created " . count($tables) . " tables.\n";
 } else {
-    echo "Tables already exist (use --fresh to recreate).\n";
+    upgrade($sql, $mysql);
+}
+
+/** Bring an older database up to date without losing data. Safe to run any number of times. */
+function upgrade(string $sql, bool $mysql): void
+{
+    $hasTable = fn($t) => $mysql
+        ? one("SELECT COUNT(*) c FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", [$t])['c'] > 0
+        : (bool) one("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", [$t]);
+    $hasColumn = fn($t, $c) => $mysql
+        ? one("SELECT COUNT(*) c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?", [$t, $c])['c'] > 0
+        : in_array($c, array_column(all("PRAGMA table_info($t)"), 'name'), true);
+    $done = [];
+
+    // New tables.
+    preg_match_all('/CREATE TABLE (\w+) \((.*?)\n\);/s', preg_replace('/--[^\n]*/', '', $sql), $m, PREG_SET_ORDER);
+    foreach ($m as [$stmt, $table]) {
+        if ($hasTable($table)) continue;
+        if ($mysql) $stmt = str_replace('INTEGER PRIMARY KEY AUTOINCREMENT', 'INT AUTO_INCREMENT PRIMARY KEY', rtrim($stmt, ';')) . ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
+        db()->exec($stmt); $done[] = "table $table";
+    }
+    // New columns.
+    foreach ([['users', 'state', 'VARCHAR(40)'], ['addresses', 'state', "VARCHAR(40) NOT NULL DEFAULT 'Lagos'"]] as [$t, $c, $def]) {
+        if (!$hasColumn($t, $c)) { db()->exec("ALTER TABLE $t ADD COLUMN $c $def"); $done[] = "$t.$c"; }
+    }
+    // Old delivery zones were cities; they are states now.
+    $map = ['ibadan' => 'Oyo', 'abuja' => 'FCT', 'port harcourt' => 'Rivers', 'enugu' => 'Enugu', 'lagos' => 'Lagos', 'abeokuta' => 'Ogun'];
+    $fixed = 0;
+    foreach (all('SELECT id, delivery_zones FROM products') as $p) {
+        $zones = array_filter(array_map('trim', explode(',', (string) $p['delivery_zones'])));
+        $new = array_values(array_unique(array_filter(array_map(fn($z) => Locations::isState($z) ? $z : ($map[strtolower($z)] ?? null), $zones))));
+        $csv = implode(',', $new);
+        if ($csv !== (string) $p['delivery_zones']) { update('products', ['delivery_zones' => $csv], 'id = :id', ['id' => $p['id']]); $fixed++; }
+    }
+    if ($fixed) $done[] = "$fixed product delivery zones";
+    // Addresses saved before states existed: work out the state from the city.
+    if (in_array('addresses.state', $done, true)) {
+        foreach (all('SELECT id, city FROM addresses') as $a) {
+            $s = $map[strtolower(trim((string) $a['city']))] ?? null;
+            if ($s) update('addresses', ['state' => $s], 'id = :id', ['id' => $a['id']]);
+        }
+    }
+    echo $done ? 'Upgraded: ' . implode(', ', $done) . ".\n" : "Database is up to date.\n";
 }
 
 if ($seed) {

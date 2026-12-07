@@ -33,6 +33,9 @@ final class Geo
     private static function fetch(string $url): ?array
     {
         $key = BASE_PATH . '/storage/geo-' . sha1($url) . '.json';
+        if (random_int(1, 100) === 1) {
+            foreach (glob(BASE_PATH . '/storage/geo-*.json') ?: [] as $f) if (filemtime($f) < time() - 86400 * 7) @unlink($f);
+        }
         if (is_file($key) && filemtime($key) > time() - 86400 * 7) return json_decode((string) file_get_contents($key), true);
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4,

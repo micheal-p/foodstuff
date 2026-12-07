@@ -68,21 +68,20 @@ final class OrderController
         if (preg_match('/^\d{5}$/', $ref)) $ref = "FS-$ref";
         if (!preg_match('/^FS-\d{5}$/', $ref)) abort(422, 'Enter your order ID, e.g. FS-16255.', ['ref' => 'Invalid order ID']);
 
-        // Slow down guessing: at most 10 lookups a minute per IP.
-        $ip = preg_replace('/[^0-9a-f.:]/i', '', $_SERVER['REMOTE_ADDR'] ?? 'x');
-        $bucket = BASE_PATH . '/storage/track-' . md5($ip . date('YmdHi')) . '.cnt';
-        $n = (int) @file_get_contents($bucket) + 1; @file_put_contents($bucket, (string) $n);
-        if ($n > 10) abort(429, 'Too many tries. Please wait a minute.');
+        // Slow down guessing: at most 10 lookups a minute per visitor.
+        rate_limit('track:' . client_ip(), 10, 60);
+        $me = Auth::user();
+        $phone = trim((string) input('phone', ''));
+        if (!$me && $phone === '') abort(422, 'Enter the phone number used for this order.', ['phone' => 'Required']);
 
         $o = one('SELECT o.*, u.phone user_phone FROM orders o JOIN users u ON u.id = o.user_id WHERE o.ref = ?', [$ref]);
-        $me = Auth::user();
         $owner = $o && $me && (int) $me['id'] === (int) $o['user_id'];
         if ($o && !$owner) {
-            $phone = trim((string) input('phone', ''));
-            if ($phone === '') abort(422, 'Enter the phone number used for this order.', ['phone' => 'Required']);
-            $given = normalize_phone($phone);
+            // Not your order (or not signed in): the phone must match. A missing phone looks the same as a wrong one.
+            $given = $phone !== '' ? normalize_phone($phone) : '';
             $addr = json_decode($o['address_json'], true);
-            $ok = hash_equals($o['user_phone'], $given) || (!empty($addr['phone']) && hash_equals(normalize_phone((string) $addr['phone']), $given));
+            $ok = $given !== '' && (hash_equals($o['user_phone'], $given)
+                || (!empty($addr['phone']) && hash_equals(normalize_phone((string) $addr['phone']), $given)));
             if (!$ok) $o = null;
         }
         if (!$o) abort(404, 'We couldn’t find an order with that ID and phone number.');
@@ -111,6 +110,8 @@ final class OrderController
         $ids = array_column(all("SELECT i.product_id, MAX(o.id) last FROM order_items i JOIN orders o ON o.id = i.order_id
             WHERE o.user_id = ? AND o.payment_status = 'paid' GROUP BY i.product_id ORDER BY last DESC LIMIT 10", [$user['id']]), 'product_id');
         $products = CatalogController::cardsByIds(array_map('intval', $ids));
+        $state = CatalogController::state();
+        if ($state && Locations::served($state)) $products = array_values(array_filter($products, fn($p) => $p['delivers']));
         $active = one("SELECT COUNT(*) c FROM orders WHERE user_id = ? AND status IN ('paid','packing','awaiting_rider','on_the_way')", [$user['id']]);
         return ['orders' => array_map(fn($o) => Orders::present($o, false), $orders), 'buy_again' => $products, 'active_count' => (int) $active['c']];
     }

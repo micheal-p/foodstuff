@@ -17,8 +17,9 @@ $r->post('/api/auth/delete-account', [AuthController::class, 'deleteAccount']);
 // Catalogue (public)
 $r->get('/api/home', [CatalogController::class, 'home']);
 $r->get('/api/locations', [CatalogController::class, 'locations']);
-$r->get('/api/geo/search', fn() => ['results' => Geo::search((string) input('q', ''), Locations::isState(input('state')) ? input('state') : null)]);
+$r->get('/api/geo/search', fn() => rate_limit('geo:' . client_ip(), 60, 60) ?? ['results' => Geo::search((string) input('q', ''), Locations::isState(input('state')) ? input('state') : null)]);
 $r->get('/api/geo/reverse', function () {
+    rate_limit('geo:' . client_ip(), 60, 60);
     $lat = (float) input('lat'); $lng = (float) input('lng');
     if (!$lat || !$lng) abort(422, 'Location missing.');
     return ['place' => Geo::reverse($lat, $lng)];

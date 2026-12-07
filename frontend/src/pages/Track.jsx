@@ -45,10 +45,10 @@ export default function Track() {
         <WHead title="Track an order" sub="Use the order ID from your SMS or receipt" />
         <form className="box col g14 pad" onSubmit={lookup} noValidate>
           <div className="row g10"><span className="ibtn" style={{ background: 'var(--leafsoft)', border: 0, color: 'var(--leaf)' }}><PackageSearch size={20} /></span>
-            <span className="t14 coffee lh">Enter your order ID{user ? '' : ' and the phone number you ordered with'}. No sign-in needed.</span></div>
+            <span className="t14 coffee lh">Enter your order ID and the phone number you ordered with{user ? ' (not needed for your own orders)' : ''}. No sign-in needed.</span></div>
           <div className="grid-2">
             <Field label="Order ID" name="ref" icon={Hash} placeholder="FS-16255" value={ref} onChange={(e) => setRef(e.target.value)} error={errors.ref} autoCapitalize="characters" inputMode="text" />
-            {!user && <Field label="Phone number" name="phone" icon={Phone} type="tel" placeholder="0803 000 0000" value={phone} onChange={(e) => setPhone(e.target.value)} error={errors.phone} autoComplete="tel" />}
+            {(!user || phone || errors.phone || error) && <Field label={user ? 'Phone number (for someone else’s order)' : 'Phone number'} name="phone" icon={Phone} type="tel" placeholder="0803 000 0000" value={phone} onChange={(e) => setPhone(e.target.value)} error={errors.phone} autoComplete="tel" />}
           </div>
           {error && !errors.ref && !errors.phone && <div className="form-error">{error}</div>}
           <button className="btn primary block" disabled={busy}>{busy ? <Spinner /> : <PackageSearch size={18} />}Track order</button>

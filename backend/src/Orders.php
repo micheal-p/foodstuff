@@ -105,13 +105,14 @@ final class Orders
 
     public static function create(array $user, array $input): array
     {
-        $address = self::resolveAddress($user, $input);
+        [$address, $saveAddress] = self::resolveAddress($user, $input);
         $quote = self::quote($input['items'] ?? [], $input['promo_code'] ?? null, $user, $address['state']);
         if ($quote['problems']) abort(409, 'Some items in your basket can’t be delivered right now.', ['problems' => $quote['problems']]);
         $method = ($input['payment_method'] ?? 'paystack') === 'wallet' ? 'wallet' : 'paystack';
         if ($method === 'wallet' && $user['wallet_balance'] < $quote['total']) abort(422, 'Your wallet balance is not enough for this order.');
 
-        return tx(function () use ($user, $input, $quote, $address, $method) {
+        return tx(function () use ($user, $input, $quote, $address, $method, $saveAddress) {
+            if ($saveAddress) self::saveAddress($user, $address);
             do { $ref = 'FS-' . random_int(10000, 99999); } while (one('SELECT id FROM orders WHERE ref = ?', [$ref]));
             $orderId = insert('orders', [
                 'ref' => $ref, 'user_id' => $user['id'], 'address_json' => json_encode($address),
@@ -134,6 +135,21 @@ final class Orders
         });
     }
 
+    /** Save a checkout address to the account, unless the same one is already saved. */
+    private static function saveAddress(array $user, array $a): void
+    {
+        $same = one('SELECT id FROM addresses WHERE user_id = ? AND LOWER(line) = LOWER(?) AND LOWER(city) = LOWER(?) AND state = ?',
+            [$user['id'], $a['line'], $a['city'], $a['state']]);
+        if ($same) return;
+        insert('addresses', [
+            'user_id' => $user['id'], 'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'],
+            'phone' => $a['phone'], 'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'state' => $a['state'],
+            'landmark' => $a['landmark'] ?? null,
+            'is_default' => one('SELECT id FROM addresses WHERE user_id = ?', [$user['id']]) ? 0 : 1, 'created_at' => now(),
+        ]);
+    }
+
+    /** @return array{0: array, 1: bool} the delivery address, and whether to save it to the account */
     private static function resolveAddress(array $user, array $input): array
     {
         if (!empty($input['address_id'])) {
@@ -147,20 +163,13 @@ final class Orders
             $a = array_map(fn($v) => is_string($v) ? mb_substr(trim($v), 0, 255) : $v,
                 array_intersect_key($a, array_flip(['label', 'recipient', 'phone', 'line', 'area', 'city', 'state', 'landmark'])));
             if (!Locations::served($a['state'])) abort(422, "We don't deliver to {$a['state']} yet.", ['address.state' => 'Not served yet']);
-            if (!empty($input['save_address'])) {
-                insert('addresses', [
-                    'user_id' => $user['id'], 'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'],
-                    'phone' => $a['phone'], 'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'state' => $a['state'],
-                    'landmark' => $a['landmark'] ?? null,
-                    'is_default' => one('SELECT id FROM addresses WHERE user_id = ?', [$user['id']]) ? 0 : 1, 'created_at' => now(),
-                ]);
-            }
+            $save = !empty($input['save_address']);
         }
-        return [
+        return [[
             'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'], 'phone' => $a['phone'],
             'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'state' => $a['state'] ?? 'Lagos',
             'landmark' => $a['landmark'] ?? null,
-        ];
+        ], $save ?? false];
     }
 
     public static function event(int $orderId, string $status, ?string $note = null): void

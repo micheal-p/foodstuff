@@ -197,6 +197,37 @@ function delivery_label(int $min, int $max): string
     return "{$min}–{$max} days";
 }
 
+/**
+ * The visitor's IP. Behind a proxy/CDN set TRUSTED_PROXIES (comma-separated IPs, or *) so the real
+ * client IP is read from CF-Connecting-IP / X-Forwarded-For instead of the proxy's address.
+ */
+function client_ip(): string
+{
+    $remote = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    $trusted = array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', ''))));
+    if ($trusted && (in_array('*', $trusted, true) || in_array($remote, $trusted, true))) {
+        $fwd = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '')[0] ?? '';
+        $fwd = trim($fwd);
+        if (filter_var($fwd, FILTER_VALIDATE_IP)) return $fwd;
+    }
+    return $remote;
+}
+
+/** Allow at most $max hits per $seconds for $key (stored in the database, old rows are pruned). */
+function rate_limit(string $key, int $max, int $seconds, string $message = 'Too many tries. Please wait a minute.'): void
+{
+    $k = substr($key, 0, 120); $now = time();
+    if (random_int(1, 50) === 1) q('DELETE FROM rate_limits WHERE reset_at < ?', [$now]);
+    $row = one('SELECT hits, reset_at FROM rate_limits WHERE k = ?', [$k]);
+    if (!$row) {
+        try { insert('rate_limits', ['k' => $k, 'hits' => 1, 'reset_at' => $now + $seconds]); } catch (PDOException) { /* raced: fine */ }
+        return;
+    }
+    if ((int) $row['reset_at'] < $now) { update('rate_limits', ['hits' => 1, 'reset_at' => $now + $seconds], 'k = :k', ['k' => $k]); return; }
+    if ((int) $row['hits'] >= $max) abort(429, $message);
+    q('UPDATE rate_limits SET hits = hits + 1 WHERE k = ?', [$k]);
+}
+
 function log_line(string $channel, string $msg): void
 {
     @file_put_contents(BASE_PATH . '/storage/app.log', '[' . now() . "] $channel: $msg\n", FILE_APPEND);

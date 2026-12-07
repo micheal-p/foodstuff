@@ -57,7 +57,8 @@ code is shown on screen (and written to `backend/storage/app.log`). Set `APP_ENV
    webhook URL to `https://YOUR-API-DOMAIN/api/payments/webhook`.
 2. **SMS:** add a Termii API key (`TERMII_API_KEY`), or replace `Notify::sms()` with your provider.
 3. **Database:** for MySQL set `DB_DRIVER=mysql` and the `DB_*` values, then run
-   `php database/migrate.php` (add `--seed` for the demo data).
+   `php database/migrate.php` (add `--seed` for the demo data). Run it again after every update: it upgrades an
+   existing database in place (new tables and columns, old city delivery zones become states) without losing data.
 4. **Backend hosting** (cPanel or any PHP host): point the domain's document root to `backend/public`.
    `.htaccess` is included for Apache. Make `backend/storage` and `backend/public/uploads` writable.
    Set `APP_URL`, `FRONTEND_URL` and `CORS_ORIGINS` to your real URLs.

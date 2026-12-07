@@ -10,6 +10,13 @@ import { AreaList, StateSelect, stateLabel, useLocationPick } from '../context/L
 import { AddressFinder } from '../components/AddressFinder';
 
 const SUBS = [['swap', 'Get it from another store', 'Same item, similar price'], ['refund', 'Refund to my wallet', ''], ['call', 'Call me first', '']];
+/** Old saved drafts stored a city but no state: work out the state, or drop the city. */
+const CITY_STATE = { lagos: 'Lagos', ibadan: 'Oyo', abuja: 'FCT', 'port harcourt': 'Rivers', enugu: 'Enugu', abeokuta: 'Ogun' };
+function draftAddress(a) {
+  if (!a || a.state) return a || {};
+  const s = CITY_STATE[String(a.city || '').trim().toLowerCase()];
+  return s ? { ...a, state: s } : { ...a, city: '' };
+}
 const emptyAddr = { label: 'Home', recipient: '', phone: '', line: '', area: '', city: '', state: 'Lagos', landmark: '' };
 
 /**
@@ -24,7 +31,7 @@ export default function Checkout() {
   const slots = useMemo(deliverySlots, []);
 
   const L = useLocationPick();
-  const [addr, setAddr] = useState({ ...emptyAddr, state: L.served ? L.state : 'Lagos', city: L.served ? L.area : '', ...(draft.address || {}) });
+  const [addr, setAddr] = useState({ ...emptyAddr, state: L.served ? L.state : 'Lagos', city: L.served ? L.area : '', ...draftAddress(draft.address) });
   const [addresses, setAddresses] = useState(null);
   const [addressId, setAddressId] = useState(draft.address_id || null);
   const [newAddr, setNewAddr] = useState(false);
@@ -117,9 +124,10 @@ export default function Checkout() {
       ) : (
         <div className="col g12">
           <AddressFinder state={addr.state} onPick={(p) => {
-            setAddr((a) => ({ ...a, line: p.line || a.line, area: p.area || '', city: p.city || a.city, state: p.served ? p.state : a.state }));
+            // A place we don't deliver to: say so, and leave the address as it was.
+            if (!p.served) { setError(new Error(`We don’t deliver to ${stateLabel(p.state)} yet.`)); return; }
+            setAddr((a) => ({ ...a, line: p.line || a.line, area: p.area || '', city: p.city || a.city, state: p.state }));
             setErrors({});
-            if (!p.served) setError(new Error(`We don’t deliver to ${stateLabel(p.state)} yet.`));
           }} />
           <div className="layout-form" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
             <Field label="Receiver’s name" name="recipient" value={addr.recipient} onChange={set('recipient')} error={errors.recipient} autoComplete="name" />

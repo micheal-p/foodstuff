@@ -243,6 +243,12 @@ CREATE TABLE wallet_transactions (
   created_at VARCHAR(32) NOT NULL
 );
 
+CREATE TABLE rate_limits (
+  k VARCHAR(120) PRIMARY KEY,
+  hits INTEGER NOT NULL DEFAULT 0,
+  reset_at INTEGER NOT NULL
+);
+
 CREATE INDEX idx_products_stall ON products (stall_id);
 CREATE INDEX idx_products_group ON products (group_key);
 CREATE INDEX idx_variants_product ON product_variants (product_id);
