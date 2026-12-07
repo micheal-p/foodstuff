@@ -555,3 +555,203 @@ export function AdminSeasons() {
     </>
   );
 }
+
+/* ================= Delivery prices & surge ================= */
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const stLabel = (s) => (s === 'FCT' ? 'Abuja (FCT)' : s);
+
+export function AdminDelivery() {
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'surge' ? 'surge' : 'prices';
+  if (user.role !== 'admin') return <Empty title="Admins only" text="Ask an admin to change delivery prices." />;
+  return (
+    <>
+      <Head title="Delivery prices" sub="You set what delivery costs from each store to each area. Customers pay your price, plus any surge that’s running." />
+      <div className="seg" style={{ maxWidth: 420, margin: '18px 0' }}>
+        <button className={tab === 'prices' ? 'on' : ''} onClick={() => setParams({})}>Prices by area</button>
+        <button className={tab === 'surge' ? 'on' : ''} onClick={() => setParams({ tab: 'surge' })}>Surge</button>
+      </div>
+      {tab === 'prices' ? <DeliveryRates /> : <Surges />}
+    </>
+  );
+}
+
+function DeliveryRates() {
+  const [storeId, setStoreId] = useState(null);
+  const { data, error, reload, setData } = useApi(`/admin/delivery/prices${storeId ? `?stall_id=${storeId}` : ''}`);
+  const [stateName, setStateName] = useState(null);
+  const [edits, setEdits] = useState({}); // area → price text ('' = remove)
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  useEffect(() => { setEdits({}); setMsg(null); }, [storeId, stateName]);
+  if (error) return <ErrorBox error={error} retry={reload} />;
+  if (!data) return <PageLoader />;
+  if (!data.store) return <Empty title="No stores yet" text="Add a store first." />;
+  const st = data.states.find((s) => s.state === stateName) || data.states[0];
+  if (!st) return <Empty title="This store doesn’t deliver anywhere yet" text="Give its products delivery states first." />;
+  const val = (area, saved) => (area in edits ? edits[area] : saved == null ? '' : String(saved));
+  const dirty = Object.keys(edits).length > 0;
+  const rows = st.areas.filter((a) => !q || `${a.area} ${a.lga}`.toLowerCase().includes(q.toLowerCase()));
+  const setE = (area, v) => setEdits((e) => ({ ...e, [area]: v.replace(/[^0-9]/g, '') }));
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const d = await api('/admin/delivery/prices', { method: 'POST', body: { stall_id: data.store.id, state: st.state, rates: Object.entries(edits).map(([area, fee]) => ({ area, fee: fee === '' ? null : Number(fee) })) } });
+      setData(d); setEdits({}); setMsg('Prices saved. Customers see them right away.');
+    } catch (e) { setMsg(e.message); } finally { setBusy(false); }
+  };
+  const fillSuggested = () => setEdits((e) => { const n = { ...e }; st.areas.forEach((a) => { if (val(a.area, a.fee) === '' && a.suggested) n[a.area] = String(a.suggested); }); return n; });
+  return (
+    <div className="col g16">
+      <div className="row g10 wrap">
+        <Field label="Store" name="store">
+          <select value={data.store.id} onChange={(e) => { setStoreId(Number(e.target.value)); setStateName(null); }} aria-label="Store">
+            {data.stores.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.city}</option>)}
+          </select>
+        </Field>
+      </div>
+      <div className="row g8 wrap">
+        {data.states.map((s) => (
+          <button key={s.state} className={`chip ${s.state === st.state ? 'on' : ''}`} onClick={() => setStateName(s.state)}>{stLabel(s.state)} · {s.set}/{s.areas.length} set</button>
+        ))}
+      </div>
+      <div className="box col g10 pad">
+        <div className="row g12 wrap">
+          <div className="col g4 grow" style={{ minWidth: 220 }}>
+            <b className="t15">Everywhere else in {stLabel(st.state)}</b>
+            <span className="t13 muted lh">Used for areas without their own price below. Leave empty to use the suggested price by distance.</span>
+          </div>
+          <div className="input" style={{ width: 160 }}><span className="muted">₦</span><input inputMode="numeric" aria-label={`Price for everywhere else in ${st.state}`} value={val('*', st.default_fee)} onChange={(e) => setE('*', e.target.value)} placeholder="Suggested" /></div>
+        </div>
+      </div>
+      <div className="row g10 wrap">
+        <div className="input grow" style={{ minWidth: 220 }}><Search size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find an area, e.g. Awoyaya" aria-label="Find an area" /></div>
+        <button className="btn soft" onClick={fillSuggested}>Fill empty with suggested</button>
+      </div>
+      {!data.store.has_point && <div className="notice t13">This store has no map point, so distances and suggestions are missing. Prices you set still work.</div>}
+      <div className="tablewrap">
+        <table className="stack">
+          <thead><tr><th>Area</th><th className="num">From {data.store.market.replace(/^.*?,\s*/, '')}</th><th className="num">Suggested</th><th className="num">Your price</th></tr></thead>
+          <tbody>{rows.map((a) => {
+            const v = val(a.area, a.fee);
+            return (
+              <tr key={a.area} className={a.area in edits ? 'changed' : ''}>
+                <td><b>{a.area}</b> <span className="muted t13">{a.lga !== a.area ? a.lga : ''}</span></td>
+                <td className="num muted">{a.km != null ? `${a.km} km` : '—'}</td>
+                <td className="num muted">{a.suggested ? naira(a.suggested) : '—'}</td>
+                <td className="num"><div className="input sm" style={{ width: 140, marginLeft: 'auto' }}><span className="muted">₦</span>
+                  <input inputMode="numeric" aria-label={`Price for ${a.area}`} value={v} onChange={(e) => setE(a.area, e.target.value)} placeholder={st.default_fee != null ? String(st.default_fee) : 'Suggested'} /></div></td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+      <div className={`save-bar ${dirty ? 'show' : ''}`}>
+        <span className="t14 grow">{dirty ? `${Object.keys(edits).length} price${Object.keys(edits).length > 1 ? 's' : ''} changed` : msg}</span>
+        {dirty && <button className="btn soft sm" onClick={() => setEdits({})}>Undo</button>}
+        <button className="btn primary sm" disabled={!dirty || busy} onClick={save}>{busy && <Spinner />}Save prices</button>
+      </div>
+      {msg && !dirty && <span className="t13 leaf">{msg}</span>}
+    </div>
+  );
+}
+
+const QUICK = [['Rain', 30, 2], ['Busy now', 20, 1], ['Fuel scarcity', 25, 24]];
+const emptySurge = { name: '', percent: 15, amount: 0, states: ['Lagos'], days: [], time_from: '', time_to: '', starts_at: '', ends_at: '', active: true };
+
+function Surges() {
+  const { data, error, reload, setData } = useApi('/admin/delivery/surges');
+  const [form, setForm] = useState(null);
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [cap, setCap] = useState(null);
+  if (error) return <ErrorBox error={error} retry={reload} />;
+  if (!data) return <PageLoader />;
+  const call = async (path, method, body) => {
+    setBusy(true); setErr(null);
+    try { setData(await api(path, { method, body })); return true; } catch (e) { setErr(e.message); return false; } finally { setBusy(false); }
+  };
+  const when = (s) => {
+    const parts = [];
+    if (s.days.length && s.days.length < 7) parts.push(s.days.map((d) => DAYS[d]).join(', '));
+    if (s.time_from && s.time_to) parts.push(`${s.time_from}–${s.time_to}`);
+    if (s.starts_at || s.ends_at) parts.push(`${s.starts_at ? new Date(s.starts_at.replace(' ', 'T')).toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'now'} → ${s.ends_at ? new Date(s.ends_at.replace(' ', 'T')).toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'until you stop it'}`);
+    return parts.join(' · ') || 'All the time';
+  };
+  const f = (k) => (e) => setForm((x) => ({ ...x, [k]: e.target.value }));
+  const toggleIn = (k, v) => setForm((x) => ({ ...x, [k]: x[k].includes(v) ? x[k].filter((y) => y !== v) : [...x[k], v] }));
+  const submit = async (e) => {
+    e.preventDefault();
+    const body = { ...form, percent: Number(form.percent) || 0, amount: Number(form.amount) || 0 };
+    if (await call(form.id ? `/admin/delivery/surges/${form.id}` : '/admin/delivery/surges', form.id ? 'PUT' : 'POST', body)) setForm(null);
+  };
+  const running = data.surges.filter((s) => s.running_now);
+  return (
+    <div className="col g16">
+      {err && <div className="form-error">{err}</div>}
+      <div className={`box col g10 pad ${running.length ? 'surge-on' : ''}`}>
+        <b className="t16">{running.length ? `Surge is on: ${running.map((s) => `${s.name} (${[s.percent ? `+${s.percent}%` : '', s.amount ? `+${naira(s.amount)}` : ''].filter(Boolean).join(' ')})`).join(', ')}` : 'No surge right now'}</b>
+        <span className="t13 muted lh">Surge adds to every delivery price while it runs. Customers see “Busy time” and the reason at checkout, and the price is locked when they pay.</span>
+        <div className="row g8 wrap">
+          {QUICK.map(([n, p, h]) => (
+            <button key={n} className="btn sm soft" disabled={busy} onClick={() => call('/admin/delivery/surges', 'POST', { name: n, percent: p, hours: h, states: [] })}>{n}: +{p}% for {h} h</button>
+          ))}
+          <button className="btn sm primary" onClick={() => setForm({ ...emptySurge })}><Plus size={14} />New surge rule</button>
+        </div>
+      </div>
+      {form && (
+        <form className="box col g12 pad" onSubmit={submit}>
+          <b className="t16">{form.id ? 'Edit surge' : 'New surge rule'}</b>
+          <div className="grid-2">
+            <Field label="Name" name="surge-name" value={form.name} onChange={f('name')} placeholder="e.g. Friday evening rush" />
+            <div className="grid-2">
+              <Field label="Add %" name="surge-pct" inputMode="numeric" value={form.percent} onChange={f('percent')} />
+              <Field label="Add ₦" name="surge-amt" inputMode="numeric" value={form.amount} onChange={f('amount')} />
+            </div>
+          </div>
+          <div className="col g6"><span className="t13 w6">States (none = all)</span>
+            <div className="row g6 wrap">{['Lagos', 'FCT', 'Oyo', 'Ogun', 'Rivers', 'Enugu'].map((s) => <button type="button" key={s} className={`chip ${form.states.includes(s) ? 'on' : ''}`} onClick={() => toggleIn('states', s)}>{stLabel(s)}</button>)}</div></div>
+          <div className="col g6"><span className="t13 w6">Days (none = every day)</span>
+            <div className="row g6 wrap">{DAYS.map((d, i) => <button type="button" key={d} className={`chip ${form.days.includes(i) ? 'on' : ''}`} onClick={() => toggleIn('days', i)}>{d}</button>)}</div></div>
+          <div className="grid-2">
+            <Field label="From (time)" name="surge-from" type="time" value={form.time_from || ''} onChange={f('time_from')} />
+            <Field label="To (time)" name="surge-to" type="time" value={form.time_to || ''} onChange={f('time_to')} />
+          </div>
+          <div className="grid-2">
+            <Field label="Starts (optional)" name="surge-start" type="datetime-local" value={(form.starts_at || '').replace(' ', 'T')} onChange={f('starts_at')} />
+            <Field label="Ends (optional)" name="surge-end" type="datetime-local" value={(form.ends_at || '').replace(' ', 'T')} onChange={f('ends_at')} />
+          </div>
+          <div className="row g8"><button className="btn primary" disabled={busy}>{busy && <Spinner />}Save surge</button><button type="button" className="btn soft" onClick={() => setForm(null)}>Cancel</button></div>
+        </form>
+      )}
+      <div className="tablewrap">
+        <table className="stack">
+          <thead><tr><th>Surge</th><th>When</th><th>Where</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {!data.surges.length && <tr><td colSpan={5} className="muted">No surge rules yet. Try a quick surge above, or add a rule like “Friday 4–8pm +15% in Lagos”.</td></tr>}
+            {data.surges.map((s) => (
+              <tr key={s.id}>
+                <td><b>{s.name}</b> <span className="muted t13">{[s.percent ? `+${s.percent}%` : '', s.amount ? `+${naira(s.amount)}` : ''].filter(Boolean).join(' ')}</span></td>
+                <td className="muted t13">{when(s)}</td>
+                <td className="muted t13">{s.states.length ? s.states.map(stLabel).join(', ') : 'All states'}</td>
+                <td>{s.expired ? <span className="pill latte">Ended</span> : !s.active ? <span className="pill latte">Off</span> : s.running_now ? <span className="pill warn">Running now</span> : <span className="pill green">Scheduled</span>}</td>
+                <td className="num"><div className="row g6" style={{ justifyContent: 'flex-end' }}>
+                  <button className={`toggle ${s.active ? 'on' : ''}`} role="switch" aria-checked={s.active} aria-label={`${s.name} on or off`} disabled={busy} onClick={() => call(`/admin/delivery/surges/${s.id}/toggle`, 'POST')} />
+                  <button className="ibtn" aria-label={`Edit ${s.name}`} onClick={() => setForm({ ...s })}><Pencil size={16} /></button>
+                  <button className="ibtn" aria-label={`Delete ${s.name}`} disabled={busy} onClick={() => call(`/admin/delivery/surges/${s.id}`, 'DELETE')}><Trash2 size={16} /></button>
+                </div></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="box row g12 pad wrap">
+        <div className="col g4 grow" style={{ minWidth: 220 }}><b className="t15">Surge limit</b><span className="t13 muted lh">However many rules run together, delivery never goes up by more than this.</span></div>
+        <div className="input" style={{ width: 120 }}><input inputMode="numeric" aria-label="Surge limit percent" value={cap ?? data.settings.max_surge_percent} onChange={(e) => setCap(e.target.value.replace(/[^0-9]/g, ''))} /><span className="muted">%</span></div>
+        <button className="btn sm primary" disabled={busy || cap === null} onClick={async () => { if (await call('/admin/delivery/settings', 'POST', { max_surge_percent: Number(cap) })) setCap(null); }}>Save</button>
+      </div>
+    </div>
+  );
+}

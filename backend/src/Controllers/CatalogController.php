@@ -26,7 +26,7 @@ final class CatalogController
         return Locations::isState($s) ? $s : null;
     }
 
-    private static function stallZones(int $id): array
+    public static function stallZones(int $id): array
     {
         static $map = null;
         if ($map === null) {

@@ -51,7 +51,7 @@ export default function Checkout() {
   const usingSaved = !!(user && addresses?.length && !newAddr && addressId);
   const deliverState = usingSaved ? savedAddr?.state : addr.state;
   const dest = usingSaved ? { address_id: addressId } : (addr.lat != null ? { lat: addr.lat, lng: addr.lng, exact: !!addr.pinned, area: addr.area, city: addr.city } : { area: addr.area, city: addr.city });
-  const { quote, error: quoteError } = useQuote(promo, deliverState, dest);
+  const { quote, error: quoteError, refresh: refreshQuote } = useQuote(promo, deliverState, dest);
 
   // Keep everything the customer typed, so nothing is lost while they sign up.
   useEffect(() => {
@@ -97,6 +97,7 @@ export default function Checkout() {
           items: cart.payload, promo_code: promo || null, delivery_slot: slot, substitution: sub, payment_method: method,
           ...(usingSaved ? { address_id: addressId } : { address: addr, save_address: !forOther }),
           recipient: forOther ? { for_other: true, name: other.name, phone: other.phone, notify: other.notify } : null,
+          expected_delivery_fee: quote?.delivery_fee,
         },
       });
       if (r.paid) { cart.clear(); nav(`/payment/done?ref=${r.order.ref}`, { replace: true }); return; }
@@ -105,6 +106,7 @@ export default function Checkout() {
     } catch (e) {
       setError(e);
       if (e.errors?.code === 'phone_unverified') nav('/verify', { state: { next: '/checkout' } });
+      if (e.errors?.code === 'delivery_changed') refreshQuote();
       setPaying(false);
     }
   };

@@ -65,18 +65,23 @@ final class Orders
             $sid = (int) $r['stall_id'];
             $groups[$sid] ??= ['stall' => ['id' => $sid, 'name' => $r['stall_name'], 'short_name' => $r['short_name'],
                 'slug' => $r['stall_slug'], 'image' => asset_url($r['stall_image']), 'city' => $r['stall_city']], 'items' => [], 'delivery_min' => 0, 'delivery_max' => 0,
-                'point' => $r['stall_lat'] === null ? null : ['lat' => $r['stall_lat'], 'lng' => $r['stall_lng']]];
+                'point' => ['id' => $sid, 'lat' => $r['stall_lat'], 'lng' => $r['stall_lng']]];
             $groups[$sid]['items'][] = $line;
             $groups[$sid]['delivery_min'] = max($groups[$sid]['delivery_min'], (int) $r['delivery_min']);
             $groups[$sid]['delivery_max'] = max($groups[$sid]['delivery_max'], (int) $r['delivery_max']);
             $subtotal += $line['line_total'];
         }
         $deliveryFee = 0;
+        if ($to && $state && empty($to['state'])) $to['state'] = $state;
+        $surge = Delivery::surge($to['state'] ?? $state);
         foreach ($groups as &$g) {
             $g['delivery_label'] = delivery_label($g['delivery_min'], $g['delivery_max']);
             $d = Delivery::fee($g['point'], $to);
-            $g['delivery_fee'] = $d['fee']; $g['distance_km'] = $d['km']; $g['intercity'] = $d['intercity'];
-            $deliveryFee += $d['fee'];
+            $g['delivery_base'] = $d['fee'];
+            $g['delivery_fee'] = Delivery::withSurge($d['fee'], $surge);
+            $g['distance_km'] = $d['km']; $g['intercity'] = $d['intercity']; $g['delivery_area'] = $d['area'];
+            $g['delivery_source'] = $d['source'];
+            $deliveryFee += $g['delivery_fee'];
             unset($g['point']);
         }
         unset($g);
@@ -116,7 +121,8 @@ final class Orders
             'item_count' => array_sum($qtys),
             'state' => $state,
             // exact: priced to the customer's pin. Otherwise an estimate from their area until they add the address.
-            'delivery_basis' => !$to ? 'flat' : (!empty($to['exact']) ? 'exact' : 'estimate'),
+            'delivery_basis' => !$groups || !array_filter($groups, fn($g) => $g['delivery_source'] !== 'flat') ? 'flat' : (!empty($to['exact']) ? 'exact' : 'estimate'),
+            'surge' => $surge['on'] ? ['percent' => $surge['percent'], 'amount' => $surge['amount'], 'reason' => implode(', ', $surge['names'])] : null,
         ];
     }
 
@@ -125,6 +131,11 @@ final class Orders
         [$address, $saveAddress] = self::resolveAddress($user, $input);
         $quote = self::quote($input['items'] ?? [], $input['promo_code'] ?? null, $user, $address['state'], Delivery::target($address));
         if ($quote['problems']) abort(409, 'Some items in your basket can’t be delivered right now.', ['problems' => $quote['problems']]);
+        // Never charge more than the customer saw: if a surge started meanwhile, show the new price first.
+        if (isset($input['expected_delivery_fee']) && $quote['delivery_fee'] > (int) $input['expected_delivery_fee']) {
+            abort(409, 'Delivery is now ' . '₦' . number_format($quote['delivery_fee']) . ($quote['surge'] ? " (busy time: {$quote['surge']['reason']})" : '') . '. Check the new total and tap Pay again.',
+                ['code' => 'delivery_changed', 'delivery_fee' => $quote['delivery_fee']]);
+        }
         $method = ($input['payment_method'] ?? 'paystack') === 'wallet' ? 'wallet' : 'paystack';
         if ($method === 'wallet' && $user['wallet_balance'] < $quote['total']) abort(422, 'Your wallet balance is not enough for this order.');
 

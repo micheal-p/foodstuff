@@ -36,6 +36,121 @@ final class AdminController
         ];
     }
 
+    /* ---------- delivery prices & surge ---------- */
+    /** Every area a store delivers to, with distance, a suggested price, and the admin's price. */
+    public static function deliveryPrices(): array
+    {
+        Auth::requireStaff(['admin']);
+        $stores = all('SELECT id, name, short_name, city, market, lat, lng FROM stalls WHERE active = 1 ORDER BY id');
+        if (!$stores) return ['stores' => [], 'store' => null, 'states' => []];
+        $sid = (int) input('stall_id', $stores[0]['id']);
+        $s = current(array_filter($stores, fn($x) => (int) $x['id'] === $sid)) ?: $stores[0];
+        $rates = [];
+        foreach (all('SELECT state, area, fee, updated_at FROM delivery_rates WHERE stall_id = ?', [$s['id']]) as $r) $rates[$r['state'] . '|' . $r['area']] = $r;
+        $zones = array_values(array_filter(CatalogController::stallZones((int) $s['id']), [Locations::class, 'served']));
+        usort($zones, fn($a, $b) => (int) ($b === 'Lagos') <=> (int) ($a === 'Lagos'));
+        $states = [];
+        foreach ($zones as $st) {
+            $areas = [];
+            foreach (Areas::LIST[$st] ?? [] as [$name, $lat, $lng, $lga]) {
+                $km = $s['lat'] !== null ? round(Delivery::km((float) $s['lat'], (float) $s['lng'], $lat, $lng), 1) : null;
+                $areas[] = ['area' => $name, 'lga' => $lga, 'km' => $km, 'suggested' => $km === null ? null : Delivery::suggested($km)['fee'],
+                    'fee' => isset($rates["$st|$name"]) ? (int) $rates["$st|$name"]['fee'] : null];
+            }
+            usort($areas, fn($a, $b) => [$a['km'] ?? 9e9, $a['area']] <=> [$b['km'] ?? 9e9, $b['area']]);
+            $states[] = ['state' => $st, 'default_fee' => isset($rates["$st|*"]) ? (int) $rates["$st|*"]['fee'] : null,
+                'set' => count(array_filter($areas, fn($a) => $a['fee'] !== null)), 'areas' => $areas];
+        }
+        return ['stores' => array_map(fn($x) => ['id' => (int) $x['id'], 'name' => $x['name'], 'city' => $x['city']], $stores),
+            'store' => ['id' => (int) $s['id'], 'name' => $s['name'], 'market' => $s['market'], 'city' => $s['city'], 'has_point' => $s['lat'] !== null],
+            'states' => $states];
+    }
+
+    /** Save prices for one store and state: [{area, fee}], fee empty = remove (use the suggestion). area '*' = rest of the state. */
+    public static function saveDeliveryPrices(): array
+    {
+        Auth::requireStaff(['admin']);
+        $sid = (int) input('stall_id');
+        one('SELECT id FROM stalls WHERE id = ?', [$sid]) ?? abort(404, 'Store not found.');
+        $state = (string) input('state');
+        if (!Locations::served($state)) abort(422, 'Choose a state you deliver to.');
+        $known = array_flip(Areas::names($state));
+        tx(function () use ($sid, $state, $known) {
+            foreach ((array) input('rates', []) as $r) {
+                $area = (string) ($r['area'] ?? '');
+                if ($area !== '*' && !isset($known[$area])) continue;
+                q('DELETE FROM delivery_rates WHERE stall_id = ? AND state = ? AND area = ?', [$sid, $state, $area]);
+                $fee = $r['fee'] ?? null;
+                if ($fee === null || $fee === '') continue;
+                $fee = (int) $fee;
+                if ($fee < 0 || $fee > 200000) abort(422, "Check the price for $area.");
+                insert('delivery_rates', ['stall_id' => $sid, 'state' => $state, 'area' => $area, 'fee' => $fee, 'updated_at' => now()]);
+            }
+        });
+        log_line('admin', 'delivery prices saved for store ' . $sid . " in $state by " . Auth::user()['email']);
+        return self::deliveryPrices();
+    }
+
+    public static function surges(): array
+    {
+        Auth::requireStaff(['admin']);
+        $rows = all('SELECT * FROM delivery_surges ORDER BY active DESC, id DESC');
+        return ['settings' => Delivery::settings(), 'surges' => array_map(fn($r) => [
+            'id' => (int) $r['id'], 'name' => $r['name'], 'percent' => (int) $r['percent'], 'amount' => (int) $r['amount'],
+            'states' => $r['states'] ? explode(',', $r['states']) : [], 'days' => ($r['days'] ?? '') !== '' ? array_map('intval', explode(',', $r['days'])) : [],
+            'time_from' => $r['time_from'], 'time_to' => $r['time_to'], 'starts_at' => $r['starts_at'], 'ends_at' => $r['ends_at'],
+            'active' => (bool) $r['active'], 'running_now' => Delivery::surgeOn($r, null) || array_reduce(array_keys(Locations::SERVED), fn($c, $st) => $c || Delivery::surgeOn($r, $st), false),
+            'expired' => $r['ends_at'] && $r['ends_at'] <= date('Y-m-d H:i'),
+        ], $rows)];
+    }
+
+    public static function saveSurge(?string $id = null): array
+    {
+        Auth::requireStaff(['admin']);
+        $name = trim((string) input('name', ''));
+        if (mb_strlen($name) < 2) abort(422, 'Give the surge a name, e.g. Rain or Friday evening.', ['name' => 'Required']);
+        $pct = (int) input('percent', 0); $amt = (int) input('amount', 0);
+        if ($pct < 0 || $pct > 300 || $amt < 0 || $amt > 50000) abort(422, 'Check the surge amount.');
+        if (!$pct && !$amt) abort(422, 'Add a percent or an amount.', ['percent' => 'Required']);
+        $time = fn($v) => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', (string) $v) ? (string) $v : null;
+        $date = fn($v) => ($v && strtotime((string) $v)) ? date('Y-m-d H:i', strtotime((string) $v)) : null;
+        $hours = (float) input('hours', 0); // quick surge: starts now, for N hours
+        $row = [
+            'name' => mb_substr($name, 0, 80), 'percent' => $pct, 'amount' => $amt,
+            'states' => implode(',', array_values(array_filter((array) input('states', []), [Locations::class, 'served']))) ?: null,
+            'days' => implode(',', array_values(array_unique(array_filter(array_map('intval', (array) input('days', [])), fn($d) => $d >= 0 && $d <= 6)))),
+            'time_from' => $time(input('time_from')), 'time_to' => $time(input('time_to')),
+            'starts_at' => $hours > 0 ? date('Y-m-d H:i') : $date(input('starts_at')),
+            'ends_at' => $hours > 0 ? date('Y-m-d H:i', time() + (int) ($hours * 3600)) : $date(input('ends_at')),
+            'active' => input('active', true) ? 1 : 0,
+        ];
+        if (!array_filter((array) input('days', []), 'is_numeric')) $row['days'] = null;
+        if ($id) { one('SELECT id FROM delivery_surges WHERE id = ?', [(int) $id]) ?? abort(404, 'Surge not found.'); update('delivery_surges', $row, 'id = :id', ['id' => (int) $id]); }
+        else insert('delivery_surges', $row + ['created_at' => now()]);
+        return self::surges();
+    }
+
+    public static function toggleSurge(string $id): array
+    {
+        Auth::requireStaff(['admin']);
+        q('UPDATE delivery_surges SET active = 1 - active WHERE id = ?', [(int) $id]);
+        return self::surges();
+    }
+
+    public static function deleteSurge(string $id): array
+    {
+        Auth::requireStaff(['admin']);
+        q('DELETE FROM delivery_surges WHERE id = ?', [(int) $id]);
+        return self::surges();
+    }
+
+    public static function saveDeliverySettings(): array
+    {
+        Auth::requireStaff(['admin']);
+        Delivery::saveSettings(['max_surge_percent' => input('max_surge_percent', 100)]);
+        return self::surges();
+    }
+
     /* ---------- seasonal designs ---------- */
     public static function seasons(): array
     {

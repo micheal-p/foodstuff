@@ -108,9 +108,15 @@ swapped in later inside `Geo.php` (it has a free monthly allowance, then bills p
   Streets come from OpenStreetMap (Photon).
 - **Exact spot:** checkout asks the customer to drag a map so the pin sits on their gate, plus house number,
   landmark / bus stop and rider instructions. Orders show the rider note and an "Open pin in Google Maps" link.
-- **Price by distance:** each store has a map point (`stalls.lat/lng`). Delivery = distance from the store to
-  the pin, priced with the `DELIVERY_*` settings in `.env`. The basket shows an estimate for the chosen area;
-  checkout shows the exact price per store with the distance.
+- **You set the prices (Admin → Delivery prices):** for each store, a price per area (Awoyaya, Ikeja, Lekki…)
+  and an "everywhere else in Lagos" price. The page shows each area's distance from the store and a suggested
+  price, and "Fill empty with suggested" fills the rest. Areas with no price use the suggestion by distance
+  (`DELIVERY_*` in `.env`), so delivery is never free by mistake. The customer's pin is matched to the nearest area.
+- **Surge (Admin → Delivery prices → Surge):** one-tap surges (Rain +30% for 2 h, Busy now, Fuel scarcity) and
+  rules by day, time, dates and state (e.g. Friday 4–8pm +15% in Lagos, Christmas rush +10% from 20 Dec).
+  Rules add a percent and/or an amount; a surge limit caps the total. Customers see "Busy time (Rain): +30%".
+- **Price is locked:** the customer pays exactly what checkout showed. If a surge starts while they're paying,
+  they're shown the new price and tap Pay again; nobody is charged more without seeing it.
 - **Order for someone else:** "Who is receiving this order? Me / Someone else". The rider calls the receiver,
   and they get the delivery code and tracking link by SMS.
 - **Map tiles:** OpenStreetMap's public tiles are fine to start. For heavy traffic set `VITE_MAP_TILES` to a

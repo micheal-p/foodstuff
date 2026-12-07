@@ -471,3 +471,13 @@ tr.click:hover td, tr.sel td { background: #FDF8F2; }
 .pinmap-locate { position: absolute; right: 10px; bottom: 26px; z-index: 500; width: 40px; height: 40px; border-radius: 12px; background: #fff; display: grid; place-items: center;
   box-shadow: 0 2px 8px rgba(0,0,0,.18); color: var(--leaf); }
 .pinmap .leaflet-control-attribution { font-size: 10px; }
+
+/* ---------- admin: delivery prices ---------- */
+.input.sm { padding: 6px 10px; min-height: 0; }
+.input.sm input { padding: 4px 0; text-align: right; }
+tr.changed td { background: #FFF8EC; }
+.save-bar { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 16px;
+  background: var(--esp); color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.2); opacity: 0; pointer-events: none; transform: translateY(8px); transition: .15s; z-index: 20; }
+.save-bar.show { opacity: 1; pointer-events: auto; transform: none; }
+.save-bar .btn.soft { background: rgba(255,255,255,.14); color: #fff; }
+.box.surge-on { border-color: #F1C27A; background: #FFF8EC; }

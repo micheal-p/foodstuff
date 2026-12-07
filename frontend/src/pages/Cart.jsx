@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, BadgeCheck, ShoppingBasket, Tag, Trash2, Truck } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, ShoppingBasket, Tag, Trash2, Truck, Zap } from 'lucide-react';
 import { MHead, WHead, Qty, Empty, ErrorBox, Spinner } from '../components/ui';
 import { useCart } from '../context/CartContext';
 import { api, naira } from '../lib/api';
@@ -15,8 +15,9 @@ export function useQuote(promo, deliverState, to) {
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [tick, setTick] = useState(0);
   const dest = to || (L.chosen ? { lat: L.lat, lng: L.lng, exact: false, area: L.area, city: L.area } : null);
-  const key = JSON.stringify(cart.payload) + (promo || '') + state + JSON.stringify(dest);
+  const key = JSON.stringify(cart.payload) + (promo || '') + state + JSON.stringify(dest) + tick;
   useEffect(() => {
     if (!cart.items.length) { setQuote(null); return undefined; }
     const ctrl = new AbortController();
@@ -30,7 +31,7 @@ export function useQuote(promo, deliverState, to) {
     return () => { clearTimeout(t); ctrl.abort(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return { quote, error, loading };
+  return { quote, error, loading, refresh: () => setTick((n) => n + 1) };
 }
 
 export function Summary({ quote, compact }) {
@@ -43,14 +44,17 @@ export function Summary({ quote, compact }) {
       {rows.map(([a, b]) => (
         <div key={a} className="col g4">
           <div className="summary-row"><span>{a}</span><span className={`w5 ${b.startsWith('−') ? 'leaf' : ''}`}>{b}</span></div>
-          {a.startsWith('Delivery') && quote.groups.length > 0 && quote.groups[0].distance_km != null && (
+          {a.startsWith('Delivery') && quote.delivery_basis !== 'flat' && quote.groups.length > 0 && (
             <div className="col g2 t12 muted" style={{ paddingLeft: 10 }}>
-              {quote.groups.map((g) => <span key={g.stall.id} className="row between"><span>{g.stall.short_name} · {g.distance_km} km{g.intercity ? ` from ${g.stall.city}` : ''}</span><span>{naira(g.delivery_fee)}</span></span>)}
+              {quote.groups.map((g) => <span key={g.stall.id} className="row between"><span>{g.stall.short_name} → {g.delivery_area || (g.distance_km != null ? `${g.distance_km} km` : 'your area')}{g.intercity ? ` (from ${g.stall.city})` : ''}</span><span>{naira(g.delivery_fee)}</span></span>)}
             </div>
+          )}
+          {a.startsWith('Delivery') && quote.surge && (
+            <span className="t12 warn w5 row g4" style={{ paddingLeft: 10 }}><Zap size={12} />Busy time{quote.surge.reason ? ` (${quote.surge.reason})` : ''}: delivery {[quote.surge.percent ? `+${quote.surge.percent}%` : '', quote.surge.amount ? `+${naira(quote.surge.amount)}` : ''].filter(Boolean).join(' ')}</span>
           )}
         </div>
       ))}
-      {estimate && <span className="t12 muted lh">{quote.delivery_basis === 'flat' ? 'Choose your location to see delivery prices.' : 'Delivery is priced by distance. The exact price shows once you pin your address at checkout.'}</span>}
+      {estimate && <span className="t12 muted lh">{quote.delivery_basis === 'flat' ? 'Choose your location to see delivery prices.' : 'Delivery price for your area. It’s confirmed at checkout once you pin your exact address.'}</span>}
       {!compact && <><div className="divider" /><div className="row between"><b className="t16">Total</b><b className="t24 brown">{naira(quote.total)}</b></div></>}
     </div>
   );

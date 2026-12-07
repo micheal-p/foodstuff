@@ -248,6 +248,32 @@ CREATE TABLE wallet_transactions (
   created_at VARCHAR(32) NOT NULL
 );
 
+-- Delivery price an admin set for an area, from one store. area '*' = everywhere else in that state.
+CREATE TABLE delivery_rates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stall_id INTEGER NOT NULL,
+  state VARCHAR(40) NOT NULL,
+  area VARCHAR(80) NOT NULL,
+  fee INTEGER NOT NULL,
+  updated_at VARCHAR(32) NOT NULL
+);
+
+-- Extra on delivery at busy times: +percent and/or +amount, by state, days, hours or dates.
+CREATE TABLE delivery_surges (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name VARCHAR(80) NOT NULL,
+  percent INTEGER NOT NULL DEFAULT 0,
+  amount INTEGER NOT NULL DEFAULT 0,
+  states VARCHAR(255),
+  days VARCHAR(20),
+  time_from VARCHAR(5),
+  time_to VARCHAR(5),
+  starts_at VARCHAR(32),
+  ends_at VARCHAR(32),
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at VARCHAR(32) NOT NULL
+);
+
 CREATE TABLE settings (
   k VARCHAR(60) PRIMARY KEY,
   v TEXT NOT NULL

@@ -96,6 +96,14 @@ $r->get('/api/admin/stalls', [AdminController::class, 'stalls']);
 $r->get('/api/admin/customers', [AdminController::class, 'customers']);
 $r->get('/api/admin/riders', [AdminController::class, 'riders']);
 $r->get('/api/admin/seasons', [AdminController::class, 'seasons']);
+$r->get('/api/admin/delivery/prices', [AdminController::class, 'deliveryPrices']);
+$r->post('/api/admin/delivery/prices', [AdminController::class, 'saveDeliveryPrices']);
+$r->get('/api/admin/delivery/surges', [AdminController::class, 'surges']);
+$r->post('/api/admin/delivery/surges', fn() => AdminController::saveSurge());
+$r->put('/api/admin/delivery/surges/{id}', fn($id) => AdminController::saveSurge($id));
+$r->post('/api/admin/delivery/surges/{id}/toggle', [AdminController::class, 'toggleSurge']);
+$r->delete('/api/admin/delivery/surges/{id}', [AdminController::class, 'deleteSurge']);
+$r->post('/api/admin/delivery/settings', [AdminController::class, 'saveDeliverySettings']);
 $r->post('/api/admin/seasons', [AdminController::class, 'saveSeasons']);
 
 $r->get('/api/health', fn() => ['ok' => true, 'time' => now(), 'paystack' => Paystack::enabled() ? 'live' : 'test']);
