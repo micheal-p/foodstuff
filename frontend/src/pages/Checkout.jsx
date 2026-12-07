@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Lock, MapPin, Plus, ShieldCheck, Tag, UserPlus, Wallet } from 'lucide-react';
+import { Lock, MapPin, Plus, ShieldCheck, Tag, UserPlus, UserRound, Wallet } from 'lucide-react';
 import { MHead, WHead, Field, ErrorBox, Sheet, Spinner, Checkbox, Logo } from '../components/ui';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api, deliverySlots, naira } from '../lib/api';
 import { Summary, useQuote } from './Cart';
-import { AreaList, StateSelect, stateLabel, useLocationPick } from '../context/LocationContext';
-import { AddressFinder } from '../components/AddressFinder';
+import { stateLabel, useLocationPick } from '../context/LocationContext';
+import { AddressForm, addressErrors, emptyAddress } from '../components/AddressForm';
 
 const SUBS = [['swap', 'Get it from another store', 'Same item, similar price'], ['refund', 'Refund to my wallet', ''], ['call', 'Call me first', '']];
 /** Old saved drafts stored a city but no state: work out the state, or drop the city. */
@@ -17,7 +17,7 @@ function draftAddress(a) {
   const s = CITY_STATE[String(a.city || '').trim().toLowerCase()];
   return s ? { ...a, state: s } : { ...a, city: '' };
 }
-const emptyAddr = { label: 'Home', recipient: '', phone: '', line: '', area: '', city: '', state: 'Lagos', landmark: '' };
+const emptyAddr = emptyAddress;
 
 /**
  * Checkout (M10 / W04). Anyone can fill it in. Pressing Pay is the only step that needs
@@ -31,7 +31,10 @@ export default function Checkout() {
   const slots = useMemo(deliverySlots, []);
 
   const L = useLocationPick();
-  const [addr, setAddr] = useState({ ...emptyAddr, state: L.served ? L.state : 'Lagos', city: L.served ? L.area : '', ...draftAddress(draft.address) });
+  const [addr, setAddr] = useState({ ...emptyAddr, state: L.served ? L.state : 'Lagos', area: L.served ? L.area : '', ...draftAddress(draft.address) });
+  // Chowdeck-style: the order can be for someone else, at their place; they get the code and tracking link by SMS.
+  const [forOther, setForOther] = useState(!!draft.recipient?.for_other);
+  const [other, setOther] = useState({ name: '', phone: '', notify: true, ...(draft.recipient || {}) });
   const [addresses, setAddresses] = useState(null);
   const [addressId, setAddressId] = useState(draft.address_id || null);
   const [newAddr, setNewAddr] = useState(false);
@@ -47,12 +50,13 @@ export default function Checkout() {
   const savedAddr = addresses?.find((a) => a.id === addressId);
   const usingSaved = !!(user && addresses?.length && !newAddr && addressId);
   const deliverState = usingSaved ? savedAddr?.state : addr.state;
-  const { quote, error: quoteError } = useQuote(promo, deliverState);
+  const dest = usingSaved ? { address_id: addressId } : (addr.lat != null ? { lat: addr.lat, lng: addr.lng, exact: !!addr.pinned, area: addr.area, city: addr.city } : { area: addr.area, city: addr.city });
+  const { quote, error: quoteError } = useQuote(promo, deliverState, dest);
 
   // Keep everything the customer typed, so nothing is lost while they sign up.
   useEffect(() => {
-    cart.saveDraft({ address: addr, address_id: addressId, slot, substitution: sub, promo });
-  }, [addr, addressId, slot, sub, promo]); // eslint-disable-line react-hooks/exhaustive-deps
+    cart.saveDraft({ address: addr, address_id: addressId, slot, substitution: sub, promo, recipient: { ...other, for_other: forOther } });
+  }, [addr, addressId, slot, sub, promo, other, forOther]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!user) { setAddresses(null); return; }
@@ -69,13 +73,11 @@ export default function Checkout() {
   const set = (k) => (e) => { setAddr((a) => ({ ...a, [k]: e.target.value })); setErrors((x) => ({ ...x, [k]: null })); };
 
   const validateAddress = () => {
-    if (usingSaved) return true;
-    const e = {};
-    if (addr.recipient.trim().length < 2) e.recipient = 'Who should receive it?';
-    if (!/^\+?[0-9 ]{10,16}$/.test(addr.phone.trim())) e.phone = 'Enter a valid phone number.';
-    if (addr.line.trim().length < 4) e.line = 'Enter the street address.';
-    if (!addr.state) e.state = 'Choose a state.';
-    if (addr.city.trim().length < 2) e.city = 'Enter your city or town.';
+    const e = usingSaved ? {} : addressErrors(addr);
+    if (forOther) {
+      if (other.name.trim().length < 2) e.other_name = 'Who is receiving it?';
+      if (!/^\+?[0-9 ]{10,16}$/.test(other.phone.trim())) e.other_phone = 'Enter their phone number.';
+    }
     setErrors(e);
     return !Object.keys(e).length;
   };
@@ -93,7 +95,8 @@ export default function Checkout() {
         method: 'POST',
         body: {
           items: cart.payload, promo_code: promo || null, delivery_slot: slot, substitution: sub, payment_method: method,
-          ...(usingSaved ? { address_id: addressId } : { address: addr, save_address: true }),
+          ...(usingSaved ? { address_id: addressId } : { address: addr, save_address: !forOther }),
+          recipient: forOther ? { for_other: true, name: other.name, phone: other.phone, notify: other.notify } : null,
         },
       });
       if (r.paid) { cart.clear(); nav(`/payment/done?ref=${r.order.ref}`, { replace: true }); return; }
@@ -122,27 +125,30 @@ export default function Checkout() {
           ))}
         </div>
       ) : (
-        <div className="col g12">
-          <AddressFinder state={addr.state} onPick={(p) => {
-            // A place we don't deliver to: say so, and leave the address as it was.
-            if (!p.served) { setError(new Error(`We don’t deliver to ${stateLabel(p.state)} yet.`)); return; }
-            setAddr((a) => ({ ...a, line: p.line || a.line, area: p.area || '', city: p.city || a.city, state: p.state }));
-            setErrors({});
-          }} />
-          <div className="layout-form" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-            <Field label="Receiver’s name" name="recipient" value={addr.recipient} onChange={set('recipient')} error={errors.recipient} autoComplete="name" />
-            <Field label="Phone number" name="phone" type="tel" value={addr.phone} onChange={set('phone')} error={errors.phone} autoComplete="tel" placeholder="0803 000 0000" />
-          </div>
-          <Field label="Street address" name="line" value={addr.line} onChange={set('line')} error={errors.line} autoComplete="street-address" placeholder="House number and street" />
+        <AddressForm value={addr} onChange={setAddr} errors={errors} clearError={(k) => setErrors((x) => ({ ...x, [k]: null }))}
+          onNotServed={(m) => setError(new Error(m))} idPrefix="co" />
+      )}
+    </div>
+  );
+
+  const setO = (k) => (e) => { setOther((o) => ({ ...o, [k]: e.target.value })); setErrors((x) => ({ ...x, [`other_${k}`]: null })); };
+  const RecipientCard = (
+    <div id="recipient" className="box col g12 pad">
+      <b className="t14 row g8"><UserRound size={18} className="leaf" />Who is receiving this order?</b>
+      <div className="seg">
+        <button type="button" className={!forOther ? 'on' : ''} onClick={() => setForOther(false)}>Me</button>
+        <button type="button" className={forOther ? 'on' : ''} onClick={() => setForOther(true)}>Someone else</button>
+      </div>
+      {!forOther ? (
+        <span className="t13 muted lh">{user ? `${user.name} · ${user.phone}. The rider will call this number.` : 'You. The rider will call the phone number on your account.'}</span>
+      ) : (
+        <div className="col g10">
+          <span className="t13 muted lh">Sending food to family or a friend? Put their address above and their details here. The rider will call them, not you.</span>
           <div className="grid-2">
-            <Field label="State" error={errors.state}>
-              <StateSelect servedOnly value={addr.state} onChange={(e) => { setAddr((a) => ({ ...a, state: e.target.value, city: '' })); setErrors((x) => ({ ...x, state: null })); }} aria-label="State" />
-            </Field>
-            <Field label="City / town" name="city" value={addr.city} onChange={set('city')} error={errors.city} placeholder={addr.state === 'Lagos' ? 'e.g. Lekki' : 'City or town'} list="checkout-areas" autoComplete="address-level2" />
-            <AreaList id="checkout-areas" state={addr.state} />
+            <Field label="Their name" name="other_name" value={other.name} onChange={setO('name')} error={errors.other_name} placeholder="e.g. Mummy Tolu" />
+            <Field label="Their phone number" name="other_phone" type="tel" value={other.phone} onChange={setO('phone')} error={errors.other_phone} placeholder="0803 000 0000" />
           </div>
-          <Field label="Area / estate (optional)" name="area" value={addr.area} onChange={set('area')} placeholder="e.g. Lekki Phase 1" />
-          <Field label="Landmark (helps the rider find you)" name="landmark" value={addr.landmark} onChange={set('landmark')} placeholder="e.g. Opposite Mega Plaza" />
+          <Checkbox checked={other.notify} onChange={(v) => setOther((o) => ({ ...o, notify: v }))}>Text them the delivery code and tracking link</Checkbox>
         </div>
       )}
     </div>
@@ -226,6 +232,7 @@ export default function Checkout() {
           <div className="col g16">
             {GuestNote}
             {AddressCard}
+            {RecipientCard}
             {SlotPicker}
             {SubPicker}
             {PaymentPicker}

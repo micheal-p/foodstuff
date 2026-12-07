@@ -30,13 +30,15 @@ final class AccountController
     private static function addressRules(): array
     {
         return ['label' => 'max:40', 'recipient' => 'required,min:2,max:120', 'phone' => 'required,phone',
-            'line' => 'required,min:4,max:255', 'area' => 'max:120', 'city' => 'required,max:80', 'state' => 'required,max:40', 'landmark' => 'max:255'];
+            'line' => 'required,min:4,max:255', 'area' => 'max:120', 'city' => 'required,max:80', 'state' => 'required,max:40', 'landmark' => 'max:255', 'instructions' => 'max:255'];
     }
 
     private static function validAddress(): array
     {
         $d = validate(self::addressRules());
         if (!Locations::served($d['state'])) abort(422, "We don't deliver to {$d['state']} yet.", ['state' => 'Not served yet']);
+        $d = array_intersect_key($d, self::addressRules());
+        [$d['lat'], $d['lng']] = Orders::pin(input('lat'), input('lng'));
         return $d;
     }
 

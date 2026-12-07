@@ -22,7 +22,16 @@ final class Orders
      * Price a basket on the server. Prices from the client are never trusted.
      * @param array $items [['variant_id' => int, 'qty' => int], ...]
      */
-    public static function quote(array $items, ?string $promo, ?array $user, ?string $state = null): array
+    /** A map pin from the client, or [null, null]. Only points inside Nigeria are accepted. */
+    public static function pin(mixed $lat, mixed $lng): array
+    {
+        if (!is_numeric($lat) || !is_numeric($lng)) return [null, null];
+        $lat = round((float) $lat, 6); $lng = round((float) $lng, 6);
+        return ($lat >= 4.0 && $lat <= 14.0 && $lng >= 2.6 && $lng <= 14.8) ? [$lat, $lng] : [null, null];
+    }
+
+    /** @param array|null $to where to deliver (Delivery::target): prices delivery by distance from each store. */
+    public static function quote(array $items, ?string $promo, ?array $user, ?string $state = null, ?array $to = null): array
     {
         $qtys = [];
         foreach ($items as $it) {
@@ -34,7 +43,7 @@ final class Orders
 
         $in = implode(',', array_fill(0, count($qtys), '?'));
         $rows = all("SELECT v.id variant_id, v.measure, v.price, v.stock, p.id product_id, p.name, p.slug, p.image,
-                p.status, p.delivery_min, p.delivery_max, p.delivery_zones, s.id stall_id, s.name stall_name, s.short_name, s.image stall_image, s.slug stall_slug, s.active
+                p.status, p.delivery_min, p.delivery_max, p.delivery_zones, s.id stall_id, s.name stall_name, s.short_name, s.image stall_image, s.slug stall_slug, s.active, s.lat stall_lat, s.lng stall_lng, s.city stall_city
             FROM product_variants v JOIN products p ON p.id = v.product_id JOIN stalls s ON s.id = p.stall_id
             WHERE v.id IN ($in)", array_keys($qtys));
 
@@ -55,16 +64,22 @@ final class Orders
             ];
             $sid = (int) $r['stall_id'];
             $groups[$sid] ??= ['stall' => ['id' => $sid, 'name' => $r['stall_name'], 'short_name' => $r['short_name'],
-                'slug' => $r['stall_slug'], 'image' => asset_url($r['stall_image'])], 'items' => [], 'delivery_min' => 0, 'delivery_max' => 0];
+                'slug' => $r['stall_slug'], 'image' => asset_url($r['stall_image']), 'city' => $r['stall_city']], 'items' => [], 'delivery_min' => 0, 'delivery_max' => 0,
+                'point' => $r['stall_lat'] === null ? null : ['lat' => $r['stall_lat'], 'lng' => $r['stall_lng']]];
             $groups[$sid]['items'][] = $line;
             $groups[$sid]['delivery_min'] = max($groups[$sid]['delivery_min'], (int) $r['delivery_min']);
             $groups[$sid]['delivery_max'] = max($groups[$sid]['delivery_max'], (int) $r['delivery_max']);
             $subtotal += $line['line_total'];
         }
-        foreach ($groups as &$g) $g['delivery_label'] = delivery_label($g['delivery_min'], $g['delivery_max']);
+        $deliveryFee = 0;
+        foreach ($groups as &$g) {
+            $g['delivery_label'] = delivery_label($g['delivery_min'], $g['delivery_max']);
+            $d = Delivery::fee($g['point'], $to);
+            $g['delivery_fee'] = $d['fee']; $g['distance_km'] = $d['km']; $g['intercity'] = $d['intercity'];
+            $deliveryFee += $d['fee'];
+            unset($g['point']);
+        }
         unset($g);
-
-        $deliveryFee = count($groups) * self::deliveryFeePerStall();
         $serviceFee = $subtotal > 0 ? self::serviceFee() : 0;
         $discount = 0; $promoInfo = null;
 
@@ -100,13 +115,15 @@ final class Orders
             'problems' => $problems,
             'item_count' => array_sum($qtys),
             'state' => $state,
+            // exact: priced to the customer's pin. Otherwise an estimate from their area until they add the address.
+            'delivery_basis' => !$to ? 'flat' : (!empty($to['exact']) ? 'exact' : 'estimate'),
         ];
     }
 
     public static function create(array $user, array $input): array
     {
         [$address, $saveAddress] = self::resolveAddress($user, $input);
-        $quote = self::quote($input['items'] ?? [], $input['promo_code'] ?? null, $user, $address['state']);
+        $quote = self::quote($input['items'] ?? [], $input['promo_code'] ?? null, $user, $address['state'], Delivery::target($address));
         if ($quote['problems']) abort(409, 'Some items in your basket can’t be delivered right now.', ['problems' => $quote['problems']]);
         $method = ($input['payment_method'] ?? 'paystack') === 'wallet' ? 'wallet' : 'paystack';
         if ($method === 'wallet' && $user['wallet_balance'] < $quote['total']) abort(422, 'Your wallet balance is not enough for this order.');
@@ -144,7 +161,7 @@ final class Orders
         insert('addresses', [
             'user_id' => $user['id'], 'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'],
             'phone' => $a['phone'], 'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'state' => $a['state'],
-            'landmark' => $a['landmark'] ?? null,
+            'landmark' => $a['landmark'] ?? null, 'instructions' => $a['instructions'] ?? null, 'lat' => $a['lat'] ?? null, 'lng' => $a['lng'] ?? null,
             'is_default' => one('SELECT id FROM addresses WHERE user_id = ?', [$user['id']]) ? 0 : 1, 'created_at' => now(),
         ]);
     }
@@ -152,24 +169,46 @@ final class Orders
     /** @return array{0: array, 1: bool} the delivery address, and whether to save it to the account */
     private static function resolveAddress(array $user, array $input): array
     {
+        $save = false;
         if (!empty($input['address_id'])) {
             $a = one('SELECT * FROM addresses WHERE id = ? AND user_id = ?', [(int) $input['address_id'], $user['id']]);
             if (!$a) abort(422, 'Choose a delivery address.');
         } else {
             $a = $input['address'] ?? [];
-            foreach (['recipient', 'phone', 'line', 'city', 'state'] as $f) {
+            foreach (['line', 'city', 'state'] as $f) {
                 if (empty(trim((string) ($a[$f] ?? '')))) abort(422, 'Please complete your delivery address.', ["address.$f" => 'Required']);
             }
+            [$lat, $lng] = self::pin($a['lat'] ?? null, $a['lng'] ?? null);
             $a = array_map(fn($v) => is_string($v) ? mb_substr(trim($v), 0, 255) : $v,
-                array_intersect_key($a, array_flip(['label', 'recipient', 'phone', 'line', 'area', 'city', 'state', 'landmark'])));
+                array_intersect_key($a, array_flip(['label', 'recipient', 'phone', 'line', 'area', 'city', 'state', 'landmark', 'instructions'])));
+            $a['lat'] = $lat; $a['lng'] = $lng;
             if (!Locations::served($a['state'])) abort(422, "We don't deliver to {$a['state']} yet.", ['address.state' => 'Not served yet']);
+            if ($lat === null) abort(422, 'Put the pin on your exact location on the map, so the rider can find you.', ['address.pin' => 'Required']);
             $save = !empty($input['save_address']);
+        }
+        // Who receives it: the customer, or someone else (Chowdeck-style "order for someone else").
+        $r = $input['recipient'] ?? null;
+        $forOther = is_array($r) && !empty($r['for_other']);
+        if ($forOther) {
+            $name = mb_substr(trim((string) ($r['name'] ?? '')), 0, 120);
+            $phone = trim((string) ($r['phone'] ?? ''));
+            $errs = [];
+            if (mb_strlen($name) < 2) $errs['recipient.name'] = 'Who is receiving it?';
+            if (!preg_match('/^\+?[0-9 ]{10,16}$/', $phone)) $errs['recipient.phone'] = 'Enter their phone number.';
+            if ($errs) abort(422, 'Add the name and phone number of the person receiving the order.', $errs);
+            $a['recipient'] = $name; $a['phone'] = $phone;
+        } elseif (empty($input['address_id'])) {
+            $a['recipient'] = trim((string) ($a['recipient'] ?? '')) ?: $user['name'];
+            $a['phone'] = trim((string) ($a['phone'] ?? '')) ?: $user['phone'];
         }
         return [[
             'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'], 'phone' => $a['phone'],
             'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'state' => $a['state'] ?? 'Lagos',
-            'landmark' => $a['landmark'] ?? null,
-        ], $save ?? false];
+            'landmark' => $a['landmark'] ?? null, 'instructions' => $a['instructions'] ?? null,
+            'lat' => isset($a['lat']) ? (float) $a['lat'] : null, 'lng' => isset($a['lng']) ? (float) $a['lng'] : null,
+            'for_other' => $forOther, 'notify_recipient' => $forOther && !empty($r['notify']),
+            'ordered_by' => $forOther ? $user['name'] : null,
+        ], $save && !$forOther];
     }
 
     public static function event(int $orderId, string $status, ?string $note = null): void
@@ -199,7 +238,13 @@ final class Orders
                     'Your items are being picked and quality checked.', "/orders/{$fresh['ref']}", $s['image']);
             }
             $user = one('SELECT phone FROM users WHERE id = ?', [$fresh['user_id']]);
-            Notify::sms($user['phone'], "Foodstuff: payment of $total received for order #{$fresh['ref']}. Your delivery code is {$fresh['delivery_code']}. Track it: " . rtrim((string) env('FRONTEND_URL', ''), '/') . "/track/{$fresh['ref']}");
+            $track = rtrim((string) env('FRONTEND_URL', ''), '/') . "/track/{$fresh['ref']}";
+            Notify::sms($user['phone'], "Foodstuff: payment of $total received for order #{$fresh['ref']}. Your delivery code is {$fresh['delivery_code']}. Track it: $track");
+            $addr = json_decode($fresh['address_json'], true);
+            if (!empty($addr['notify_recipient']) && !empty($addr['phone'])) {
+                $from = explode(' ', (string) ($addr['ordered_by'] ?? 'Someone'))[0];
+                Notify::sms(normalize_phone($addr['phone']), "Foodstuff: $from sent you a food order (#{$fresh['ref']}). Give the rider code {$fresh['delivery_code']} when it arrives. Track it: $track");
+            }
             return one('SELECT * FROM orders WHERE id = ?', [$order['id']]);
         });
     }

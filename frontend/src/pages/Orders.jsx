@@ -217,7 +217,7 @@ export function OrderTrack() {
             {o.discount > 0 && <div className="summary-row"><span>{o.promo_code}</span><span className="leaf">−{naira(o.discount)}</span></div>}
             <div className="row between"><b>Total paid</b><b className="t20 brown">{naira(o.total)}</b></div>
             <div className="divider" />
-            <span className="t13 muted lh"><b className="coffee">Deliver to:</b> {o.address.recipient}, {o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}{o.address.landmark ? ` (${o.address.landmark})` : ''} · {o.delivery_slot}</span>
+            <span className="t13 muted lh"><b className="coffee">Deliver to:</b> {o.address.recipient}, {o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}{o.address.landmark ? ` (${o.address.landmark})` : ''} · {o.delivery_slot}{o.address.for_other ? <><br /><b className="coffee">For:</b> {o.address.recipient} · {o.address.phone}{o.address.notify_recipient ? ' (we text them the code)' : ''}</> : null}{o.address.instructions ? <><br /><b className="coffee">Rider note:</b> {o.address.instructions}</> : null}</span>
             {o.payment_status === 'paid' && <Link to={`/orders/${o.ref}/receipt`} className="btn primary block"><Receipt size={18} />View & download receipt</Link>}
             <button className="btn soft block" onClick={() => again.run(o.ref)} disabled={again.busy === o.ref}>{again.busy ? <Spinner dark /> : <RotateCcw size={18} />}Buy these again</button>
             <Link to="/support/new" state={{ order_ref: o.ref }} className="btn outline block">Report a problem</Link>

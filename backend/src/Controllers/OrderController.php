@@ -7,7 +7,15 @@ final class OrderController
     public static function quote(): array
     {
         $state = input('state');
-        return Orders::quote((array) input('items', []), input('promo_code'), Auth::user(), Locations::isState($state) ? $state : null);
+        $state = Locations::isState($state) ? $state : null;
+        // Where it goes: a saved address, a pin/area sent by the checkout, or the area chosen in the location picker.
+        $to = null; $u = Auth::user();
+        if (($id = (int) input('address_id')) && $u) $to = one('SELECT * FROM addresses WHERE id = ? AND user_id = ?', [$id, $u['id']]);
+        if (!$to && is_array($t = input('to'))) {
+            [$lat, $lng] = Orders::pin($t['lat'] ?? null, $t['lng'] ?? null);
+            $to = ['lat' => $lat, 'lng' => $lng, 'exact' => !empty($t['exact']), 'area' => $t['area'] ?? null, 'city' => $t['city'] ?? null, 'state' => $state];
+        }
+        return Orders::quote((array) input('items', []), input('promo_code'), $u, $state, Delivery::target($to));
     }
 
     /** Placing an order (the Pay button) requires an account with a verified phone. */

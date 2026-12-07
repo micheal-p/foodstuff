@@ -316,7 +316,12 @@ function OrderPanel({ id, onChange, onClose }) {
   return (
     <div className="kpi g14" style={{ position: 'sticky', top: 20 }}>
       <div className="row between"><b className="t18">#{o.ref}</b><span className="row g8"><span className={`pill ${statusPill(o.status)}`}>{o.status_label}</span><button aria-label="Close" onClick={onClose}><X size={18} /></button></span></div>
-      <span className="t13 muted lh">{o.customer?.name} · {o.customer?.phone}<br />{o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}{o.address.landmark ? ` · ${o.address.landmark}` : ''}<br />{o.delivery_slot} · If sold out: <b>{{ swap: 'swap store', refund: 'refund', call: 'call first' }[o.substitution]}</b></span>
+      <span className="t13 muted lh">{o.customer?.name} · {o.customer?.phone}
+        {o.address.for_other && <><br /><b className="coffee">Receiver: {o.address.recipient} · {o.address.phone}</b> (ordered for someone else)</>}
+        <br />{o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}{o.address.landmark ? ` · ${o.address.landmark}` : ''}
+        {o.address.instructions && <><br /><b className="coffee">Rider note:</b> {o.address.instructions}</>}
+        {o.address.lat != null && <><br /><a className="leaf w6" href={`https://www.google.com/maps/dir/?api=1&destination=${o.address.lat},${o.address.lng}`} target="_blank" rel="noreferrer">Open pin in Google Maps →</a></>}
+        <br />{o.delivery_slot} · If sold out: <b>{{ swap: 'swap store', refund: 'refund', call: 'call first' }[o.substitution]}</b></span>
       <div className="divider" />
       {o.groups.map((g) => (
         <div key={g.stall.id} className="col g6">

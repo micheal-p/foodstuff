@@ -29,7 +29,7 @@ final class Locations
         // Served states first (busiest first), then the rest A–Z.
         $order = array_merge(array_keys(self::SERVED), array_values(array_diff(self::STATES, array_keys(self::SERVED))));
         return array_map(fn($s) => ['name' => $s, 'label' => $s === 'FCT' ? 'FCT (Abuja)' : $s, 'served' => self::served($s),
-            'areas' => self::SERVED[$s] ?? []], $order);
+            'areas' => self::SERVED[$s] ?? [], 'all_areas' => Areas::names($s)], $order);
     }
 
     /** Does a product (comma-separated delivery_zones) deliver to this state? Empty zones = everywhere we serve. */

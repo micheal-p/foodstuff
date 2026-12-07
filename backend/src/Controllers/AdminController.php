@@ -258,6 +258,9 @@ final class AdminController
             "{$r['name']} ({$r['bike_plate']}) is bringing order #{$o['ref']}. Keep code {$o['delivery_code']} ready.", "/orders/{$o['ref']}");
         $u = one('SELECT phone FROM users WHERE id = ?', [$o['user_id']]);
         Notify::sms($u['phone'], "Foodstuff: {$r['name']} ({$r['phone']}, bike {$r['bike_plate']}) is delivering #{$o['ref']}. Dispatch no. $dispatch. Your code: {$o['delivery_code']}.");
+        if (!empty($a['for_other']) && !empty($a['phone']) && normalize_phone($a['phone']) !== $u['phone']) {
+            Notify::sms(normalize_phone($a['phone']), "Foodstuff: {$r['name']} ({$r['phone']}) is on the way with your order #{$o['ref']}. Code for the rider: {$o['delivery_code']}.");
+        }
         return self::order($id);
     }
 

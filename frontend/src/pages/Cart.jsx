@@ -7,20 +7,22 @@ import { api, naira } from '../lib/api';
 import { DeliverTo, NotServedBanner, useLocationPick } from '../context/LocationContext';
 
 /** Re-price the basket on the server whenever it changes. */
-export function useQuote(promo, deliverState) {
+/** Price the basket. `to` = { address_id } | { lat, lng, exact, area, city }; default: the area chosen in the location picker. */
+export function useQuote(promo, deliverState, to) {
   const cart = useCart();
   const L = useLocationPick();
   const state = deliverState || L.state;
   const [quote, setQuote] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
-  const key = JSON.stringify(cart.payload) + (promo || '') + state;
+  const dest = to || (L.chosen ? { lat: L.lat, lng: L.lng, exact: false, area: L.area, city: L.area } : null);
+  const key = JSON.stringify(cart.payload) + (promo || '') + state + JSON.stringify(dest);
   useEffect(() => {
     if (!cart.items.length) { setQuote(null); return undefined; }
     const ctrl = new AbortController();
     setLoading(true);
     const t = setTimeout(() => {
-      api('/cart/quote', { method: 'POST', body: { items: cart.payload, promo_code: promo || null, state }, signal: ctrl.signal })
+      api('/cart/quote', { method: 'POST', body: { items: cart.payload, promo_code: promo || null, state, ...(dest?.address_id ? { address_id: dest.address_id } : { to: dest }) }, signal: ctrl.signal })
         .then((q) => { setQuote(q); setError(null); })
         .catch((e) => { if (e.name !== 'AbortError') setError(e); })
         .finally(() => setLoading(false));
@@ -33,11 +35,22 @@ export function useQuote(promo, deliverState) {
 
 export function Summary({ quote, compact }) {
   if (!quote) return null;
-  const rows = [['Subtotal', naira(quote.subtotal)], [`Delivery (${quote.groups.length} store${quote.groups.length > 1 ? 's' : ''})`, naira(quote.delivery_fee)], ['Service fee', naira(quote.service_fee)]];
+  const estimate = quote.delivery_basis !== 'exact';
+  const rows = [['Subtotal', naira(quote.subtotal)], [`Delivery${estimate ? ' (estimate)' : ''}`, naira(quote.delivery_fee)], ['Service fee', naira(quote.service_fee)]];
   if (quote.discount) rows.push([quote.promo?.code || 'Discount', `−${naira(quote.discount)}`]);
   return (
     <div className="col g8">
-      {rows.map(([a, b]) => <div key={a} className="summary-row"><span>{a}</span><span className={`w5 ${b.startsWith('−') ? 'leaf' : ''}`}>{b}</span></div>)}
+      {rows.map(([a, b]) => (
+        <div key={a} className="col g4">
+          <div className="summary-row"><span>{a}</span><span className={`w5 ${b.startsWith('−') ? 'leaf' : ''}`}>{b}</span></div>
+          {a.startsWith('Delivery') && quote.groups.length > 0 && quote.groups[0].distance_km != null && (
+            <div className="col g2 t12 muted" style={{ paddingLeft: 10 }}>
+              {quote.groups.map((g) => <span key={g.stall.id} className="row between"><span>{g.stall.short_name} · {g.distance_km} km{g.intercity ? ` from ${g.stall.city}` : ''}</span><span>{naira(g.delivery_fee)}</span></span>)}
+            </div>
+          )}
+        </div>
+      ))}
+      {estimate && <span className="t12 muted lh">{quote.delivery_basis === 'flat' ? 'Choose your location to see delivery prices.' : 'Delivery is priced by distance. The exact price shows once you pin your address at checkout.'}</span>}
       {!compact && <><div className="divider" /><div className="row between"><b className="t16">Total</b><b className="t24 brown">{naira(quote.total)}</b></div></>}
     </div>
   );

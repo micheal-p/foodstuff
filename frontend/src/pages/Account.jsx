@@ -5,7 +5,7 @@ import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, Field, Spinner, Shee
 import { useAuth } from '../context/AuthContext';
 import { api, naira, timeAgo, initials } from '../lib/api';
 import { AreaList, StateSelect, stateLabel } from '../context/LocationContext';
-import { AddressFinder } from '../components/AddressFinder';
+import { AddressForm, addressErrors, emptyAddress } from '../components/AddressForm';
 import { RecentOrderCard } from './Orders';
 
 /** M16 account. */
@@ -103,7 +103,10 @@ export function Addresses() {
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const save = async (e) => {
-    e.preventDefault(); setBusy(true); setErrors({});
+    e.preventDefault();
+    const bad = addressErrors({ ...edit, pinned: edit.pinned ?? edit.lat != null }, { needRecipient: true });
+    if (Object.keys(bad).length) { setErrors(bad); return; }
+    setBusy(true); setErrors({});
     try {
       await api(edit.id ? `/me/addresses/${edit.id}` : '/me/addresses', { method: edit.id ? 'PUT' : 'POST', body: edit });
       setEdit(null); reload();
@@ -124,7 +127,7 @@ export function Addresses() {
             <MapPin size={20} className="leaf" style={{ flex: 'none', marginTop: 2 }} />
             <div className="col g4 grow">
               <b className="t14">{a.label} · {a.recipient} {a.is_default ? <span className="pill green" style={{ marginLeft: 6 }}>Default</span> : null}</b>
-              <span className="t13 muted lh">{a.line}{a.area ? `, ${a.area}` : ''}, {a.city}, {stateLabel(a.state)}{a.landmark ? ` · Landmark: ${a.landmark}` : ''}<br />{a.phone}</span>
+              <span className="t13 muted lh">{a.line}{a.area ? `, ${a.area}` : ''}, {a.city}, {stateLabel(a.state)}{a.landmark ? ` · Landmark: ${a.landmark}` : ''}<br />{a.phone}{a.lat == null ? <span className="warn"> · No map pin yet: edit to add one</span> : ''}</span>
             </div>
             <button className="ibtn" aria-label="Edit" onClick={() => setEdit(a)}><Pencil size={16} /></button>
             <button className="ibtn" aria-label="Delete" onClick={() => del(a.id)}><Trash2 size={16} /></button>
@@ -136,18 +139,9 @@ export function Addresses() {
           <form className="col g12" onSubmit={save}>
             <b className="t20">{edit.id ? 'Edit address' : 'New address'}</b>
             <div className="seg">{['Home', 'Office', 'Other'].map((l) => <button type="button" key={l} className={edit.label === l ? 'on' : ''} onClick={() => setEdit({ ...edit, label: l })}>{l}</button>)}</div>
-            <AddressFinder state={edit.state || 'Lagos'} onPick={(p) => { setPickErr(p.served ? null : `We don’t deliver to ${p.state === 'FCT' ? 'Abuja (FCT)' : p.state} yet.`); if (p.served) setEdit((e) => ({ ...e, line: p.line || e.line, area: p.area || '', city: p.city || e.city, state: p.state })); }} />
             {pickErr && <span className="ferr">{pickErr}</span>}
-            <Field label="Receiver’s name" {...f('recipient')} />
-            <Field label="Phone number" type="tel" {...f('phone')} />
-            <Field label="Street address" {...f('line')} />
-            <div className="grid-2">
-              <Field label="State" error={errors.state}><StateSelect servedOnly value={edit.state || 'Lagos'} onChange={(e) => setEdit({ ...edit, state: e.target.value })} aria-label="State" /></Field>
-              <Field label="City / town" list="addr-areas" {...f('city')} />
-            </div>
-            <AreaList id="addr-areas" state={edit.state || 'Lagos'} />
-            <Field label="Area / estate (optional)" {...f('area')} />
-            <Field label="Landmark" {...f('landmark')} />
+            <AddressForm value={{ ...emptyAddress, ...edit, state: edit.state || 'Lagos', pinned: edit.pinned ?? edit.lat != null }} onChange={(v) => { setPickErr(null); setEdit(v); }}
+              errors={errors} clearError={(k) => setErrors((x) => ({ ...x, [k]: null }))} onNotServed={setPickErr} recipientFields idPrefix="acct" />
             {errors._ && <div className="form-error">{errors._}</div>}
             <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Save address</button>
           </form>

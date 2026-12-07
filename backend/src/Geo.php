@@ -68,24 +68,19 @@ final class Geo
             'served' => Locations::served($state), 'lat' => $lat, 'lng' => $lon, 'source' => 'osm'];
     }
 
-    /** Our own delivery areas that match (works offline, and ranks first). */
-    private static function localMatches(string $q): array
+    /** Our own delivery areas that match, e.g. "awoy" → Awoyaya, Ibeju-Lekki (works offline, and ranks first). */
+    private static function localMatches(string $q, ?string $state = null): array
     {
-        $out = [];
-        foreach (Locations::SERVED as $state => $areas) foreach ($areas as $a) {
-            if (stripos($a, $q) === 0 || stripos($state, $q) === 0) {
-                $out[] = ['label' => "$a, " . ($state === 'FCT' ? 'Abuja (FCT)' : $state), 'line' => null, 'area' => null, 'city' => $a,
-                    'state' => $state, 'served' => true, 'lat' => null, 'lng' => null, 'source' => 'areas'];
-            }
-        }
-        return array_slice($out, 0, 4);
+        return array_map(fn($a) => ['label' => "{$a['name']}, " . ($a['lga'] !== $a['name'] ? "{$a['lga']}, " : '') . ($a['state'] === 'FCT' ? 'Abuja (FCT)' : $a['state']),
+            'line' => null, 'area' => $a['name'], 'city' => $a['lga'], 'state' => $a['state'], 'served' => true,
+            'lat' => $a['lat'], 'lng' => $a['lng'], 'source' => 'areas'], Areas::search($q, $state, 5));
     }
 
     public static function search(string $q, ?string $state = null): array
     {
         $q = trim(mb_substr($q, 0, 120));
         if (mb_strlen($q) < 2) return [];
-        $results = self::localMatches($q);
+        $results = self::localMatches($q, $state);
         if (($base = self::base()) && mb_strlen($q) >= 3) {
             $query = $q . ($state && !preg_match('/' . preg_quote($state, '/') . '/i', $q) ? ', ' . ($state === 'FCT' ? 'Abuja' : $state) : '');
             $data = self::fetch("$base/api/?" . http_build_query(['q' => $query, 'limit' => 8, 'lang' => 'en', 'bbox' => self::NG_BBOX]));

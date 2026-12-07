@@ -63,7 +63,9 @@ function upgrade(string $sql, bool $mysql): void
         db()->exec($stmt); $done[] = "table $table";
     }
     // New columns.
-    foreach ([['users', 'state', 'VARCHAR(40)'], ['addresses', 'state', "VARCHAR(40) NOT NULL DEFAULT 'Lagos'"]] as [$t, $c, $def]) {
+    foreach ([['users', 'state', 'VARCHAR(40)'], ['addresses', 'state', "VARCHAR(40) NOT NULL DEFAULT 'Lagos'"],
+        ['addresses', 'instructions', 'VARCHAR(255)'], ['addresses', 'lat', 'DECIMAL(9,6)'], ['addresses', 'lng', 'DECIMAL(9,6)'],
+        ['stalls', 'lat', 'DECIMAL(9,6)'], ['stalls', 'lng', 'DECIMAL(9,6)']] as [$t, $c, $def]) {
         if (!$hasColumn($t, $c)) { db()->exec("ALTER TABLE $t ADD COLUMN $c $def"); $done[] = "$t.$c"; }
     }
     // Old delivery zones were cities; they are states now.
@@ -76,6 +78,14 @@ function upgrade(string $sql, bool $mysql): void
         if ($csv !== (string) $p['delivery_zones']) { update('products', ['delivery_zones' => $csv], 'id = :id', ['id' => $p['id']]); $fixed++; }
     }
     if ($fixed) $done[] = "$fixed product delivery zones";
+    // Stores without a map point: use their market's area, else their city (edit lat/lng for exact prices).
+    $cityState = ['lagos' => 'Lagos', 'ibadan' => 'Oyo', 'abuja' => 'FCT', 'port harcourt' => 'Rivers', 'enugu' => 'Enugu', 'abeokuta' => 'Ogun'];
+    foreach (all('SELECT id, market, city FROM stalls WHERE lat IS NULL') as $s) {
+        $st = $cityState[strtolower(trim((string) $s['city']))] ?? null;
+        $market = trim(preg_replace('/^.*?,\s*|\s+market$/i', '', (string) $s['market']));
+        $p = $st ? Areas::point($st, $market, $s['city']) : null;
+        if ($p) { update('stalls', ['lat' => $p['lat'], 'lng' => $p['lng']], 'id = :id', ['id' => $s['id']]); $done[] = "map point for store {$s['id']}"; }
+    }
     // Addresses saved before states existed: work out the state from the city.
     if (in_array('addresses.state', $done, true)) {
         foreach (all('SELECT id, city FROM addresses') as $a) {

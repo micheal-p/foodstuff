@@ -51,8 +51,8 @@ export function AddressFinder({ state, onPick, placeholder = 'Search street, est
             <button type="button" role="option" aria-selected="false" key={r.label} className="picker-row" onClick={() => pick(r)}>
               <MapPin size={18} className={r.served ? 'leaf' : 'muted'} style={{ flex: 'none' }} />
               <span className="col grow" style={{ minWidth: 0 }}>
-                <span className="t14 w5 ellipsis">{r.line || r.city}</span>
-                <span className="t12 muted ellipsis">{[r.area, r.city, stateLabel(r.state)].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== r.line).join(', ')}</span>
+                <span className="t14 w5 ellipsis">{r.line || r.area || r.city}</span>
+                <span className="t12 muted ellipsis">{[r.area, r.city, stateLabel(r.state)].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i && x !== (r.line || r.area)).join(', ')}</span>
               </span>
               {!r.served && <span className="pill latte">Not yet</span>}
             </button>

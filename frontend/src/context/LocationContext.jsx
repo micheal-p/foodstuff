@@ -52,10 +52,12 @@ export function LocationProvider({ children }) {
 
   const state = loc?.state || 'Lagos';
   const info = states.find((s) => s.name === state) || FALLBACK.find((s) => s.name === state);
-  const choose = useCallback((s, area = '') => { setLoc({ state: s, area }); setOpen(false); setFirst(false); }, []);
+  const choose = useCallback((s, area = '', point = null) => {
+    setLoc({ state: s, area, ...(point?.lat != null ? { lat: point.lat, lng: point.lng } : {}) }); setOpen(false); setFirst(false);
+  }, []);
 
   const value = useMemo(() => ({
-    state, area: loc?.area || '', served: !!info?.served, chosen: !!loc,
+    state, area: loc?.area || '', served: !!info?.served, chosen: !!loc, lat: loc?.lat ?? null, lng: loc?.lng ?? null,
     label: !loc ? 'Choose location' : loc.area ? `${loc.area}, ${stateLabel(state)}` : stateLabel(state),
     states, servedStates: states.filter((s) => s.served), info,
     choose, openPicker: () => setOpen(true),
@@ -76,11 +78,12 @@ function Picker({ states, current, currentArea, onPick, onClose, first }) {
   const [step, setStep] = useState(null); // a served state whose areas are shown
   const [places, setPlaces] = useState([]);
   const search = useRef(null);
-  const { locate, locating, error: geoError } = useLocate((p) => onPick(p.state, p.served ? (p.area || p.city || '') : ''));
+  const { locate, locating, error: geoError } = useLocate((p) => onPick(p.state, p.served ? (p.area || p.city || '') : '', p));
   useEffect(() => {
-    if (q.trim().length < 3) { setPlaces([]); return undefined; }
+    if (q.trim().length < 2) { setPlaces([]); return undefined; }
     const ctrl = new AbortController();
-    const t = setTimeout(() => searchPlaces(q.trim(), null, ctrl.signal).then((r) => setPlaces(r.filter((p) => p.source === 'osm'))).catch(() => {}), 300);
+    // Neighbourhoods (e.g. Awoyaya) and streets; whole states are already listed above.
+    const t = setTimeout(() => searchPlaces(q.trim(), null, ctrl.signal).then((r) => setPlaces(r.filter((p) => !(p.source === 'areas' && states.some((s) => s.name === p.area))))).catch(() => {}), 300);
     return () => { clearTimeout(t); ctrl.abort(); };
   }, [q]);
   const match = (s) => (s.label + ' ' + s.areas.join(' ')).toLowerCase().includes(q.trim().toLowerCase());
@@ -152,11 +155,11 @@ function Picker({ states, current, currentArea, onPick, onClose, first }) {
         )}
         {places.length > 0 && (
           <div className="col g6">
-            <span className="t12 w6 muted upper">Addresses</span>
+            <span className="t12 w6 muted upper">Places</span>
             {places.map((p) => (
-              <button key={p.label} className="picker-row" onClick={() => onPick(p.state, p.served ? (p.area || p.city || '') : '')}>
+              <button key={p.label} className="picker-row" onClick={() => onPick(p.state, p.served ? (p.area || p.city || '') : '', p)}>
                 <MapPin size={18} className={p.served ? 'leaf' : 'muted'} />
-                <span className="col grow" style={{ minWidth: 0 }}><span className="t14 w5 ellipsis">{p.line || p.city}</span><span className="t12 muted ellipsis">{[p.area, p.city, stateLabel(p.state)].filter(Boolean).join(', ')}</span></span>
+                <span className="col grow" style={{ minWidth: 0 }}><span className="t14 w5 ellipsis">{p.line || p.area || p.city}</span><span className="t12 muted ellipsis">{[p.area, p.city, stateLabel(p.state)].filter((x, i, a) => x && a.indexOf(x) === i && x !== (p.line || p.area)).join(', ')}</span></span>
                 {!p.served && <span className="pill latte">Coming soon</span>}
               </button>
             ))}
@@ -216,6 +219,7 @@ export function StateSelect({ value, onChange, servedOnly = false, ...rest }) {
 /** Suggested towns / areas for a state (for <datalist>). */
 export function AreaList({ id, state }) {
   const { states } = useLocationPick();
-  const areas = states.find((s) => s.name === state)?.areas || [];
+  const st = states.find((s) => s.name === state);
+  const areas = st?.all_areas?.length ? st.all_areas : st?.areas || [];
   return <datalist id={id}>{areas.map((a) => <option key={a} value={a} />)}</datalist>;
 }

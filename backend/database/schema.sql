@@ -52,6 +52,8 @@ CREATE TABLE stalls (
   delivery_max INTEGER NOT NULL DEFAULT 2,
   specialties VARCHAR(255),
   hours VARCHAR(120),
+  lat DECIMAL(9,6),
+  lng DECIMAL(9,6),
   active INTEGER NOT NULL DEFAULT 1,
   created_at VARCHAR(32) NOT NULL
 );
@@ -130,6 +132,9 @@ CREATE TABLE addresses (
   city VARCHAR(80) NOT NULL,
   state VARCHAR(40) NOT NULL DEFAULT 'Lagos',
   landmark VARCHAR(255),
+  instructions VARCHAR(255),
+  lat DECIMAL(9,6),
+  lng DECIMAL(9,6),
   is_default INTEGER NOT NULL DEFAULT 0,
   created_at VARCHAR(32) NOT NULL
 );

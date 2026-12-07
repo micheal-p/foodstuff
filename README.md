@@ -101,6 +101,21 @@ to our states. If Photon can't be reached, search still works from our own list 
 Set `GEO_URL` to your own Photon server for heavy traffic, or `off` to disable. Google Places can be
 swapped in later inside `Geo.php` (it has a free monthly allowance, then bills per request).
 
+## Addresses & delivery prices (Chowdeck-style)
+
+- **Find any area:** address search knows about 200 neighbourhoods in the states we serve (Awoyaya, Sangotedo,
+  Lakowe, Ikotun, Gwarinpa, Bodija…, see `backend/src/Areas.php`) and works even if the map search is down.
+  Streets come from OpenStreetMap (Photon).
+- **Exact spot:** checkout asks the customer to drag a map so the pin sits on their gate, plus house number,
+  landmark / bus stop and rider instructions. Orders show the rider note and an "Open pin in Google Maps" link.
+- **Price by distance:** each store has a map point (`stalls.lat/lng`). Delivery = distance from the store to
+  the pin, priced with the `DELIVERY_*` settings in `.env`. The basket shows an estimate for the chosen area;
+  checkout shows the exact price per store with the distance.
+- **Order for someone else:** "Who is receiving this order? Me / Someone else". The rider calls the receiver,
+  and they get the delivery code and tracking link by SMS.
+- **Map tiles:** OpenStreetMap's public tiles are fine to start. For heavy traffic set `VITE_MAP_TILES` to a
+  tile provider (MapTiler, Stadia Maps, or your own) — e.g. `https://tiles.example.com/{z}/{x}/{y}.png`.
+
 ## Seasonal designs
 
 The logo and home page dress up by themselves: a Santa cap for Christmas (1–26 Dec), party hat for New Year

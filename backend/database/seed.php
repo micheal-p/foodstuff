@@ -26,8 +26,9 @@ tx(function () use ($t, $img) {
             4.9, 860, 760, 96, 2, 3, 'Yam, Plantain, Ugu', 'Open 7am – 6pm, Mon–Sat'],
     ];
     $sid = [];
+    $points = ['bisi' => [6.4855, 3.3838], 'funke' => [7.4335, 3.9095], 'rukky' => [9.0600, 7.4710], 'ihedioha' => [6.4350, 7.4960]];
     foreach ($stalls as $k => $s) {
-        $sid[$k] = insert('stalls', ['slug' => $s[0], 'name' => $s[1], 'short_name' => $s[2], 'market' => $s[3], 'city' => $s[4],
+        $sid[$k] = insert('stalls', ['lat' => $points[$k][0], 'lng' => $points[$k][1], 'slug' => $s[0], 'name' => $s[1], 'short_name' => $s[2], 'market' => $s[3], 'city' => $s[4],
             'story' => $s[5], 'image' => $img($k), 'cover' => $img($k), 'rating' => $s[6], 'reviews_count' => $s[7],
             'customers_count' => $s[8], 'on_time_pct' => $s[9], 'delivery_min' => $s[10], 'delivery_max' => $s[11],
             'specialties' => $s[12], 'hours' => $s[13], 'created_at' => $t]);
@@ -111,7 +112,8 @@ tx(function () use ($t, $img) {
     $demo = insert('users', ['name' => 'Adaeze Okafor', 'phone' => '+2348034127788', 'email' => 'demo@foodstuff.ng', 'state' => 'Lagos', 'city' => 'Lekki',
         'password_hash' => password_hash('password123', PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'wallet_balance' => 3200, 'points' => 1240, 'created_at' => $t]);
     insert('addresses', ['user_id' => $demo, 'label' => 'Home', 'recipient' => 'Adaeze Okafor', 'phone' => '0803 412 7788',
-        'line' => '12B Admiralty Way', 'area' => 'Lekki Phase 1', 'city' => 'Lekki', 'state' => 'Lagos', 'landmark' => 'Opposite Mega Plaza', 'is_default' => 1, 'created_at' => $t]);
+        'line' => '12B Admiralty Way', 'area' => 'Lekki Phase 1', 'city' => 'Lekki', 'state' => 'Lagos', 'landmark' => 'Opposite Mega Plaza',
+        'lat' => 6.4452, 'lng' => 3.4718, 'instructions' => 'Call when you get to the gate', 'is_default' => 1, 'created_at' => $t]);
     insert('stars', ['user_id' => $demo, 'stall_id' => $sid['funke'], 'created_at' => $t]);
     insert('stars', ['user_id' => $demo, 'stall_id' => $sid['bisi'], 'created_at' => $t]);
     insert('wallet_transactions', ['user_id' => $demo, 'amount' => 3200, 'reason' => 'Refund for ticket #T-311', 'created_at' => $t]);
