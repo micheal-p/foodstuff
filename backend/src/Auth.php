@@ -1,0 +1,112 @@
+<?php
+declare(strict_types=1);
+
+final class Auth
+{
+    private static ?array $user = null;
+    private static bool $resolved = false;
+
+    public static function issueToken(int $userId): string
+    {
+        $token = bin2hex(random_bytes(32));
+        insert('tokens', [
+            'user_id' => $userId,
+            'token_hash' => hash('sha256', $token),
+            'expires_at' => date('Y-m-d H:i:s', strtotime('+30 days')),
+            'created_at' => now(),
+        ]);
+        return $token;
+    }
+
+    public static function bearer(): ?string
+    {
+        $h = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+        return preg_match('/^Bearer\s+([a-f0-9]{64})$/i', $h, $m) ? $m[1] : null;
+    }
+
+    /** The signed-in user, or null for guests. */
+    public static function user(): ?array
+    {
+        if (self::$resolved) return self::$user;
+        self::$resolved = true;
+        $token = self::bearer();
+        if (!$token) return null;
+        self::$user = one(
+            'SELECT u.* FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.expires_at > ?',
+            [hash('sha256', $token), now()]
+        );
+        return self::$user;
+    }
+
+    public static function require(): array
+    {
+        return self::user() ?? abort(401, 'Please sign in to continue.');
+    }
+
+    /** Signed in AND phone verified: required before paying. */
+    public static function requireVerified(): array
+    {
+        $u = self::require();
+        if (!$u['phone_verified_at']) abort(403, 'Please verify your phone number first.', ['code' => 'phone_unverified']);
+        return $u;
+    }
+
+    public static function requireStaff(array $roles = ['admin', 'support']): array
+    {
+        $u = self::require();
+        if (!in_array($u['role'], $roles, true)) abort(403, 'You do not have access to this area.');
+        return $u;
+    }
+
+    public static function logout(): void
+    {
+        if ($t = self::bearer()) q('DELETE FROM tokens WHERE token_hash = ?', [hash('sha256', $t)]);
+    }
+
+    public static function publicUser(array $u): array
+    {
+        return [
+            'id' => (int) $u['id'],
+            'name' => $u['name'],
+            'phone' => $u['phone'],
+            'email' => $u['email'],
+            'role' => $u['role'],
+            'city' => $u['city'],
+            'phone_verified' => (bool) $u['phone_verified_at'],
+            'wallet_balance' => (int) $u['wallet_balance'],
+            'points' => (int) $u['points'],
+        ];
+    }
+
+    /** Create and send a 6-digit OTP. Returns the code only in local mode (for testing). */
+    public static function sendOtp(array $user): ?string
+    {
+        $recent = one('SELECT created_at FROM otp_codes WHERE user_id = ? ORDER BY id DESC LIMIT 1', [$user['id']]);
+        if ($recent && strtotime($recent['created_at']) > time() - 30) {
+            abort(429, 'Please wait a few seconds before requesting another code.');
+        }
+        $code = (string) random_int(100000, 999999);
+        q('UPDATE otp_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL', [now(), $user['id']]);
+        insert('otp_codes', [
+            'user_id' => $user['id'],
+            'code_hash' => password_hash($code, PASSWORD_DEFAULT),
+            'expires_at' => date('Y-m-d H:i:s', strtotime('+10 minutes')),
+            'created_at' => now(),
+        ]);
+        Notify::sms($user['phone'], "Your Foodstuff code is $code. It expires in 10 minutes.");
+        return is_local() ? $code : null;
+    }
+
+    public static function verifyOtp(array $user, string $code): void
+    {
+        $otp = one('SELECT * FROM otp_codes WHERE user_id = ? AND used_at IS NULL ORDER BY id DESC LIMIT 1', [$user['id']]);
+        if (!$otp || $otp['expires_at'] < now()) abort(422, 'This code has expired. Request a new one.');
+        if ($otp['attempts'] >= 5) abort(429, 'Too many attempts. Request a new code.');
+        if (!password_verify($code, $otp['code_hash'])) {
+            q('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?', [$otp['id']]);
+            abort(422, 'That code is not correct.', ['code' => 'That code is not correct.']);
+        }
+        update('otp_codes', ['used_at' => now()], 'id = :id', ['id' => $otp['id']]);
+        update('users', ['phone_verified_at' => now()], 'id = :id', ['id' => $user['id']]);
+    }
+}

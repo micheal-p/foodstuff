@@ -1,0 +1,78 @@
+<?php
+declare(strict_types=1);
+
+/** @var Router $r */
+
+// Auth
+$r->post('/api/auth/register', [AuthController::class, 'register']);
+$r->post('/api/auth/login', [AuthController::class, 'login']);
+$r->post('/api/auth/logout', [AuthController::class, 'logout']);
+$r->get('/api/auth/me', [AuthController::class, 'me']);
+$r->post('/api/auth/otp/send', [AuthController::class, 'sendOtp']);
+$r->post('/api/auth/otp/verify', [AuthController::class, 'verifyOtp']);
+$r->post('/api/auth/password/forgot', [AuthController::class, 'forgot']);
+$r->post('/api/auth/password/reset', [AuthController::class, 'reset']);
+$r->post('/api/auth/delete-account', [AuthController::class, 'deleteAccount']);
+
+// Catalogue (public)
+$r->get('/api/home', [CatalogController::class, 'home']);
+$r->get('/api/categories', [CatalogController::class, 'categories']);
+$r->get('/api/stalls', [CatalogController::class, 'stalls']);
+$r->get('/api/stalls/{slug}', [CatalogController::class, 'showStall']);
+$r->post('/api/stalls/{id}/star', [CatalogController::class, 'star']);
+$r->get('/api/products', [CatalogController::class, 'products']);
+$r->get('/api/products/{slug}', [CatalogController::class, 'showProduct']);
+$r->post('/api/products/{id}/restock-alert', [CatalogController::class, 'restockAlert']);
+
+// Cart & orders
+$r->post('/api/cart/quote', [OrderController::class, 'quote']);
+$r->post('/api/orders', [OrderController::class, 'store']);
+$r->get('/api/orders', [OrderController::class, 'index']);
+$r->get('/api/orders/{ref}', [OrderController::class, 'show']);
+$r->post('/api/orders/{ref}/pay', [OrderController::class, 'pay']);
+
+// Payments
+$r->get('/api/payments/config', [PaymentController::class, 'config']);
+$r->post('/api/payments/verify', [PaymentController::class, 'verify']);
+$r->post('/api/payments/webhook', [PaymentController::class, 'webhook']);
+
+// Account
+$r->get('/api/me', [AccountController::class, 'summary']);
+$r->put('/api/me', [AccountController::class, 'updateProfile']);
+$r->get('/api/me/stalls', [CatalogController::class, 'myStalls']);
+$r->get('/api/me/addresses', [AccountController::class, 'addresses']);
+$r->post('/api/me/addresses', [AccountController::class, 'storeAddress']);
+$r->put('/api/me/addresses/{id}', [AccountController::class, 'updateAddress']);
+$r->delete('/api/me/addresses/{id}', [AccountController::class, 'deleteAddress']);
+$r->get('/api/me/notifications', [AccountController::class, 'notifications']);
+$r->post('/api/me/notifications/read', [AccountController::class, 'readNotifications']);
+$r->get('/api/me/wallet', [AccountController::class, 'wallet']);
+
+// Support
+$r->get('/api/tickets', [SupportController::class, 'index']);
+$r->post('/api/tickets', [SupportController::class, 'store']);
+$r->get('/api/tickets/{ref}', [SupportController::class, 'show']);
+$r->post('/api/tickets/{ref}/messages', [SupportController::class, 'reply']);
+
+// Admin
+$r->get('/api/admin/dashboard', [AdminController::class, 'dashboard']);
+$r->get('/api/admin/counts', [AdminController::class, 'counts']);
+$r->get('/api/admin/products', [AdminController::class, 'products']);
+$r->post('/api/admin/products', fn() => AdminController::saveProduct());
+$r->get('/api/admin/products/{id}', [AdminController::class, 'product']);
+$r->put('/api/admin/products/{id}', fn($id) => AdminController::saveProduct($id));
+$r->delete('/api/admin/products/{id}', [AdminController::class, 'deleteProduct']);
+$r->post('/api/admin/uploads', [AdminController::class, 'upload']);
+$r->get('/api/admin/orders', [AdminController::class, 'orders']);
+$r->get('/api/admin/orders/{id}', [AdminController::class, 'order']);
+$r->post('/api/admin/orders/{id}/assign', [AdminController::class, 'assignRider']);
+$r->post('/api/admin/orders/{id}/status', [AdminController::class, 'setStatus']);
+$r->get('/api/admin/tickets', [AdminController::class, 'tickets']);
+$r->get('/api/admin/tickets/{id}', [AdminController::class, 'ticket']);
+$r->post('/api/admin/tickets/{id}/messages', [AdminController::class, 'replyTicket']);
+$r->post('/api/admin/tickets/{id}/resolve', [AdminController::class, 'resolveTicket']);
+$r->get('/api/admin/stalls', [AdminController::class, 'stalls']);
+$r->get('/api/admin/customers', [AdminController::class, 'customers']);
+$r->get('/api/admin/riders', [AdminController::class, 'riders']);
+
+$r->get('/api/health', fn() => ['ok' => true, 'time' => now(), 'paystack' => Paystack::enabled() ? 'live' : 'test']);

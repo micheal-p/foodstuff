@@ -1,0 +1,7 @@
+node_modules/
+frontend/dist/
+backend/.env
+backend/storage/*.sqlite*
+backend/storage/*.log
+backend/public/uploads/products/
+backend/public/uploads/tickets/

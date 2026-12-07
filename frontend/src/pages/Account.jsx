@@ -1,0 +1,227 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Bell, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, Pencil, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
+import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, Field, Spinner, Sheet, Avatar } from '../components/ui';
+import { useAuth } from '../context/AuthContext';
+import { api, naira, timeAgo, initials } from '../lib/api';
+
+/** M16 account. */
+export function Account() {
+  const { user, logout, isStaff } = useAuth();
+  const nav = useNavigate();
+  const { data } = useApi('/me', [user?.id]);
+  const rows = [
+    [Store, `My mamas${data ? ` (${data.starred_count} starred)` : ''}`, '/my-mamas'],
+    [Package, 'My orders', '/orders'],
+    [Bell, `Notifications${data?.unread_notifications ? ` · ${data.unread_notifications} new` : ''}`, '/notifications'],
+    [MapPin, 'Saved addresses', '/account/addresses'],
+    [Wallet, 'Wallet & points', '/account/wallet'],
+    [Ticket, `Support tickets${data?.open_tickets ? ` · ${data.open_tickets} open` : ''}`, '/support'],
+  ];
+  if (isStaff) rows.unshift([LayoutGrid, 'Admin dashboard', '/admin']);
+  const legal = [['Terms & Conditions', '/legal/terms'], ['Privacy Policy', '/legal/privacy'], ['Refund & Returns Policy', '/legal/refunds'], ['Delivery information', '/legal/delivery']];
+
+  return (
+    <>
+      <div className="page col g16" style={{ paddingTop: 18, maxWidth: 760 }}>
+        <WHead title="My account" />
+        <div className="row g14">
+          <span className="initials" style={{ width: 60, height: 60, fontSize: 22 }}>{initials(user.name)}</span>
+          <div className="col grow"><b className="t20">{user.name}</b><span className="t13 muted">{user.phone}{user.city ? ` · ${user.city}` : ''}</span></div>
+          <Link to="/account/profile" className="ibtn" aria-label="Edit profile"><Pencil size={18} /></Link>
+        </div>
+        <div className="row g10">
+          <Link to="/account/wallet" className="col g4" style={{ flex: 1, background: 'var(--brown)', color: '#fff', borderRadius: 18, padding: 16 }}>
+            <span className="t12" style={{ opacity: .75 }}>Wallet balance</span><b className="t20">{naira(user.wallet_balance)}</b><span className="t12 w6" style={{ color: '#9BE0A4' }}>Refunds land here</span>
+          </Link>
+          <div className="col g4" style={{ flex: 1, background: 'var(--leafsoft)', borderRadius: 18, padding: 16 }}>
+            <span className="t12 leaf">Mama points</span><b className="t20 leaf">{user.points.toLocaleString()}</b><span className="t12 leaf w6">1 point per ₦100</span>
+          </div>
+        </div>
+        <div className="box" style={{ padding: '4px 16px' }}>
+          {rows.map(([Icon, l, to]) => <Link key={to} to={to} className="list-row"><Icon size={18} className="coffee" /><span className="t14 w5 grow">{l}</span><ChevronRight size={16} className="muted" /></Link>)}
+        </div>
+        <div className="box" style={{ padding: '4px 16px' }}>
+          {legal.map(([l, to]) => <Link key={to} to={to} className="list-row"><Info size={18} className="coffee" /><span className="t14 w5 grow">{l}</span><ChevronRight size={16} className="muted" /></Link>)}
+        </div>
+        <div className="row between">
+          <button className="row g8 t14 w6 danger" onClick={async () => { await logout(); nav('/'); }}><LogOut size={18} />Sign out</button>
+          <Link to="/account/delete" className="t12 muted">Delete account</Link>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function Profile() {
+  const { user, setUser } = useAuth();
+  const nav = useNavigate();
+  const [form, setForm] = useState({ name: user.name, email: user.email || '', city: user.city || '' });
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setError(null);
+    try { const r = await api('/me', { method: 'PUT', body: form }); setUser(r.user); nav('/account'); }
+    catch (err) { setError(err.message); setBusy(false); }
+  };
+  return (
+    <>
+      <MHead title="Edit profile" />
+      <form className="page col g14" style={{ maxWidth: 520 }} onSubmit={save}>
+        <WHead title="Edit profile" />
+        <Field label="Full name" name="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+        <Field label="Email" name="email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+        <Field label="City / area" name="city" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} />
+        <Field label="Phone number" name="phone" value={user.phone} disabled />
+        <span className="t12 muted">To change your phone number, contact support.</span>
+        {error && <div className="form-error">{error}</div>}
+        <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Save</button>
+      </form>
+    </>
+  );
+}
+
+const emptyAddr = { label: 'Home', recipient: '', phone: '', line: '', area: '', city: 'Lagos', landmark: '' };
+
+export function Addresses() {
+  const { user } = useAuth();
+  const { data, error, reload } = useApi('/me/addresses');
+  const [edit, setEdit] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setErrors({});
+    try {
+      await api(edit.id ? `/me/addresses/${edit.id}` : '/me/addresses', { method: edit.id ? 'PUT' : 'POST', body: edit });
+      setEdit(null); reload();
+    } catch (err) { setErrors({ ...err.errors, _: err.message }); } finally { setBusy(false); }
+  };
+  const del = async (id) => { await api(`/me/addresses/${id}`, { method: 'DELETE' }); reload(); };
+  const f = (k) => ({ name: k, value: edit?.[k] || '', onChange: (e) => setEdit({ ...edit, [k]: e.target.value }), error: errors[k] });
+
+  return (
+    <>
+      <MHead title="Saved addresses" right={<button className="btn sm primary" onClick={() => setEdit({ ...emptyAddr, recipient: user.name, phone: user.phone })}>Add</button>} />
+      <div className="page col g12" style={{ maxWidth: 760 }}>
+        <WHead title="Saved addresses" right={<button className="btn primary" onClick={() => setEdit({ ...emptyAddr, recipient: user.name, phone: user.phone })}>Add address</button>} />
+        <ErrorBox error={error} retry={reload} />
+        {data && !data.addresses.length && <Empty icon={MapPin} title="No saved addresses" text="Addresses you use at checkout are saved here." />}
+        {data?.addresses.map((a) => (
+          <div key={a.id} className="box row g12 pad" style={{ alignItems: 'flex-start' }}>
+            <MapPin size={20} className="leaf" style={{ flex: 'none', marginTop: 2 }} />
+            <div className="col g4 grow">
+              <b className="t14">{a.label} · {a.recipient} {a.is_default ? <span className="pill green" style={{ marginLeft: 6 }}>Default</span> : null}</b>
+              <span className="t13 muted lh">{a.line}{a.area ? `, ${a.area}` : ''}, {a.city}{a.landmark ? ` · Landmark: ${a.landmark}` : ''}<br />{a.phone}</span>
+            </div>
+            <button className="ibtn" aria-label="Edit" onClick={() => setEdit(a)}><Pencil size={16} /></button>
+            <button className="ibtn" aria-label="Delete" onClick={() => del(a.id)}><Trash2 size={16} /></button>
+          </div>
+        ))}
+      </div>
+      <Sheet open={!!edit} onClose={() => setEdit(null)} label="Address">
+        {edit && (
+          <form className="col g12" onSubmit={save}>
+            <b className="t20">{edit.id ? 'Edit address' : 'New address'}</b>
+            <div className="seg">{['Home', 'Office', 'Other'].map((l) => <button type="button" key={l} className={edit.label === l ? 'on' : ''} onClick={() => setEdit({ ...edit, label: l })}>{l}</button>)}</div>
+            <Field label="Receiver’s name" {...f('recipient')} />
+            <Field label="Phone number" type="tel" {...f('phone')} />
+            <Field label="Street address" {...f('line')} />
+            <Field label="Area" {...f('area')} />
+            <Field label="City" error={errors.city}><select value={edit.city} onChange={(e) => setEdit({ ...edit, city: e.target.value })}>{['Lagos', 'Ibadan', 'Abuja', 'Enugu', 'Port Harcourt'].map((c) => <option key={c}>{c}</option>)}</select></Field>
+            <Field label="Landmark" {...f('landmark')} />
+            {errors._ && <div className="form-error">{errors._}</div>}
+            <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Save address</button>
+          </form>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+export function WalletPage() {
+  const { data, error } = useApi('/me/wallet');
+  return (
+    <>
+      <MHead title="Wallet & points" />
+      <div className="page col g16" style={{ maxWidth: 760 }}>
+        <WHead title="Wallet & points" />
+        <ErrorBox error={error} />
+        {!data ? <PageLoader /> : (
+          <>
+            <div className="row g10">
+              <div className="col g4" style={{ flex: 1, background: 'var(--brown)', color: '#fff', borderRadius: 18, padding: 18 }}><span className="t12" style={{ opacity: .75 }}>Balance</span><b className="t28">{naira(data.balance)}</b></div>
+              <div className="col g4" style={{ flex: 1, background: 'var(--leafsoft)', borderRadius: 18, padding: 18 }}><span className="t12 leaf">Mama points</span><b className="t28 leaf">{data.points.toLocaleString()}</b></div>
+            </div>
+            <p className="t13 muted lh">Refunds for sold-out, damaged or cancelled items go straight to your wallet. You can pay for your next basket with it at checkout.</p>
+            <div className="box" style={{ padding: '4px 16px' }}>
+              {!data.transactions.length && <p className="muted t14" style={{ padding: '16px 0' }}>No wallet activity yet.</p>}
+              {data.transactions.map((t, i) => (
+                <div key={i} className="list-row"><Wallet size={18} className="coffee" /><div className="col grow"><span className="t14 w5">{t.reason}</span><span className="t12 muted">{timeAgo(t.created_at)}</span></div><b className={t.amount > 0 ? 'leaf' : ''}>{t.amount > 0 ? '+' : '−'}{naira(Math.abs(t.amount))}</b></div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function DeleteAccount() {
+  const { logout } = useAuth();
+  const nav = useNavigate();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState(null);
+  const submit = async (e) => {
+    e.preventDefault();
+    try { await api('/auth/delete-account', { method: 'POST', body: { password } }); await logout(); nav('/'); }
+    catch (err) { setError(err.message); }
+  };
+  return (
+    <>
+      <MHead title="Delete account" />
+      <form className="page col g14" style={{ maxWidth: 520 }} onSubmit={submit}>
+        <WHead title="Delete account" />
+        <p className="t14 coffee lh">This removes your name, phone, email, addresses and starred mamas. Order records are kept without your details, as the law requires for receipts. Wallet balance will be lost.</p>
+        <Field label="Confirm your password" type="password" name="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        {error && <div className="form-error">{error}</div>}
+        <button className="btn danger block" disabled={!password}>Delete my account</button>
+      </form>
+    </>
+  );
+}
+
+const KIND_ICON = { order: [Bike, 'var(--brown)'], payment: [Check, 'var(--leaf)'], offer: [Tag, 'var(--caramel)'], ticket: [Ticket, 'var(--coffee)'], mama: [Store, 'var(--coffee)'] };
+
+/** M14 notifications. */
+export function Notifications() {
+  const [kind, setKind] = useState('');
+  const { data, error, reload, setData } = useApi(`/me/notifications${kind ? `?kind=${kind}` : ''}`);
+  const readAll = async () => { await api('/me/notifications/read', { method: 'POST' }); setData((d) => ({ notifications: d.notifications.map((n) => ({ ...n, read: true })) })); };
+  useEffect(() => { const t = setTimeout(() => { api('/me/notifications/read', { method: 'POST' }).catch(() => {}); }, 4000); return () => clearTimeout(t); }, []);
+  return (
+    <>
+      <MHead title="Notifications" right={<button className="t13 w6 leaf" onClick={readAll}>Mark all read</button>} />
+      <div className="page" style={{ maxWidth: 760 }}>
+        <WHead title="Notifications" right={<button className="btn outline sm" onClick={readAll}>Mark all read</button>} />
+        <div className="chips" style={{ margin: '4px 0 12px' }}>
+          {[['', 'All'], ['order', 'Orders'], ['mama', 'Mamas'], ['offer', 'Offers'], ['ticket', 'Support']].map(([k, l]) => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setKind(k)}>{l}</button>)}
+        </div>
+        <ErrorBox error={error} retry={reload} />
+        {data && !data.notifications.length && <Empty icon={Bell} title="You’re all caught up" />}
+        <div className="col" style={{ margin: '0 -16px' }}>
+          {data?.notifications.map((n) => {
+            const [Icon, color] = KIND_ICON[n.kind] || KIND_ICON.order;
+            return (
+              <Link key={n.id} to={n.link || '#'} className="row g12" style={{ padding: '14px 16px', alignItems: 'flex-start', background: n.read ? 'transparent' : '#fff', borderBottom: '1px solid var(--line)' }}>
+                {n.image ? <img className="av" src={n.image} alt="" style={{ width: 42, height: 42 }} /> : <span style={{ width: 42, height: 42, borderRadius: '50%', background: color, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}><Icon size={18} /></span>}
+                <div className="col g4 grow"><b className="t14 w6">{n.title}</b><span className="t13 muted lh">{n.body}</span></div>
+                <div className="col g6" style={{ alignItems: 'flex-end' }}><span className="t12 muted">{timeAgo(n.created_at)}</span>{!n.read && <i style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--leaf)', display: 'block' }} />}</div>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+}
+

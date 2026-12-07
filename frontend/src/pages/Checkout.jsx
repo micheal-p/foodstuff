@@ -1,0 +1,255 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Lock, MapPin, Plus, ShieldCheck, Tag, UserPlus, Wallet } from 'lucide-react';
+import { MHead, WHead, Field, ErrorBox, Sheet, Spinner, Checkbox, Logo } from '../components/ui';
+import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+import { api, deliverySlots, naira } from '../lib/api';
+import { Summary, useQuote } from './Cart';
+
+const CITIES = ['Lagos', 'Ibadan', 'Abuja', 'Enugu', 'Port Harcourt'];
+const SUBS = [['swap', 'Get it from another mama', 'Same item, similar price'], ['refund', 'Refund to my wallet', ''], ['call', 'Call me first', '']];
+const emptyAddr = { label: 'Home', recipient: '', phone: '', line: '', area: '', city: 'Lagos', landmark: '' };
+
+/**
+ * Checkout (M10 / W04). Anyone can fill it in. Pressing Pay is the only step that needs
+ * an account: guests are sent to sign up (their basket and checkout are kept) and come back here.
+ */
+export default function Checkout() {
+  const cart = useCart();
+  const { user, ready } = useAuth();
+  const nav = useNavigate();
+  const draft = useMemo(() => cart.draft() || {}, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const slots = useMemo(deliverySlots, []);
+
+  const [addr, setAddr] = useState({ ...emptyAddr, ...(draft.address || {}) });
+  const [addresses, setAddresses] = useState(null);
+  const [addressId, setAddressId] = useState(draft.address_id || null);
+  const [newAddr, setNewAddr] = useState(false);
+  const [slot, setSlot] = useState(draft.slot && slots.some((s) => s.value === draft.slot) ? draft.slot : slots[0].value);
+  const [sub, setSub] = useState(draft.substitution || 'swap');
+  const [method, setMethod] = useState('paystack');
+  const [promo, setPromo] = useState(draft.promo || '');
+  const [promoInput, setPromoInput] = useState(draft.promo || '');
+  const [errors, setErrors] = useState({});
+  const [error, setError] = useState(null);
+  const [paying, setPaying] = useState(false);
+  const [gate, setGate] = useState(false);
+  const { quote, error: quoteError } = useQuote(promo);
+
+  // Keep everything the customer typed, so nothing is lost while they sign up.
+  useEffect(() => {
+    cart.saveDraft({ address: addr, address_id: addressId, slot, substitution: sub, promo });
+  }, [addr, addressId, slot, sub, promo]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!user) { setAddresses(null); return; }
+    api('/me/addresses').then((d) => {
+      setAddresses(d.addresses);
+      if (d.addresses.length && !d.addresses.some((a) => a.id === addressId)) setAddressId((d.addresses.find((a) => a.is_default) || d.addresses[0]).id);
+      if (!d.addresses.length) setNewAddr(true);
+      setAddr((a) => ({ ...a, recipient: a.recipient || user.name, phone: a.phone || user.phone }));
+    }).catch(() => setNewAddr(true));
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!cart.items.length) return <Navigate to="/cart" replace />;
+
+  const usingSaved = !!(user && addresses?.length && !newAddr && addressId);
+  const set = (k) => (e) => { setAddr((a) => ({ ...a, [k]: e.target.value })); setErrors((x) => ({ ...x, [k]: null })); };
+
+  const validateAddress = () => {
+    if (usingSaved) return true;
+    const e = {};
+    if (addr.recipient.trim().length < 2) e.recipient = 'Who should receive it?';
+    if (!/^\+?[0-9 ]{10,16}$/.test(addr.phone.trim())) e.phone = 'Enter a valid phone number.';
+    if (addr.line.trim().length < 4) e.line = 'Enter the street address.';
+    if (!addr.city) e.city = 'Choose a city.';
+    setErrors(e);
+    return !Object.keys(e).length;
+  };
+
+  const pay = async () => {
+    setError(null);
+    if (!validateAddress()) { document.getElementById('address')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (quote?.problems.length) { setError(new Error('Some items are sold out. Go back to your basket to change them.')); return; }
+    if (!user) { setGate(true); return; }
+    if (!user.phone_verified) { nav('/verify', { state: { next: '/checkout' } }); return; }
+
+    setPaying(true);
+    try {
+      const r = await api('/orders', {
+        method: 'POST',
+        body: {
+          items: cart.payload, promo_code: promo || null, delivery_slot: slot, substitution: sub, payment_method: method,
+          ...(usingSaved ? { address_id: addressId } : { address: addr, save_address: true }),
+        },
+      });
+      if (r.paid) { cart.clear(); nav(`/payment/done?ref=${r.order.ref}`, { replace: true }); return; }
+      if (r.test_mode) { nav(`/payment/test?reference=${encodeURIComponent(r.reference)}`, { state: { order: r.order }, replace: true }); return; }
+      window.location.assign(r.authorization_url);
+    } catch (e) {
+      setError(e);
+      if (e.errors?.code === 'phone_unverified') nav('/verify', { state: { next: '/checkout' } });
+      setPaying(false);
+    }
+  };
+
+  const AddressCard = (
+    <div id="address" className="box col g12 pad">
+      <div className="row between"><b className="t14 row g8"><MapPin size={18} className="leaf" />Delivery address</b>
+        {usingSaved && <button className="t13 w6 leaf" onClick={() => setNewAddr(true)}>+ New address</button>}
+        {user && addresses?.length > 0 && newAddr && <button className="t13 w6 leaf" onClick={() => setNewAddr(false)}>Use saved</button>}
+      </div>
+      {usingSaved ? (
+        <div className="col g8">
+          {addresses.map((a) => (
+            <button key={a.id} className={`option ${a.id === addressId ? 'on' : ''}`} onClick={() => setAddressId(a.id)}>
+              <span className={`radio ${a.id === addressId ? 'on' : ''}`} />
+              <span className="col g4"><b className="t14">{a.label} · {a.recipient}</b><span className="t13 muted lh">{a.line}{a.area ? `, ${a.area}` : ''}, {a.city}{a.landmark ? <><br />Landmark: {a.landmark}</> : null} · {a.phone}</span></span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="col g12">
+          <div className="layout-form" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            <Field label="Receiver’s name" name="recipient" value={addr.recipient} onChange={set('recipient')} error={errors.recipient} autoComplete="name" />
+            <Field label="Phone number" name="phone" type="tel" value={addr.phone} onChange={set('phone')} error={errors.phone} autoComplete="tel" placeholder="0803 000 0000" />
+          </div>
+          <Field label="Street address" name="line" value={addr.line} onChange={set('line')} error={errors.line} autoComplete="street-address" placeholder="House number and street" />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+            <Field label="Area" name="area" value={addr.area} onChange={set('area')} placeholder="e.g. Lekki Phase 1" />
+            <Field label="City" error={errors.city}>
+              <select value={addr.city} onChange={set('city')} aria-label="City">{CITIES.map((c) => <option key={c}>{c}</option>)}</select>
+            </Field>
+          </div>
+          <Field label="Landmark (helps the rider find you)" name="landmark" value={addr.landmark} onChange={set('landmark')} placeholder="e.g. Opposite Mega Plaza" />
+        </div>
+      )}
+    </div>
+  );
+
+  const SlotPicker = (
+    <div className="col g10">
+      <b className="t14">Delivery time</b>
+      <div className="row g8 wrap">
+        {slots.map((s) => (
+          <button key={s.value} className={`slot ${slot === s.value ? 'on' : ''}`} style={{ minWidth: 100 }} onClick={() => setSlot(s.value)}>
+            <b className="t14">{s.day}</b><span>{s.time}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  const SubPicker = (
+    <div className="box col g12 pad">
+      <b className="t14">If an item is sold out</b>
+      {SUBS.map(([k, a, b]) => (
+        <button key={k} className="row g10" style={{ textAlign: 'left' }} onClick={() => setSub(k)}>
+          <span className={`radio ${sub === k ? 'on' : ''}`} />
+          <span className="col"><span className="t14 w5">{a}</span>{b && <span className="t12 muted">{b}</span>}</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  const PaymentPicker = (
+    <div className="box col g12 pad">
+      <b className="t14">Payment</b>
+      <button className="row g12" style={{ textAlign: 'left' }} onClick={() => setMethod('paystack')}>
+        <span className={`radio ${method === 'paystack' ? 'on' : ''}`} />
+        <span className="col grow"><span className="t14 w6">Paystack</span><span className="t12 muted">Card · Bank transfer · USSD</span></span>
+        <span className="pill latte"><ShieldCheck size={14} />Secure</span>
+      </button>
+      {user && (
+        <button className="row g12" style={{ textAlign: 'left', opacity: user.wallet_balance >= (quote?.total || 0) ? 1 : .5 }}
+          disabled={user.wallet_balance < (quote?.total || 0)} onClick={() => setMethod('wallet')}>
+          <span className={`radio ${method === 'wallet' ? 'on' : ''}`} />
+          <span className="col grow"><span className="t14 w6">Foodstuff wallet</span><span className="t12 muted">Balance {naira(user.wallet_balance)}{user.wallet_balance < (quote?.total || 0) ? ' · not enough for this order' : ''}</span></span>
+          <Wallet size={18} className="coffee" />
+        </button>
+      )}
+    </div>
+  );
+
+  const PromoBox = (
+    <form className="col g6" onSubmit={(e) => { e.preventDefault(); setPromo(promoInput.trim().toUpperCase()); }}>
+      <div className="input" style={{ paddingRight: 6 }}>
+        <Tag size={18} className={quote?.promo?.valid ? 'leaf' : ''} />
+        <input value={promoInput} onChange={(e) => setPromoInput(e.target.value)} placeholder="Promo code" aria-label="Promo code" />
+        <button className="btn sm soft">Apply</button>
+      </div>
+      {quote?.promo && <span className={`t12 w5 ${quote.promo.valid ? 'leaf' : 'danger'}`}>{quote.promo.message}</span>}
+    </form>
+  );
+
+  const GuestNote = !user && ready && (
+    <div className="gate">
+      <UserPlus size={20} className="coffee" style={{ flex: 'none', marginTop: 2 }} />
+      <span className="t13 coffee lh">Fill in everything now. You’ll <b>create a free account before you pay</b> — your basket and details are kept. Already have one? <Link to="/signin" state={{ next: '/checkout' }} className="link">Sign in</Link></span>
+    </div>
+  );
+
+  const payLabel = !user ? `Sign up & pay ${quote ? naira(quote.total) : ''}` : method === 'wallet' ? `Pay ${quote ? naira(quote.total) : ''} from wallet` : `Pay ${quote ? naira(quote.total) : ''} with Paystack`;
+  const PayButton = (
+    <button className="btn green block" disabled={!quote || paying} onClick={pay}>
+      {paying ? <Spinner /> : <Lock size={18} />}{paying ? 'Opening secure payment…' : payLabel}
+    </button>
+  );
+
+  return (
+    <>
+      <MHead title="Checkout" backTo="/cart" />
+      <div className="page">
+        <WHead title="Checkout" right={<span className="row g8 t14 muted"><Lock size={16} />Secure checkout</span>} />
+        <div className="layout-2">
+          <div className="col g16">
+            {GuestNote}
+            {AddressCard}
+            {SlotPicker}
+            {SubPicker}
+            {PaymentPicker}
+          </div>
+          <div className="card col g16 pad-lg">
+            <b className="t18">Order summary</b>
+            {quote?.groups.map((g) => (
+              <div key={g.stall.id} className="col g10">
+                <span className="row g8 t13 w6 coffee"><img className="av" src={g.stall.image} alt="" style={{ width: 22, height: 22 }} />{g.stall.name}<span className="grow" /><span className="t12 leaf w5">{g.delivery_label}</span></span>
+                {g.items.map((it) => (
+                  <div key={it.variant_id} className="row g12">
+                    <img className="thumb" src={it.image} alt="" style={{ width: 48, height: 48 }} />
+                    <div className="col grow"><b className="t14 w6">{it.name}</b><span className="t12 muted">{it.measure} × {it.qty}</span></div>
+                    <b className="t14 nowrap">{naira(it.line_total)}</b>
+                  </div>
+                ))}
+              </div>
+            ))}
+            {PromoBox}
+            <Summary quote={quote} />
+            <ErrorBox error={error || quoteError} />
+            <div className="w-only col g10">{PayButton}<span className="t12 muted lh" style={{ textAlign: 'center' }}>By placing this order you agree to our <Link to="/legal/terms" className="link">Terms</Link> and <Link to="/legal/refunds" className="link">Refund Policy</Link>.</span></div>
+          </div>
+        </div>
+      </div>
+      <div className="sticky-bar m-sticky">{PayButton}</div>
+      <div className="m-only" style={{ height: 40 }} />
+
+      {/* The sign-up gate before paying */}
+      <Sheet open={gate} onClose={() => setGate(false)} label="Create an account to pay">
+        <div className="col g16" style={{ textAlign: 'center', alignItems: 'center' }}>
+          <Logo width={150} />
+          <span className="t24 w7">One quick step before you pay</span>
+          <p className="t14 muted lh" style={{ maxWidth: 360 }}>Create a free account so we can send your receipt, your rider’s details and your delivery code. Your basket and address are saved.</p>
+          <div className="box col g8 pad" style={{ width: '100%', textAlign: 'left' }}>
+            <div className="summary-row"><span>Items</span><span>{quote?.item_count}</span></div>
+            <div className="summary-row"><span>Deliver to</span><span>{addr.area || addr.city}</span></div>
+            <div className="summary-row"><span>Total</span><b className="brown">{quote && naira(quote.total)}</b></div>
+          </div>
+          <button className="btn primary block" onClick={() => nav('/signup', { state: { next: '/checkout', prefill: { name: addr.recipient, phone: addr.phone, city: addr.city } } })}>Create account & continue</button>
+          <button className="btn outline block" onClick={() => nav('/signin', { state: { next: '/checkout' } })}>I already have an account</button>
+        </div>
+      </Sheet>
+    </>
+  );
+}
+

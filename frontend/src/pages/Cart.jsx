@@ -1,0 +1,144 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { AlertTriangle, BadgeCheck, ShoppingBasket, Tag, Trash2, Truck } from 'lucide-react';
+import { MHead, WHead, Qty, Empty, ErrorBox, Spinner } from '../components/ui';
+import { useCart } from '../context/CartContext';
+import { api, naira } from '../lib/api';
+
+/** Re-price the basket on the server whenever it changes. */
+export function useQuote(promo) {
+  const cart = useCart();
+  const [quote, setQuote] = useState(null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const key = JSON.stringify(cart.payload) + (promo || '');
+  useEffect(() => {
+    if (!cart.items.length) { setQuote(null); return undefined; }
+    const ctrl = new AbortController();
+    setLoading(true);
+    const t = setTimeout(() => {
+      api('/cart/quote', { method: 'POST', body: { items: cart.payload, promo_code: promo || null }, signal: ctrl.signal })
+        .then((q) => { setQuote(q); setError(null); })
+        .catch((e) => { if (e.name !== 'AbortError') setError(e); })
+        .finally(() => setLoading(false));
+    }, 250);
+    return () => { clearTimeout(t); ctrl.abort(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return { quote, error, loading };
+}
+
+export function Summary({ quote, compact }) {
+  if (!quote) return null;
+  const rows = [['Subtotal', naira(quote.subtotal)], [`Delivery (${quote.groups.length} stall${quote.groups.length > 1 ? 's' : ''})`, naira(quote.delivery_fee)], ['Service fee', naira(quote.service_fee)]];
+  if (quote.discount) rows.push([quote.promo?.code || 'Discount', `−${naira(quote.discount)}`]);
+  return (
+    <div className="col g8">
+      {rows.map(([a, b]) => <div key={a} className="summary-row"><span>{a}</span><span className={`w5 ${b.startsWith('−') ? 'leaf' : ''}`}>{b}</span></div>)}
+      {!compact && <><div className="divider" /><div className="row between"><b className="t16">Total</b><b className="t24 brown">{naira(quote.total)}</b></div></>}
+    </div>
+  );
+}
+
+export default function Cart() {
+  const cart = useCart();
+  const nav = useNavigate();
+  const draft = cart.draft() || {};
+  const [promo, setPromo] = useState(draft.promo || '');
+  const [promoInput, setPromoInput] = useState(draft.promo || '');
+  const { quote, error, loading } = useQuote(promo);
+  useEffect(() => { cart.saveDraft({ ...(cart.draft() || {}), promo }); }, [promo]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!cart.items.length) {
+    return (
+      <>
+        <MHead title="My basket" back={false} />
+        <WHead title="My basket" />
+        <Empty icon={ShoppingBasket} title="Your basket is empty" text="Add rice, pepper, palm oil and more from your favourite mamas." action={<Link to="/market" className="btn primary">Go to the market</Link>} />
+      </>
+    );
+  }
+
+  const problems = Object.fromEntries((quote?.problems || []).map((p) => [p.variant_id, p.message]));
+  const groups = quote?.groups || [];
+
+  const Lines = (
+    <div className="col g14">
+      {groups.map((g) => (
+        <div key={g.stall.id} className="box col g12" style={{ padding: 14, borderRadius: 20 }}>
+          <div className="row g8">
+            <img className="av" src={g.stall.image} alt="" style={{ width: 28, height: 28 }} />
+            <Link to={`/stall/${g.stall.slug}`} className="t14 w6">{g.stall.name}</Link><BadgeCheck size={14} className="leaf" />
+            <span className="grow" />
+            <span className="row g4 t12 w5 leaf nowrap"><Truck size={14} />{g.delivery_label}</span>
+          </div>
+          {g.items.map((it) => (
+            <div key={it.variant_id} className="col g6">
+              <div className="row g12">
+                <Link to={`/product/${it.slug}`}><img className="thumb" src={it.image} alt="" style={{ width: 64, height: 64 }} /></Link>
+                <div className="col g4 grow">
+                  <Link to={`/product/${it.slug}`} className="t14 w6">{it.name}</Link>
+                  <span className="t12 muted">{it.measure}</span>
+                  <b className="t15 brown">{naira(it.price)}</b>
+                </div>
+                <div className="col g8" style={{ alignItems: 'flex-end' }}>
+                  <Qty value={it.qty} onChange={(n) => cart.setQty(it.variant_id, n)} />
+                  <button className="row g4 t12 muted" onClick={() => cart.remove(it.variant_id)}><Trash2 size={13} />Remove</button>
+                </div>
+              </div>
+              {problems[it.variant_id] && <span className="row g6 t12 danger w6"><AlertTriangle size={14} />{problems[it.variant_id]} — <Link to={`/product/${it.slug}`} className="link">see other mamas</Link></span>}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+
+  const PromoBox = (
+    <form className="col g6" onSubmit={(e) => { e.preventDefault(); setPromo(promoInput.trim().toUpperCase()); }}>
+      <div className="input" style={{ paddingRight: 6 }}>
+        <Tag size={18} className={quote?.promo?.valid ? 'leaf' : ''} />
+        <input value={promoInput} onChange={(e) => setPromoInput(e.target.value)} placeholder="Promo code (try MAMA0)" aria-label="Promo code" />
+        <button className="btn sm soft">{quote?.promo?.valid && promo === promoInput.toUpperCase() ? 'Applied' : 'Apply'}</button>
+      </div>
+      {quote?.promo && <span className={`t12 w5 ${quote.promo.valid ? 'leaf' : 'danger'}`}>{quote.promo.message}</span>}
+    </form>
+  );
+
+  const hasProblems = !!quote?.problems.length;
+  return (
+    <>
+      <MHead title="My basket" sub={quote ? `${quote.item_count} items from ${groups.length} mama${groups.length > 1 ? 's' : ''}` : ''} back={false} />
+      <div className="page">
+        <WHead title="My basket" sub={quote ? `${quote.item_count} items from ${groups.length} mama${groups.length > 1 ? 's' : ''}` : ''} />
+        <ErrorBox error={error} />
+        {!quote && !error && <div className="row center" style={{ padding: 40 }}><Spinner dark /></div>}
+        {quote && (
+          <div className="layout-2">
+            {Lines}
+            <div className="col g14 card pad-lg" style={{ boxShadow: 'none', background: 'transparent', padding: 0 }}>
+              <div className="col g14 w-only card pad-lg">
+                <b className="t18">Order summary</b>
+                {PromoBox}
+                <Summary quote={quote} />
+                <button className="btn primary block" disabled={hasProblems || loading} onClick={() => nav('/checkout')}>Checkout</button>
+                {hasProblems && <span className="t12 danger">Remove or change the sold-out items first.</span>}
+              </div>
+              <div className="col g14 m-only" style={{ display: 'flex' }}>
+                {PromoBox}
+                <Summary quote={quote} compact />
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+      {quote && (
+        <div className="sticky-bar above-tabs m-sticky">
+          <div className="col"><span className="t12 muted">Total</span><b className="t20 brown">{naira(quote.total)}</b></div>
+          <button className="btn primary grow" disabled={hasProblems || loading} onClick={() => nav('/checkout')}>Checkout</button>
+        </div>
+      )}
+      <div className="m-only" style={{ height: 90 }} />
+    </>
+  );
+}

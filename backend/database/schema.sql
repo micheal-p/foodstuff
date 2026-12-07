@@ -1,0 +1,250 @@
+-- Foodstuff marketplace schema.
+-- Written in a portable subset: migrate.php adapts the AUTO-INCREMENT keys for MySQL.
+
+CREATE TABLE users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name VARCHAR(120) NOT NULL,
+  phone VARCHAR(20) NOT NULL UNIQUE,
+  email VARCHAR(191) UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  role VARCHAR(20) NOT NULL DEFAULT 'customer',      -- customer | admin | support
+  city VARCHAR(120),
+  phone_verified_at VARCHAR(32),
+  wallet_balance INTEGER NOT NULL DEFAULT 0,          -- naira
+  points INTEGER NOT NULL DEFAULT 0,
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE otp_codes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  code_hash VARCHAR(255) NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at VARCHAR(32) NOT NULL,
+  used_at VARCHAR(32),
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  token_hash VARCHAR(64) NOT NULL UNIQUE,
+  expires_at VARCHAR(32) NOT NULL,
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE stalls (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug VARCHAR(120) NOT NULL UNIQUE,
+  name VARCHAR(160) NOT NULL,
+  short_name VARCHAR(80) NOT NULL,
+  market VARCHAR(160) NOT NULL,
+  city VARCHAR(80) NOT NULL,
+  story TEXT,
+  image VARCHAR(255),
+  cover VARCHAR(255),
+  rating DECIMAL(3,1) NOT NULL DEFAULT 5.0,
+  reviews_count INTEGER NOT NULL DEFAULT 0,
+  customers_count INTEGER NOT NULL DEFAULT 0,
+  on_time_pct INTEGER NOT NULL DEFAULT 95,
+  delivery_min INTEGER NOT NULL DEFAULT 1,
+  delivery_max INTEGER NOT NULL DEFAULT 2,
+  specialties VARCHAR(255),
+  hours VARCHAR(120),
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug VARCHAR(80) NOT NULL UNIQUE,
+  name VARCHAR(120) NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE products (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stall_id INTEGER NOT NULL,
+  category_id INTEGER,
+  group_key VARCHAR(120) NOT NULL,                    -- same item across stalls, e.g. "palm-oil-5l"
+  name VARCHAR(160) NOT NULL,
+  slug VARCHAR(191) NOT NULL UNIQUE,
+  description TEXT,
+  origin VARCHAR(160),
+  image VARCHAR(255),
+  ships_from VARCHAR(160),
+  delivery_min INTEGER NOT NULL DEFAULT 1,
+  delivery_max INTEGER NOT NULL DEFAULT 2,
+  delivery_zones VARCHAR(255),
+  tags VARCHAR(255),
+  status VARCHAR(20) NOT NULL DEFAULT 'live',         -- live | draft
+  featured INTEGER NOT NULL DEFAULT 0,
+  allow_swap INTEGER NOT NULL DEFAULT 1,
+  low_stock_at INTEGER NOT NULL DEFAULT 10,
+  rating DECIMAL(3,1) NOT NULL DEFAULT 4.8,
+  reviews_count INTEGER NOT NULL DEFAULT 0,
+  sold_count INTEGER NOT NULL DEFAULT 0,
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE product_variants (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL,
+  measure VARCHAR(80) NOT NULL,                       -- "1 mudu", "paint bucket", "50kg bag"
+  price INTEGER NOT NULL,
+  bulk_price INTEGER,
+  stock INTEGER NOT NULL DEFAULT 0,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE product_images (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_id INTEGER NOT NULL,
+  path VARCHAR(255) NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE stars (
+  user_id INTEGER NOT NULL,
+  stall_id INTEGER NOT NULL,
+  created_at VARCHAR(32) NOT NULL,
+  PRIMARY KEY (user_id, stall_id)
+);
+
+CREATE TABLE restock_alerts (
+  user_id INTEGER NOT NULL,
+  product_id INTEGER NOT NULL,
+  created_at VARCHAR(32) NOT NULL,
+  PRIMARY KEY (user_id, product_id)
+);
+
+CREATE TABLE addresses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  label VARCHAR(40) NOT NULL DEFAULT 'Home',
+  recipient VARCHAR(120) NOT NULL,
+  phone VARCHAR(20) NOT NULL,
+  line VARCHAR(255) NOT NULL,
+  area VARCHAR(120),
+  city VARCHAR(80) NOT NULL,
+  landmark VARCHAR(255),
+  is_default INTEGER NOT NULL DEFAULT 0,
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE promo_codes (
+  code VARCHAR(40) PRIMARY KEY,
+  kind VARCHAR(20) NOT NULL,                          -- free_delivery | percent | amount
+  value INTEGER NOT NULL DEFAULT 0,
+  first_order_only INTEGER NOT NULL DEFAULT 0,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE riders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name VARCHAR(120) NOT NULL,
+  phone VARCHAR(20) NOT NULL,
+  bike_plate VARCHAR(40) NOT NULL,
+  city VARCHAR(80) NOT NULL,
+  rating DECIMAL(3,1) NOT NULL DEFAULT 4.8,
+  photo VARCHAR(255),
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE orders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref VARCHAR(20) NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL,
+  address_json TEXT NOT NULL,
+  delivery_slot VARCHAR(80) NOT NULL,
+  substitution VARCHAR(20) NOT NULL DEFAULT 'swap',   -- swap | refund | call
+  subtotal INTEGER NOT NULL,
+  delivery_fee INTEGER NOT NULL,
+  service_fee INTEGER NOT NULL,
+  discount INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL,
+  promo_code VARCHAR(40),
+  payment_method VARCHAR(20) NOT NULL,                -- paystack | wallet
+  payment_status VARCHAR(20) NOT NULL DEFAULT 'pending',  -- pending | paid | failed | refunded
+  paystack_ref VARCHAR(80) UNIQUE,
+  status VARCHAR(30) NOT NULL DEFAULT 'pending_payment',
+  -- pending_payment | paid | packing | awaiting_rider | on_the_way | delivered | cancelled
+  rider_id INTEGER,
+  dispatch_no VARCHAR(40),
+  delivery_code VARCHAR(6) NOT NULL,
+  paid_at VARCHAR(32),
+  delivered_at VARCHAR(32),
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE order_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL,
+  product_id INTEGER NOT NULL,
+  variant_id INTEGER NOT NULL,
+  stall_id INTEGER NOT NULL,
+  name VARCHAR(160) NOT NULL,
+  measure VARCHAR(80) NOT NULL,
+  image VARCHAR(255),
+  price INTEGER NOT NULL,
+  qty INTEGER NOT NULL
+);
+
+CREATE TABLE order_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id INTEGER NOT NULL,
+  status VARCHAR(30) NOT NULL,
+  note VARCHAR(255),
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  kind VARCHAR(20) NOT NULL,                          -- order | mama | offer | ticket | payment
+  title VARCHAR(160) NOT NULL,
+  body VARCHAR(255) NOT NULL,
+  link VARCHAR(255),
+  image VARCHAR(255),
+  read_at VARCHAR(32),
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE tickets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref VARCHAR(20) NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL,
+  order_id INTEGER,
+  subject VARCHAR(160) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'open',         -- open | in_review | waiting | resolved
+  priority VARCHAR(10) NOT NULL DEFAULT 'normal',
+  assignee_id INTEGER,
+  created_at VARCHAR(32) NOT NULL,
+  updated_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE ticket_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ticket_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  is_staff INTEGER NOT NULL DEFAULT 0,
+  body TEXT,
+  image VARCHAR(255),
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE wallet_transactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  amount INTEGER NOT NULL,                            -- positive = credit, negative = debit
+  reason VARCHAR(160) NOT NULL,
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE INDEX idx_products_stall ON products (stall_id);
+CREATE INDEX idx_products_group ON products (group_key);
+CREATE INDEX idx_variants_product ON product_variants (product_id);
+CREATE INDEX idx_orders_user ON orders (user_id);
+CREATE INDEX idx_items_order ON order_items (order_id);
+CREATE INDEX idx_notifications_user ON notifications (user_id);
+CREATE INDEX idx_tickets_user ON tickets (user_id);

@@ -1,0 +1,344 @@
+<?php
+declare(strict_types=1);
+
+final class AdminController
+{
+    /* ---------- dashboard ---------- */
+    public static function dashboard(): array
+    {
+        Auth::requireStaff();
+        $today = date('Y-m-d');
+        $paidToday = one("SELECT COALESCE(SUM(total),0) s, COUNT(*) c FROM orders WHERE payment_status = 'paid' AND paid_at >= ?", [$today]);
+        $yesterday = one("SELECT COALESCE(SUM(total),0) s FROM orders WHERE payment_status = 'paid' AND paid_at >= ? AND paid_at < ?",
+            [date('Y-m-d', strtotime('-1 day')), $today]);
+        $week = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $d = date('Y-m-d', strtotime("-$i day"));
+            $week[] = ['day' => date('D', strtotime($d)), 'date' => $d, 'total' => (int) one("SELECT COALESCE(SUM(total),0) s FROM orders
+                WHERE payment_status = 'paid' AND paid_at >= ? AND paid_at < ?", [$d, date('Y-m-d', strtotime("$d +1 day"))])['s']];
+        }
+        $topStalls = all("SELECT s.id, s.name, s.short_name, s.city, s.rating, s.image, COALESCE(SUM(i.price * i.qty),0) revenue
+            FROM stalls s LEFT JOIN order_items i ON i.stall_id = s.id LEFT JOIN orders o ON o.id = i.order_id AND o.payment_status = 'paid'
+              AND o.paid_at >= ? GROUP BY s.id, s.name, s.short_name, s.city, s.rating, s.image ORDER BY revenue DESC LIMIT 5", [date('Y-m-d', strtotime('-6 day'))]);
+        return [
+            'revenue_today' => (int) $paidToday['s'],
+            'revenue_change_pct' => $yesterday['s'] > 0 ? (int) round(($paidToday['s'] - $yesterday['s']) / $yesterday['s'] * 100) : null,
+            'orders_today' => (int) $paidToday['c'],
+            'awaiting_rider' => (int) one("SELECT COUNT(*) c FROM orders WHERE status IN ('paid','packing','awaiting_rider') AND rider_id IS NULL")['c'],
+            'customers' => (int) one("SELECT COUNT(*) c FROM users WHERE role = 'customer'")['c'],
+            'new_customers_week' => (int) one("SELECT COUNT(*) c FROM users WHERE role = 'customer' AND created_at >= ?", [date('Y-m-d', strtotime('-7 day'))])['c'],
+            'low_stock' => (int) one('SELECT COUNT(*) c FROM products p WHERE (SELECT SUM(stock) FROM product_variants v WHERE v.product_id = p.id) <= p.low_stock_at')['c'],
+            'open_tickets' => (int) one("SELECT COUNT(*) c FROM tickets WHERE status <> 'resolved'")['c'],
+            'week' => $week,
+            'top_stalls' => array_map(fn($s) => ['name' => $s['name'], 'city' => $s['city'], 'rating' => (float) $s['rating'],
+                'image' => asset_url($s['image']), 'revenue' => (int) $s['revenue']], $topStalls),
+            'latest_orders' => array_map([self::class, 'orderRow'], all('SELECT * FROM orders ORDER BY id DESC LIMIT 6')),
+        ];
+    }
+
+    public static function counts(): array
+    {
+        Auth::requireStaff();
+        return [
+            'orders' => (int) one("SELECT COUNT(*) c FROM orders WHERE status IN ('paid','packing','awaiting_rider')")['c'],
+            'tickets' => (int) one("SELECT COUNT(*) c FROM tickets WHERE status <> 'resolved'")['c'],
+        ];
+    }
+
+    /* ---------- products ---------- */
+    public static function products(): array
+    {
+        Auth::requireStaff();
+        $where = ['1=1']; $params = [];
+        if ($q = trim((string) input('q', ''))) { $where[] = 'LOWER(p.name) LIKE ?'; $params[] = '%' . mb_strtolower($q) . '%'; }
+        if ($s = input('stall')) { $where[] = 'p.stall_id = ?'; $params[] = (int) $s; }
+        $rows = all('SELECT p.*, s.short_name, s.image stall_image, c.name category,
+                (SELECT SUM(stock) FROM product_variants v WHERE v.product_id = p.id) stock,
+                (SELECT MIN(price) FROM product_variants v WHERE v.product_id = p.id) price,
+                (SELECT measure FROM product_variants v WHERE v.product_id = p.id ORDER BY sort, id LIMIT 1) measure
+            FROM products p JOIN stalls s ON s.id = p.stall_id LEFT JOIN categories c ON c.id = p.category_id
+            WHERE ' . implode(' AND ', $where) . ' ORDER BY p.id DESC', $params);
+        $list = array_map(function ($p) {
+            $stock = (int) $p['stock'];
+            $state = $p['status'] === 'draft' ? 'draft' : ($stock === 0 ? 'sold_out' : ($stock <= $p['low_stock_at'] ? 'low_stock' : 'live'));
+            return ['id' => (int) $p['id'], 'name' => $p['name'], 'slug' => $p['slug'], 'image' => asset_url($p['image']),
+                'stall' => ['short_name' => $p['short_name'], 'image' => asset_url($p['stall_image'])], 'category' => $p['category'],
+                'measure' => $p['measure'], 'price' => (int) $p['price'], 'stock' => $stock,
+                'delivery_label' => delivery_label((int) $p['delivery_min'], (int) $p['delivery_max']), 'state' => $state];
+        }, $rows);
+        if ($f = input('state')) $list = array_values(array_filter($list, fn($p) => $p['state'] === $f));
+        return ['products' => $list, 'stalls' => all('SELECT id, name, short_name FROM stalls ORDER BY name'),
+            'categories' => all('SELECT id, slug, name FROM categories ORDER BY sort')];
+    }
+
+    public static function product(string $id): array
+    {
+        Auth::requireStaff();
+        $p = one('SELECT * FROM products WHERE id = ?', [(int) $id]) ?? abort(404, 'Product not found.');
+        $p['variants'] = all('SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort, id', [$p['id']]);
+        $p['images'] = array_map(fn($i) => ['path' => $i['path'], 'url' => asset_url($i['path'])],
+            all('SELECT path FROM product_images WHERE product_id = ? ORDER BY sort', [$p['id']]));
+        return ['product' => $p];
+    }
+
+    public static function saveProduct(?string $id = null): array
+    {
+        Auth::requireStaff(['admin']);
+        $d = validate([
+            'name' => 'required,min:2,max:160', 'stall_id' => 'required,int', 'category_id' => 'int',
+            'description' => 'max:4000', 'origin' => 'max:160', 'ships_from' => 'max:160',
+            'delivery_min' => 'required,int', 'delivery_max' => 'required,int', 'status' => 'in:live|draft',
+            'group_key' => 'max:120', 'tags' => 'max:255', 'low_stock_at' => 'int',
+        ]);
+        if ($d['delivery_max'] < $d['delivery_min']) abort(422, 'Maximum delivery days must be at least the minimum.', ['delivery_max' => 'Too small']);
+        one('SELECT id FROM stalls WHERE id = ?', [$d['stall_id']]) ?? abort(422, 'Choose a stall.', ['stall_id' => 'Required']);
+        $variants = array_values(array_filter((array) input('variants', []), fn($v) => trim((string) ($v['measure'] ?? '')) !== ''));
+        if (!$variants) abort(422, 'Add at least one measure with a price.', ['variants' => 'Required']);
+        foreach ($variants as $v) if ((int) ($v['price'] ?? 0) <= 0) abort(422, 'Every measure needs a price.', ['variants' => 'Price required']);
+        $images = array_values(array_filter((array) input('images', []), fn($p) => is_string($p) && str_starts_with($p, 'uploads/')));
+
+        $data = [
+            'name' => $d['name'], 'stall_id' => $d['stall_id'], 'category_id' => $d['category_id'] ?? null,
+            'description' => $d['description'] ?? null, 'origin' => $d['origin'] ?? null, 'ships_from' => $d['ships_from'] ?? null,
+            'delivery_min' => $d['delivery_min'], 'delivery_max' => $d['delivery_max'], 'status' => $d['status'] ?? 'live',
+            'group_key' => slugify($d['group_key'] ?? '') ?: slugify($d['name']), 'tags' => $d['tags'] ?? null,
+            'low_stock_at' => $d['low_stock_at'] ?? 10, 'featured' => input('featured') ? 1 : 0, 'allow_swap' => input('allow_swap', true) ? 1 : 0,
+            'delivery_zones' => implode(',', array_map('strval', (array) input('delivery_zones', []))),
+            'image' => $images[0] ?? null,
+        ];
+        $pid = tx(function () use ($id, $data, $variants, $images) {
+            if ($id) {
+                one('SELECT id FROM products WHERE id = ?', [(int) $id]) ?? abort(404, 'Product not found.');
+                if (!$data['image']) unset($data['image']);
+                update('products', $data, 'id = :id', ['id' => (int) $id]);
+                $pid = (int) $id;
+            } else {
+                $slug = slugify($data['name']);
+                $base = $slug; $n = 2;
+                while (one('SELECT id FROM products WHERE slug = ?', [$slug])) $slug = $base . '-' . $n++;
+                $pid = insert('products', $data + ['slug' => $slug, 'created_at' => now()]);
+            }
+            $keep = [];
+            foreach ($variants as $i => $v) {
+                $row = ['measure' => mb_substr(trim($v['measure']), 0, 80), 'price' => (int) $v['price'],
+                    'bulk_price' => !empty($v['bulk_price']) ? (int) $v['bulk_price'] : null, 'stock' => max(0, (int) ($v['stock'] ?? 0)), 'sort' => $i];
+                if (!empty($v['id']) && one('SELECT id FROM product_variants WHERE id = ? AND product_id = ?', [(int) $v['id'], $pid])) {
+                    $before = one('SELECT stock FROM product_variants WHERE id = ?', [(int) $v['id']]);
+                    update('product_variants', $row, 'id = :id', ['id' => (int) $v['id']]);
+                    $keep[] = (int) $v['id'];
+                    if ((int) $before['stock'] === 0 && $row['stock'] > 0) self::notifyRestock($pid);
+                } else {
+                    $keep[] = insert('product_variants', $row + ['product_id' => $pid]);
+                }
+            }
+            $in = implode(',', $keep);
+            q("DELETE FROM product_variants WHERE product_id = ? AND id NOT IN ($in)", [$pid]);
+            if ($images) {
+                q('DELETE FROM product_images WHERE product_id = ?', [$pid]);
+                foreach ($images as $i => $path) insert('product_images', ['product_id' => $pid, 'path' => $path, 'sort' => $i]);
+            }
+            return $pid;
+        });
+        return self::product((string) $pid);
+    }
+
+    private static function notifyRestock(int $productId): void
+    {
+        $p = one('SELECT p.name, p.slug, p.image, s.short_name FROM products p JOIN stalls s ON s.id = p.stall_id WHERE p.id = ?', [$productId]);
+        foreach (all('SELECT user_id FROM restock_alerts WHERE product_id = ?', [$productId]) as $r) {
+            Notify::user((int) $r['user_id'], 'mama', "{$p['short_name']} restocked {$p['name']}", 'The item you wanted is back in stock.', "/product/{$p['slug']}", $p['image']);
+        }
+        q('DELETE FROM restock_alerts WHERE product_id = ?', [$productId]);
+    }
+
+    public static function deleteProduct(string $id): array
+    {
+        Auth::requireStaff(['admin']);
+        if (one('SELECT id FROM order_items WHERE product_id = ? LIMIT 1', [(int) $id])) {
+            update('products', ['status' => 'draft'], 'id = :id', ['id' => (int) $id]);
+            return ['ok' => true, 'archived' => true];
+        }
+        tx(function () use ($id) {
+            foreach (['product_variants', 'product_images', 'restock_alerts'] as $t) q("DELETE FROM $t WHERE product_id = ?", [(int) $id]);
+            q('DELETE FROM products WHERE id = ?', [(int) $id]);
+        });
+        return ['ok' => true];
+    }
+
+    public static function upload(): array
+    {
+        Auth::requireStaff(['admin']);
+        $path = SupportController::upload('file', 'products') ?? abort(422, 'Choose a photo to upload.');
+        return ['path' => $path, 'url' => asset_url($path)];
+    }
+
+    /* ---------- orders & dispatch ---------- */
+    public static function orderRow(array $o): array
+    {
+        $a = json_decode($o['address_json'], true);
+        $user = one('SELECT name, phone FROM users WHERE id = ?', [$o['user_id']]);
+        $stalls = all('SELECT DISTINCT s.short_name, s.image FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$o['id']]);
+        return ['id' => (int) $o['id'], 'ref' => $o['ref'], 'customer' => $user['name'] ?? '—', 'customer_phone' => $user['phone'] ?? null,
+            'area' => trim(($a['area'] ?? '') . ', ' . ($a['city'] ?? ''), ', '),
+            'stalls' => array_map(fn($s) => ['short_name' => $s['short_name'], 'image' => asset_url($s['image'])], $stalls),
+            'total' => (int) $o['total'], 'status' => $o['status'], 'status_label' => Orders::STATUS_LABELS[$o['status']] ?? $o['status'],
+            'payment_status' => $o['payment_status'], 'dispatch_no' => $o['dispatch_no'], 'delivery_slot' => $o['delivery_slot'],
+            'created_at' => $o['created_at']];
+    }
+
+    public static function orders(): array
+    {
+        Auth::requireStaff();
+        $where = '1=1'; $params = [];
+        $status = input('status');
+        if ($status === 'to_pack') $where = "o.status IN ('paid','packing')";
+        elseif ($status === 'issues') $where = "o.id IN (SELECT order_id FROM tickets WHERE status <> 'resolved' AND order_id IS NOT NULL)";
+        elseif ($status) { $where = 'o.status = ?'; $params[] = $status; }
+        if ($q = trim((string) input('q', ''))) { $where .= ' AND o.ref LIKE ?'; $params[] = '%' . $q . '%'; }
+        $rows = all("SELECT o.* FROM orders o WHERE $where ORDER BY o.id DESC LIMIT 100", $params);
+        $counts = [];
+        foreach (all('SELECT status, COUNT(*) c FROM orders GROUP BY status') as $c) $counts[$c['status']] = (int) $c['c'];
+        return ['orders' => array_map([self::class, 'orderRow'], $rows), 'counts' => $counts];
+    }
+
+    public static function order(string $id): array
+    {
+        Auth::requireStaff();
+        $o = one('SELECT * FROM orders WHERE id = ?', [(int) $id]) ?? abort(404, 'Order not found.');
+        $user = one('SELECT name, phone, email FROM users WHERE id = ?', [$o['user_id']]);
+        $a = json_decode($o['address_json'], true);
+        $riders = all('SELECT r.*, (SELECT COUNT(*) FROM orders x WHERE x.rider_id = r.id AND x.status = \'on_the_way\') busy
+            FROM riders r WHERE r.active = 1 ORDER BY (r.city = ?) DESC, busy, r.rating DESC', [$a['city'] ?? '']);
+        return ['order' => Orders::present($o) + ['customer' => $user, 'rider_id' => $o['rider_id']],
+            'riders' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => $r['phone'], 'bike_plate' => $r['bike_plate'],
+                'city' => $r['city'], 'rating' => (float) $r['rating'], 'busy' => (int) $r['busy'] > 0], $riders),
+            'next_dispatch_no' => self::nextDispatchNo($a['city'] ?? 'Lagos')];
+    }
+
+    private static function nextDispatchNo(string $city): string
+    {
+        $code = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $city) ?: 'NG', 0, 3));
+        $code = ['LAG' => 'LAG', 'IBA' => 'IBD', 'ABU' => 'ABJ', 'ENU' => 'ENU'][$code] ?? $code;
+        $n = (int) (one('SELECT COUNT(*) c FROM orders WHERE dispatch_no IS NOT NULL')['c']) + 100;
+        return sprintf('DSP-%04d-%s', $n, $code);
+    }
+
+    public static function assignRider(string $id): array
+    {
+        Auth::requireStaff();
+        $o = one('SELECT * FROM orders WHERE id = ?', [(int) $id]) ?? abort(404, 'Order not found.');
+        if ($o['payment_status'] !== 'paid') abort(422, 'This order has not been paid yet.');
+        $d = validate(['rider_id' => 'required,int', 'dispatch_no' => 'max:40']);
+        $r = one('SELECT * FROM riders WHERE id = ? AND active = 1', [$d['rider_id']]) ?? abort(422, 'Choose a rider.');
+        $a = json_decode($o['address_json'], true);
+        $dispatch = $d['dispatch_no'] ?? null ?: self::nextDispatchNo($a['city'] ?? 'Lagos');
+        update('orders', ['rider_id' => $r['id'], 'dispatch_no' => $dispatch, 'status' => 'on_the_way'], 'id = :id', ['id' => $o['id']]);
+        if (!one("SELECT id FROM order_events WHERE order_id = ? AND status = 'awaiting_rider'", [$o['id']])) Orders::event((int) $o['id'], 'awaiting_rider', 'Packed and ready');
+        Orders::event((int) $o['id'], 'on_the_way', "Rider {$r['name']} · $dispatch");
+        Notify::user((int) $o['user_id'], 'order', 'Your rider is on the way',
+            "{$r['name']} ({$r['bike_plate']}) is bringing order #{$o['ref']}. Keep code {$o['delivery_code']} ready.", "/orders/{$o['ref']}");
+        $u = one('SELECT phone FROM users WHERE id = ?', [$o['user_id']]);
+        Notify::sms($u['phone'], "Foodstuff: {$r['name']} ({$r['phone']}, bike {$r['bike_plate']}) is delivering #{$o['ref']}. Dispatch no. $dispatch. Your code: {$o['delivery_code']}.");
+        return self::order($id);
+    }
+
+    public static function setStatus(string $id): array
+    {
+        Auth::requireStaff();
+        $o = one('SELECT * FROM orders WHERE id = ?', [(int) $id]) ?? abort(404, 'Order not found.');
+        $d = validate(['status' => 'required,in:packing|awaiting_rider|on_the_way|delivered|cancelled']);
+        if ($o['payment_status'] !== 'paid' && $d['status'] !== 'cancelled') abort(422, 'This order has not been paid yet.');
+        $extra = $d['status'] === 'delivered' ? ['delivered_at' => now()] : [];
+        update('orders', ['status' => $d['status']] + $extra, 'id = :id', ['id' => $o['id']]);
+        Orders::event((int) $o['id'], $d['status'], input('note'));
+        $msg = ['packing' => ['Your mamas are packing', 'Your basket is being packed and quality checked.'],
+            'delivered' => ['Order delivered', "Order #{$o['ref']} was delivered. Enjoy your food!"],
+            'cancelled' => ['Order cancelled', "Order #{$o['ref']} was cancelled. Any payment will be refunded to your wallet."]][$d['status']] ?? null;
+        if ($msg) Notify::user((int) $o['user_id'], 'order', $msg[0], $msg[1], "/orders/{$o['ref']}");
+        if ($d['status'] === 'cancelled' && $o['payment_status'] === 'paid') self::refundToWallet($o, (int) $o['total'], "Refund for cancelled #{$o['ref']}");
+        return self::order($id);
+    }
+
+    private static function refundToWallet(array $o, int $amount, string $reason): void
+    {
+        tx(function () use ($o, $amount, $reason) {
+            q('UPDATE users SET wallet_balance = wallet_balance + ? WHERE id = ?', [$amount, $o['user_id']]);
+            insert('wallet_transactions', ['user_id' => $o['user_id'], 'amount' => $amount, 'reason' => $reason, 'created_at' => now()]);
+        });
+    }
+
+    /* ---------- support ---------- */
+    public static function tickets(): array
+    {
+        Auth::requireStaff();
+        $where = '1=1'; $params = [];
+        if ($s = input('status')) { $where = 'status = ?'; $params[] = $s; }
+        $rows = all("SELECT t.*, u.name customer FROM tickets t JOIN users u ON u.id = t.user_id WHERE $where ORDER BY (t.status = 'resolved'), t.updated_at DESC LIMIT 100", $params);
+        return ['tickets' => array_map(fn($t) => SupportController::ticket($t) + ['customer' => $t['customer']], $rows)];
+    }
+
+    public static function ticket(string $id): array
+    {
+        Auth::requireStaff();
+        $t = one('SELECT t.*, u.name customer, u.phone customer_phone FROM tickets t JOIN users u ON u.id = t.user_id WHERE t.id = ?', [(int) $id]) ?? abort(404, 'Ticket not found.');
+        $order = $t['order_id'] ? one('SELECT * FROM orders WHERE id = ?', [$t['order_id']]) : null;
+        $assignee = $t['assignee_id'] ? one('SELECT name FROM users WHERE id = ?', [$t['assignee_id']]) : null;
+        return ['ticket' => SupportController::ticket($t, true) + ['customer' => $t['customer'], 'customer_phone' => $t['customer_phone'],
+            'assignee' => $assignee['name'] ?? null, 'order_total' => $order ? (int) $order['total'] : null,
+            'order_id' => $order ? (int) $order['id'] : null, 'stalls' => $order ? self::orderRow($order)['stalls'] : []]];
+    }
+
+    public static function replyTicket(string $id): array
+    {
+        $staff = Auth::requireStaff();
+        $t = one('SELECT * FROM tickets WHERE id = ?', [(int) $id]) ?? abort(404, 'Ticket not found.');
+        $body = trim((string) input('message', ''));
+        if ($body === '') abort(422, 'Type a reply.');
+        insert('ticket_messages', ['ticket_id' => $t['id'], 'user_id' => $staff['id'], 'is_staff' => 1, 'body' => mb_substr($body, 0, 2000), 'created_at' => now()]);
+        update('tickets', ['updated_at' => now(), 'assignee_id' => $t['assignee_id'] ?: $staff['id'],
+            'status' => $t['status'] === 'open' ? 'in_review' : $t['status']], 'id = :id', ['id' => $t['id']]);
+        Notify::user((int) $t['user_id'], 'ticket', "New reply on #{$t['ref']}", mb_strimwidth($body, 0, 120, '…'), "/support/{$t['ref']}");
+        return self::ticket($id);
+    }
+
+    public static function resolveTicket(string $id): array
+    {
+        Auth::requireStaff();
+        $t = one('SELECT * FROM tickets WHERE id = ?', [(int) $id]) ?? abort(404, 'Ticket not found.');
+        $refund = (int) input('refund', 0);
+        if ($refund > 0) {
+            $o = $t['order_id'] ? one('SELECT * FROM orders WHERE id = ?', [$t['order_id']]) : null;
+            if (!$o || $refund > (int) $o['total']) abort(422, 'Refund cannot be more than the order total.');
+            self::refundToWallet($o, $refund, "Refund for ticket #{$t['ref']}");
+        }
+        update('tickets', ['status' => 'resolved', 'updated_at' => now()], 'id = :id', ['id' => $t['id']]);
+        Notify::user((int) $t['user_id'], 'ticket', "Ticket #{$t['ref']} resolved",
+            $refund ? '₦' . number_format($refund) . ' was refunded to your wallet.' : 'Thanks for your patience.', "/support/{$t['ref']}");
+        return self::ticket($id);
+    }
+
+    /* ---------- reference data ---------- */
+    public static function stalls(): array
+    {
+        Auth::requireStaff();
+        return ['stalls' => array_map(fn($s) => CatalogController::stall($s) + [
+            'products_count' => (int) one('SELECT COUNT(*) c FROM products WHERE stall_id = ?', [$s['id']])['c']],
+            all('SELECT * FROM stalls ORDER BY name'))];
+    }
+
+    public static function customers(): array
+    {
+        Auth::requireStaff();
+        return ['customers' => all("SELECT u.id, u.name, u.phone, u.email, u.city, u.created_at, u.wallet_balance,
+            (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id AND o.payment_status = 'paid') orders,
+            (SELECT COALESCE(SUM(total),0) FROM orders o WHERE o.user_id = u.id AND o.payment_status = 'paid') spent
+            FROM users u WHERE u.role = 'customer' ORDER BY u.id DESC LIMIT 200")];
+    }
+
+    public static function riders(): array
+    {
+        Auth::requireStaff();
+        return ['riders' => all("SELECT r.*, (SELECT COUNT(*) FROM orders o WHERE o.rider_id = r.id AND o.status = 'delivered') deliveries,
+            (SELECT COUNT(*) FROM orders o WHERE o.rider_id = r.id AND o.status = 'on_the_way') active_orders FROM riders r ORDER BY r.name")];
+    }
+}

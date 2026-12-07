@@ -1,0 +1,239 @@
+<?php
+declare(strict_types=1);
+
+final class Orders
+{
+    public const STATUS_LABELS = [
+        'pending_payment' => 'Awaiting payment',
+        'paid' => 'Order confirmed',
+        'packing' => 'Packing',
+        'awaiting_rider' => 'Awaiting rider',
+        'on_the_way' => 'On the way',
+        'delivered' => 'Delivered',
+        'cancelled' => 'Cancelled',
+    ];
+
+    public const FLOW = ['paid', 'packing', 'awaiting_rider', 'on_the_way', 'delivered'];
+
+    public static function deliveryFeePerStall(): int { return (int) env('DELIVERY_FEE_PER_STALL', '1500'); }
+    public static function serviceFee(): int { return (int) env('SERVICE_FEE', '1500'); }
+
+    /**
+     * Price a basket on the server. Prices from the client are never trusted.
+     * @param array $items [['variant_id' => int, 'qty' => int], ...]
+     */
+    public static function quote(array $items, ?string $promo, ?array $user): array
+    {
+        $qtys = [];
+        foreach ($items as $it) {
+            $vid = (int) ($it['variant_id'] ?? 0);
+            $qty = max(1, min(99, (int) ($it['qty'] ?? 1)));
+            if ($vid) $qtys[$vid] = ($qtys[$vid] ?? 0) + $qty;
+        }
+        if (!$qtys) abort(422, 'Your basket is empty.');
+
+        $in = implode(',', array_fill(0, count($qtys), '?'));
+        $rows = all("SELECT v.id variant_id, v.measure, v.price, v.stock, p.id product_id, p.name, p.slug, p.image,
+                p.status, p.delivery_min, p.delivery_max, s.id stall_id, s.name stall_name, s.short_name, s.image stall_image, s.slug stall_slug, s.active
+            FROM product_variants v JOIN products p ON p.id = v.product_id JOIN stalls s ON s.id = p.stall_id
+            WHERE v.id IN ($in)", array_keys($qtys));
+
+        $groups = []; $subtotal = 0; $problems = [];
+        foreach ($rows as $r) {
+            $qty = $qtys[$r['variant_id']];
+            $available = $r['status'] === 'live' && $r['active'] && $r['stock'] >= $qty;
+            if (!$available) {
+                $problems[] = ['variant_id' => (int) $r['variant_id'], 'name' => $r['name'],
+                    'message' => $r['stock'] > 0 ? "Only {$r['stock']} left" : 'Sold out'];
+            }
+            $line = [
+                'variant_id' => (int) $r['variant_id'], 'product_id' => (int) $r['product_id'],
+                'name' => $r['name'], 'slug' => $r['slug'], 'measure' => $r['measure'],
+                'image' => asset_url($r['image']), 'price' => (int) $r['price'], 'qty' => $qty,
+                'line_total' => (int) $r['price'] * $qty, 'stock' => (int) $r['stock'], 'available' => $available,
+            ];
+            $sid = (int) $r['stall_id'];
+            $groups[$sid] ??= ['stall' => ['id' => $sid, 'name' => $r['stall_name'], 'short_name' => $r['short_name'],
+                'slug' => $r['stall_slug'], 'image' => asset_url($r['stall_image'])], 'items' => [], 'delivery_min' => 0, 'delivery_max' => 0];
+            $groups[$sid]['items'][] = $line;
+            $groups[$sid]['delivery_min'] = max($groups[$sid]['delivery_min'], (int) $r['delivery_min']);
+            $groups[$sid]['delivery_max'] = max($groups[$sid]['delivery_max'], (int) $r['delivery_max']);
+            $subtotal += $line['line_total'];
+        }
+        foreach ($groups as &$g) $g['delivery_label'] = delivery_label($g['delivery_min'], $g['delivery_max']);
+        unset($g);
+
+        $deliveryFee = count($groups) * self::deliveryFeePerStall();
+        $serviceFee = $subtotal > 0 ? self::serviceFee() : 0;
+        $discount = 0; $promoInfo = null;
+
+        if ($promo) {
+            $code = one('SELECT * FROM promo_codes WHERE code = ? AND active = 1', [strtoupper(trim($promo))]);
+            $eligible = (bool) $code;
+            if ($code && $code['first_order_only'] && $user) {
+                $eligible = !one("SELECT id FROM orders WHERE user_id = ? AND payment_status = 'paid' LIMIT 1", [$user['id']]);
+            }
+            if (!$eligible) {
+                $promoInfo = ['code' => strtoupper($promo), 'valid' => false,
+                    'message' => $code ? 'This code is for first orders only.' : 'This promo code is not valid.'];
+            } else {
+                $discount = match ($code['kind']) {
+                    'free_delivery' => $deliveryFee,
+                    'percent' => intdiv($subtotal * (int) $code['value'], 100),
+                    'amount' => min($subtotal, (int) $code['value']),
+                    default => 0,
+                };
+                $promoInfo = ['code' => $code['code'], 'valid' => true, 'kind' => $code['kind'],
+                    'message' => $code['kind'] === 'free_delivery' ? 'Free delivery applied' : 'Discount applied'];
+            }
+        }
+
+        return [
+            'groups' => array_values($groups),
+            'subtotal' => $subtotal,
+            'delivery_fee' => $deliveryFee,
+            'service_fee' => $serviceFee,
+            'discount' => $discount,
+            'total' => max(0, $subtotal + $deliveryFee + $serviceFee - $discount),
+            'promo' => $promoInfo,
+            'problems' => $problems,
+            'item_count' => array_sum($qtys),
+        ];
+    }
+
+    public static function create(array $user, array $input): array
+    {
+        $quote = self::quote($input['items'] ?? [], $input['promo_code'] ?? null, $user);
+        if ($quote['problems']) abort(409, 'Some items in your basket are no longer available.', ['problems' => $quote['problems']]);
+
+        $address = self::resolveAddress($user, $input);
+        $method = ($input['payment_method'] ?? 'paystack') === 'wallet' ? 'wallet' : 'paystack';
+        if ($method === 'wallet' && $user['wallet_balance'] < $quote['total']) abort(422, 'Your wallet balance is not enough for this order.');
+
+        return tx(function () use ($user, $input, $quote, $address, $method) {
+            do { $ref = 'FS-' . random_int(10000, 99999); } while (one('SELECT id FROM orders WHERE ref = ?', [$ref]));
+            $orderId = insert('orders', [
+                'ref' => $ref, 'user_id' => $user['id'], 'address_json' => json_encode($address),
+                'delivery_slot' => mb_substr((string) ($input['delivery_slot'] ?? 'Any time'), 0, 80),
+                'substitution' => in_array($input['substitution'] ?? '', ['swap', 'refund', 'call'], true) ? $input['substitution'] : 'swap',
+                'subtotal' => $quote['subtotal'], 'delivery_fee' => $quote['delivery_fee'], 'service_fee' => $quote['service_fee'],
+                'discount' => $quote['discount'], 'total' => $quote['total'],
+                'promo_code' => ($quote['promo']['valid'] ?? false) ? $quote['promo']['code'] : null,
+                'payment_method' => $method, 'delivery_code' => (string) random_int(1000, 9999), 'created_at' => now(),
+            ]);
+            foreach ($quote['groups'] as $g) foreach ($g['items'] as $it) {
+                insert('order_items', [
+                    'order_id' => $orderId, 'product_id' => $it['product_id'], 'variant_id' => $it['variant_id'],
+                    'stall_id' => $g['stall']['id'], 'name' => $it['name'], 'measure' => $it['measure'],
+                    'image' => parse_url((string) $it['image'], PHP_URL_PATH), 'price' => $it['price'], 'qty' => $it['qty'],
+                ]);
+            }
+            self::event($orderId, 'pending_payment', 'Order created');
+            return one('SELECT * FROM orders WHERE id = ?', [$orderId]);
+        });
+    }
+
+    private static function resolveAddress(array $user, array $input): array
+    {
+        if (!empty($input['address_id'])) {
+            $a = one('SELECT * FROM addresses WHERE id = ? AND user_id = ?', [(int) $input['address_id'], $user['id']]);
+            if (!$a) abort(422, 'Choose a delivery address.');
+        } else {
+            $a = $input['address'] ?? [];
+            foreach (['recipient', 'phone', 'line', 'city'] as $f) {
+                if (empty(trim((string) ($a[$f] ?? '')))) abort(422, 'Please complete your delivery address.', ["address.$f" => 'Required']);
+            }
+            $a = array_map(fn($v) => is_string($v) ? mb_substr(trim($v), 0, 255) : $v,
+                array_intersect_key($a, array_flip(['label', 'recipient', 'phone', 'line', 'area', 'city', 'landmark'])));
+            if (!empty($input['save_address'])) {
+                insert('addresses', [
+                    'user_id' => $user['id'], 'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'],
+                    'phone' => $a['phone'], 'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'],
+                    'landmark' => $a['landmark'] ?? null,
+                    'is_default' => one('SELECT id FROM addresses WHERE user_id = ?', [$user['id']]) ? 0 : 1, 'created_at' => now(),
+                ]);
+            }
+        }
+        return [
+            'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'], 'phone' => $a['phone'],
+            'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'landmark' => $a['landmark'] ?? null,
+        ];
+    }
+
+    public static function event(int $orderId, string $status, ?string $note = null): void
+    {
+        insert('order_events', ['order_id' => $orderId, 'status' => $status, 'note' => $note, 'created_at' => now()]);
+    }
+
+    /** Mark an order paid exactly once (safe to call from callback and webhook). */
+    public static function markPaid(array $order, string $via): array
+    {
+        return tx(function () use ($order, $via) {
+            $fresh = one('SELECT * FROM orders WHERE id = ?', [$order['id']]);
+            if ($fresh['payment_status'] === 'paid') return $fresh;
+
+            update('orders', ['payment_status' => 'paid', 'status' => 'paid', 'paid_at' => now()], 'id = :id', ['id' => $order['id']]);
+            foreach (all('SELECT * FROM order_items WHERE order_id = ?', [$order['id']]) as $it) {
+                q('UPDATE product_variants SET stock = CASE WHEN stock >= ? THEN stock - ? ELSE 0 END WHERE id = ?', [$it['qty'], $it['qty'], $it['variant_id']]);
+                q('UPDATE products SET sold_count = sold_count + ? WHERE id = ?', [$it['qty'], $it['product_id']]);
+            }
+            q('UPDATE users SET points = points + ? WHERE id = ?', [intdiv((int) $fresh['total'], 100), $fresh['user_id']]);
+            self::event((int) $order['id'], 'paid', "Paid with $via");
+
+            $total = '₦' . number_format((int) $fresh['total']);
+            Notify::user((int) $fresh['user_id'], 'payment', 'Payment confirmed', "$total received via $via for #{$fresh['ref']}.", "/orders/{$fresh['ref']}");
+            foreach (all('SELECT DISTINCT s.short_name, s.image FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$order['id']]) as $s) {
+                Notify::user((int) $fresh['user_id'], 'mama', "{$s['short_name']} is packing your basket",
+                    "“Thank you my dear! I’ll pick the best for you.”", "/orders/{$fresh['ref']}", $s['image']);
+            }
+            $user = one('SELECT phone FROM users WHERE id = ?', [$fresh['user_id']]);
+            Notify::sms($user['phone'], "Foodstuff: payment of $total received for order #{$fresh['ref']}. Your delivery code is {$fresh['delivery_code']}.");
+            return one('SELECT * FROM orders WHERE id = ?', [$order['id']]);
+        });
+    }
+
+    /** Full order view for customers and admin. */
+    public static function present(array $o, bool $withItems = true): array
+    {
+        $out = [
+            'id' => (int) $o['id'], 'ref' => $o['ref'], 'status' => $o['status'],
+            'status_label' => self::STATUS_LABELS[$o['status']] ?? $o['status'],
+            'payment_status' => $o['payment_status'], 'payment_method' => $o['payment_method'],
+            'address' => json_decode($o['address_json'], true), 'delivery_slot' => $o['delivery_slot'],
+            'substitution' => $o['substitution'],
+            'subtotal' => (int) $o['subtotal'], 'delivery_fee' => (int) $o['delivery_fee'], 'service_fee' => (int) $o['service_fee'],
+            'discount' => (int) $o['discount'], 'total' => (int) $o['total'], 'promo_code' => $o['promo_code'],
+            'dispatch_no' => $o['dispatch_no'], 'paid_at' => $o['paid_at'], 'created_at' => $o['created_at'],
+            'delivery_code' => $o['payment_status'] === 'paid' ? $o['delivery_code'] : null,
+        ];
+        if (!$withItems) {
+            $first = one('SELECT i.image, s.short_name FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ? LIMIT 1', [$o['id']]);
+            $out['item_count'] = (int) (one('SELECT SUM(qty) c FROM order_items WHERE order_id = ?', [$o['id']])['c'] ?? 0);
+            $out['image'] = asset_url($first['image'] ?? null);
+            $out['stalls'] = array_column(all('SELECT DISTINCT s.short_name FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$o['id']]), 'short_name');
+            return $out;
+        }
+        $items = all('SELECT i.*, s.name stall_name, s.short_name, s.image stall_image, s.slug stall_slug
+            FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ? ORDER BY i.stall_id, i.id', [$o['id']]);
+        $groups = [];
+        foreach ($items as $i) {
+            $groups[$i['stall_id']] ??= ['stall' => ['id' => (int) $i['stall_id'], 'name' => $i['stall_name'], 'short_name' => $i['short_name'],
+                'slug' => $i['stall_slug'], 'image' => asset_url($i['stall_image'])], 'items' => []];
+            $groups[$i['stall_id']]['items'][] = ['name' => $i['name'], 'measure' => $i['measure'], 'image' => asset_url($i['image']),
+                'price' => (int) $i['price'], 'qty' => (int) $i['qty'], 'product_id' => (int) $i['product_id']];
+        }
+        $out['groups'] = array_values($groups);
+        $out['events'] = array_map(fn($e) => ['status' => $e['status'], 'label' => self::STATUS_LABELS[$e['status']] ?? $e['status'],
+            'note' => $e['note'], 'at' => $e['created_at']], all('SELECT * FROM order_events WHERE order_id = ? ORDER BY id', [$o['id']]));
+        $out['rider'] = null;
+        if ($o['rider_id'] && $r = one('SELECT * FROM riders WHERE id = ?', [$o['rider_id']])) {
+            $out['rider'] = ['name' => $r['name'], 'phone' => $r['phone'], 'bike_plate' => $r['bike_plate'],
+                'rating' => (float) $r['rating'], 'photo' => asset_url($r['photo'])];
+        }
+        $done = array_column($out['events'], 'at', 'status');
+        $reached = array_search($o['status'], self::FLOW, true);
+        $out['timeline'] = array_map(fn($s, $i) => ['status' => $s, 'label' => self::STATUS_LABELS[$s], 'at' => $done[$s] ?? null,
+            'done' => $reached !== false && $i <= $reached, 'current' => $reached === $i], self::FLOW, array_keys(self::FLOW));
+        return $out;
+    }
+}
