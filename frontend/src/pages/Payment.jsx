@@ -128,6 +128,7 @@ export function PaymentDone() {
         </div>
       )}
       <Link to={`/orders/${order.ref}`} className="btn primary block">Track my order</Link>
+      <Link to={`/orders/${order.ref}/receipt`} className="btn outline block">View receipt</Link>
       <Link to="/" className="link t14">Continue shopping</Link>
     </div>
   );

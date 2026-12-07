@@ -11,7 +11,7 @@ import Cart from './pages/Cart';
 import Checkout from './pages/Checkout';
 import { TestPayment, PaymentCallback, PaymentDone } from './pages/Payment';
 import { Onboarding, SignIn, SignUp, Verify, ForgotPassword } from './pages/Auth';
-import { Orders, OrderTrack } from './pages/Orders';
+import { Orders, OrderTrack, OrderReceipt } from './pages/Orders';
 import { Account, Profile, Addresses, WalletPage, DeleteAccount, Notifications } from './pages/Account';
 import { SupportList, NewTicket, TicketChat } from './pages/Support';
 import Legal from './pages/Legal';
@@ -91,6 +91,7 @@ export default function App() {
           <Route path="payment/callback" element={authed(<PaymentCallback />)} />
           <Route path="payment/done" element={authed(<PaymentDone />)} />
           <Route path="orders/:ref" element={authed(<OrderTrack />)} />
+          <Route path="orders/:ref/receipt" element={authed(<OrderReceipt />)} />
           <Route path="support/:ref" element={authed(<TicketChat />)} />
         </Route>
 

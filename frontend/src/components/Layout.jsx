@@ -109,7 +109,7 @@ function Toast() {
 }
 
 /** Shopper layout. `tabs` shows the mobile tab bar (off on focused flows like checkout). */
-const PRIVATE = [['/cart', 'My basket'], ['/checkout', 'Checkout'], ['/saved', 'Saved stores'], ['/orders', 'My orders'], ['/account', 'My account'],
+const PRIVATE = [['/cart', 'My basket'], ['/checkout', 'Checkout'], ['/saved', 'Saved stores'], ['/orders', 'Purchase history'], ['/account', 'My account'],
   ['/notifications', 'Notifications'], ['/support', 'Help & support'], ['/payment', 'Payment']];
 
 export default function Layout({ tabs = true }) {

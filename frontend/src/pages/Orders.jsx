@@ -1,36 +1,95 @@
-import { Link, useParams } from 'react-router-dom';
-import { Bike, Check, Clock, Headset, House, MessageCircle, Package, Phone, Receipt } from 'lucide-react';
-import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, BackButton } from '../components/ui';
-import { naira, clock, dateLabel } from '../lib/api';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Bike, Check, Clock, Headset, House, MessageCircle, Package, Phone, Printer, Receipt, RotateCcw, Search, Share2 } from 'lucide-react';
+import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, BackButton, Spinner } from '../components/ui';
+import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+import { Logo } from '../components/ui';
+import { api, naira, clock, dateLabel } from '../lib/api';
 
 const pillFor = (s) => ({ delivered: 'green', on_the_way: 'dark', paid: 'latte', packing: 'warn', awaiting_rider: 'warn', pending_payment: 'red', cancelled: 'red' }[s] || 'latte');
 
+const FILTERS = [['all', 'All'], ['active', 'In progress'], ['delivered', 'Delivered'], ['unpaid', 'Unpaid'], ['cancelled', 'Cancelled']];
+const matchFilter = (o, f) => f === 'all' || (f === 'active' ? ['paid', 'packing', 'awaiting_rider', 'on_the_way'].includes(o.status)
+  : f === 'unpaid' ? o.status === 'pending_payment' : o.status === f);
+const monthLabel = (iso) => new Date(iso.replace(' ', 'T')).toLocaleDateString('en-NG', { month: 'long', year: 'numeric' });
+
+/** "Buy again": add the items of a past order to the basket at today's prices. */
+export function useBuyAgain() {
+  const cart = useCart();
+  const nav = useNavigate();
+  const [busy, setBusy] = useState(null);
+  const run = async (ref) => {
+    setBusy(ref);
+    try {
+      const { lines } = await api(`/orders/${ref}/reorder`);
+      const ok = lines.filter((l) => l.available);
+      ok.forEach((l) => cart.add(l.line, l.qty_available));
+      const missing = lines.length - ok.length;
+      if (!ok.length) { cart.notify('These items are sold out right now'); return; }
+      cart.notify(`${ok.length} item${ok.length > 1 ? 's' : ''} added at today’s prices${missing ? ` · ${missing} sold out` : ''}`, '/cart');
+      nav('/cart');
+    } catch (e) { cart.notify(e.message); } finally { setBusy(null); }
+  };
+  return { run, busy };
+}
+
 export function Orders() {
   const { data, error, reload } = useApi('/orders');
+  const [filter, setFilter] = useState('all');
+  const [q, setQ] = useState('');
+  const again = useBuyAgain();
+  const orders = (data?.orders || []).filter((o) => matchFilter(o, filter)).filter((o) => {
+    const s = q.trim().toLowerCase();
+    return !s || [o.ref, ...o.stalls, ...(o.items_preview || [])].some((x) => x.toLowerCase().includes(s));
+  });
+  const months = [];
+  orders.forEach((o) => { const m = monthLabel(o.created_at); const g = months.find((x) => x[0] === m); g ? g[1].push(o) : months.push([m, [o]]); });
+  const st = data?.stats;
+
   return (
     <>
-      <MHead title="My orders" />
-      <div className="page">
-        <WHead title="My orders" />
+      <MHead title="Purchase history" />
+      <div className="page" style={{ maxWidth: 920 }}>
+        <WHead title="Purchase history" sub="Every order, receipt and delivery in one place" />
         <ErrorBox error={error} retry={reload} />
         {!data && !error && <PageLoader />}
-        {data && !data.orders.length && <Empty icon={Package} title="No orders yet" text="When you place an order, you can track it here." action={<Link to="/market" className="btn primary">Start shopping</Link>} />}
-        <div className="col g12" style={{ maxWidth: 760 }}>
-          {data?.orders.map((o) => (
-            <Link key={o.ref} to={`/orders/${o.ref}`} className="box row g14 pad">
-              <img className="thumb" src={o.image} alt="" style={{ width: 60, height: 60 }} />
-              <div className="col g4 grow">
-                <b className="t15">#{o.ref}</b>
-                <span className="t13 muted">{o.stalls.join(', ')} · {o.item_count} item{o.item_count > 1 ? 's' : ''}</span>
-                <span className="t12 muted">{dateLabel(o.created_at)}</span>
-              </div>
-              <div className="col g6" style={{ alignItems: 'flex-end' }}>
-                <b className="brown nowrap">{naira(o.total)}</b>
-                <span className={`pill ${pillFor(o.status)}`}>{o.status_label}</span>
-              </div>
-            </Link>
-          ))}
-        </div>
+        {data && !data.orders.length && <Empty icon={Package} title="No orders yet" text="When you place an order, you can track it and get your receipt here." action={<Link to="/market" className="btn primary">Start shopping</Link>} />}
+        {data && data.orders.length > 0 && (
+          <div className="col g16">
+            <div className="stat-row">
+              {[['Total spent', naira(st.spent)], ['Paid orders', st.orders], ['Saved with promos', naira(st.saved)], ['Shopping since', st.since ? new Date(st.since.replace(' ', 'T')).toLocaleDateString('en-NG', { month: 'short', year: 'numeric' }) : '—']].map(([a, b]) => (
+                <div key={a} className="stat"><span className="t12 muted">{a}</span><b className="t18">{b}</b></div>
+              ))}
+            </div>
+            <div className="input"><Search size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by order number, item or store" aria-label="Search orders" /></div>
+            <div className="chips">{FILTERS.map(([k, l]) => <button key={k} className={`chip ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>{l}</button>)}</div>
+            {!orders.length && <span className="t14 muted" style={{ padding: '24px 0', textAlign: 'center' }}>No orders match.</span>}
+            {months.map(([m, list]) => (
+              <section key={m} className="col g10">
+                <span className="t12 w6 muted upper">{m}</span>
+                {list.map((o) => (
+                  <div key={o.ref} className="box col g12 pad order-card">
+                    <Link to={`/orders/${o.ref}`} className="row g14" style={{ alignItems: 'flex-start' }}>
+                      <img className="thumb" src={o.image} alt="" style={{ width: 60, height: 60 }} />
+                      <div className="col g4 grow" style={{ minWidth: 0 }}>
+                        <span className="row g8 wrap"><b className="t15">#{o.ref}</b><span className={`pill ${pillFor(o.status)}`}>{o.status_label}</span></span>
+                        <span className="t13 coffee ellipsis">{(o.items_preview || []).join(', ')}{o.item_count > (o.items_preview || []).length ? '…' : ''}</span>
+                        <span className="t12 muted">{dateLabel(o.created_at)} · {o.stalls.join(', ')} · {o.item_count} item{o.item_count > 1 ? 's' : ''}</span>
+                      </div>
+                      <b className="brown nowrap t16">{naira(o.total)}</b>
+                    </Link>
+                    <div className="row g8 order-actions">
+                      <Link to={`/orders/${o.ref}`} className="btn sm soft">{['delivered', 'cancelled'].includes(o.status) ? 'Details' : 'Track'}</Link>
+                      {o.payment_status === 'paid' && <Link to={`/orders/${o.ref}/receipt`} className="btn sm soft"><Receipt size={15} />Receipt</Link>}
+                      <button className="btn sm outline" onClick={() => again.run(o.ref)} disabled={again.busy === o.ref}>{again.busy === o.ref ? <Spinner dark /> : <RotateCcw size={15} />}Buy again</button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
+        )}
       </div>
     </>
   );
@@ -40,6 +99,7 @@ export function Orders() {
 export function OrderTrack() {
   const { ref } = useParams();
   const { data, error, reload } = useApi(`/orders/${ref}`);
+  const again = useBuyAgain();
   if (error) return <div className="page" style={{ paddingTop: 24 }}><ErrorBox error={error} retry={reload} /></div>;
   if (!data) return <PageLoader />;
   const o = data.order;
@@ -68,7 +128,7 @@ export function OrderTrack() {
     <>
       <div className="m-only">{Map}</div>
       <div className="page">
-        <WHead title={`Order #${o.ref}`} sub={`Placed ${dateLabel(o.created_at)}`} crumbs={<Link to="/orders">My orders</Link>} right={<span className={`pill ${pillFor(o.status)}`}>{o.status_label}</span>} />
+        <WHead title={`Order #${o.ref}`} sub={`Placed ${dateLabel(o.created_at)}`} crumbs={<Link to="/orders">Purchase history</Link>} right={<span className={`pill ${pillFor(o.status)}`}>{o.status_label}</span>} />
         <div className="layout-2">
           <div className="col g16 sheet-top" style={{ paddingTop: 20 }}>
             <div className="w-only">{Map}</div>
@@ -110,7 +170,7 @@ export function OrderTrack() {
             </div>
           </div>
           <div className="card col g14 pad-lg">
-            <b className="t16 row g8"><Receipt size={18} />Receipt</b>
+            <b className="t16 row g8"><Receipt size={18} />Order summary</b>
             {o.groups.map((g) => (
               <div key={g.stall.id} className="col g10">
                 <span className="row g8 t13 w6 coffee"><img className="av" src={g.stall.image} alt="" style={{ width: 22, height: 22 }} />{g.stall.name}</span>
@@ -128,9 +188,90 @@ export function OrderTrack() {
             {o.discount > 0 && <div className="summary-row"><span>{o.promo_code}</span><span className="leaf">−{naira(o.discount)}</span></div>}
             <div className="row between"><b>Total paid</b><b className="t20 brown">{naira(o.total)}</b></div>
             <div className="divider" />
-            <span className="t13 muted lh"><b className="coffee">Deliver to:</b> {o.address.recipient}, {o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.landmark ? ` (${o.address.landmark})` : ''} · {o.delivery_slot}</span>
+            <span className="t13 muted lh"><b className="coffee">Deliver to:</b> {o.address.recipient}, {o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}{o.address.landmark ? ` (${o.address.landmark})` : ''} · {o.delivery_slot}</span>
+            {o.payment_status === 'paid' && <Link to={`/orders/${o.ref}/receipt`} className="btn primary block"><Receipt size={18} />View & download receipt</Link>}
+            <button className="btn soft block" onClick={() => again.run(o.ref)} disabled={again.busy === o.ref}>{again.busy ? <Spinner dark /> : <RotateCcw size={18} />}Buy these again</button>
             <Link to="/support/new" state={{ order_ref: o.ref }} className="btn outline block">Report a problem</Link>
           </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Printable receipt (Print / Save as PDF / Share). */
+export function OrderReceipt() {
+  const { ref } = useParams();
+  const { user } = useAuth();
+  const { data, error, reload } = useApi(`/orders/${ref}`);
+  const cart = useCart();
+  if (error) return <div className="page" style={{ paddingTop: 24 }}><ErrorBox error={error} retry={reload} /></div>;
+  if (!data) return <PageLoader />;
+  const o = data.order;
+  const paid = o.payment_status === 'paid';
+  const when = (iso) => iso && new Date(iso.replace(' ', 'T')).toLocaleString('en-NG', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const share = async () => {
+    const text = `Foodstuff receipt #${o.ref} · ${naira(o.total)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: text, text, url: window.location.href });
+      else { await navigator.clipboard.writeText(window.location.href); cart.notify('Receipt link copied'); }
+    } catch { /* cancelled */ }
+  };
+  const rows = [['Subtotal', naira(o.subtotal)], [`Delivery (${o.groups.length} store${o.groups.length > 1 ? 's' : ''})`, naira(o.delivery_fee)], ['Service fee', naira(o.service_fee)]];
+  if (o.discount) rows.push([`Discount${o.promo_code ? ` (${o.promo_code})` : ''}`, `−${naira(o.discount)}`]);
+
+  return (
+    <>
+      <MHead title="Receipt" backTo={`/orders/${o.ref}`} right={<button className="ibtn" onClick={share} aria-label="Share receipt"><Share2 size={18} /></button>} />
+      <div className="page receipt-page">
+        <div className="row between no-print w-only" style={{ padding: '28px 0 16px' }}>
+          <span className="t14 muted"><Link to="/orders">Purchase history</Link> / <Link to={`/orders/${o.ref}`}>#{o.ref}</Link> / Receipt</span>
+        </div>
+        <article className="receipt">
+          <header className="row between" style={{ alignItems: 'flex-start' }}>
+            <div className="col g8"><Logo width={150} /><span className="t12 muted lh">Online food market · Lagos, Nigeria<br />support@foodstuff.ng</span></div>
+            <div className="col g4" style={{ alignItems: 'flex-end', textAlign: 'right' }}>
+              <span className="t12 muted upper w6">Receipt</span>
+              <b className="t20">#{o.ref}</b>
+              <span className={`stamp ${paid ? '' : 'unpaid'}`}>{paid ? 'Paid' : 'Unpaid'}</span>
+            </div>
+          </header>
+
+          <div className="receipt-meta">
+            <div><span>Date paid</span><b>{when(o.paid_at) || '—'}</b></div>
+            <div><span>Payment</span><b>{o.payment_method === 'wallet' ? 'Foodstuff wallet' : 'Paystack'}</b></div>
+            {o.payment_ref && <div><span>Payment reference</span><b className="mono">{o.payment_ref}</b></div>}
+            <div><span>Order placed</span><b>{when(o.created_at)}</b></div>
+            <div><span>Billed to</span><b>{user?.name}<br /><span className="w4 muted">{user?.phone}{user?.email ? ` · ${user.email}` : ''}</span></b></div>
+            <div><span>Deliver to</span><b className="w5">{o.address.recipient}, {o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}<br /><span className="w4 muted">{o.delivery_slot}</span></b></div>
+          </div>
+
+          <table className="receipt-items">
+            <thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Amount</th></tr></thead>
+            {o.groups.map((g) => (
+              <tbody key={g.stall.id}>
+                <tr className="store"><td colSpan={4}>{g.stall.name}</td></tr>
+                {g.items.map((it, i) => (
+                  <tr key={i}><td><b className="w5">{it.name}</b><br /><span className="muted t12">{it.measure}</span></td><td className="num">{it.qty}</td><td className="num">{naira(it.price)}</td><td className="num w6">{naira(it.price * it.qty)}</td></tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+
+          <div className="col g8 receipt-totals">
+            {rows.map(([a, b]) => <div key={a} className="summary-row"><span>{a}</span><span className={b.startsWith('−') ? 'leaf w6' : 'w5'}>{b}</span></div>)}
+            <div className="divider" />
+            <div className="row between"><b className="t16">{paid ? 'Total paid' : 'Total due'}</b><b className="t24 brown">{naira(o.total)}</b></div>
+          </div>
+
+          <footer className="col g4 t12 muted lh" style={{ textAlign: 'center' }}>
+            <span>Thank you for shopping with Foodstuff.</span>
+            <span>Questions about this order? Open the app → Help & support, quoting #{o.ref}. Prices include VAT where applicable.</span>
+          </footer>
+        </article>
+        <div className="row g10 no-print receipt-actions">
+          <button className="btn primary grow" onClick={() => window.print()}><Printer size={18} />Print / Save as PDF</button>
+          <button className="btn outline grow" onClick={share}><Share2 size={18} />Share</button>
         </div>
       </div>
     </>

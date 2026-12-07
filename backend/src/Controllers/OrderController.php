@@ -50,8 +50,30 @@ final class OrderController
     public static function index(): array
     {
         $user = Auth::require();
-        $rows = all("SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 50", [$user['id']]);
-        return ['orders' => array_map(fn($o) => Orders::present($o, false), $rows)];
+        $rows = all("SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 200", [$user['id']]);
+        $stats = one("SELECT COUNT(*) n, COALESCE(SUM(total),0) spent, MIN(paid_at) since FROM orders WHERE user_id = ? AND payment_status = 'paid'", [$user['id']]);
+        $saved = one("SELECT COALESCE(SUM(discount),0) d FROM orders WHERE user_id = ? AND payment_status = 'paid'", [$user['id']]);
+        return ['orders' => array_map(fn($o) => Orders::present($o, false), $rows),
+            'stats' => ['orders' => (int) $stats['n'], 'spent' => (int) $stats['spent'], 'saved' => (int) $saved['d'], 'since' => $stats['since']]];
+    }
+
+    /** "Buy again": today's price and stock for each item of a past order. */
+    public static function reorder(string $ref): array
+    {
+        $user = Auth::require();
+        $o = one('SELECT id FROM orders WHERE ref = ? AND user_id = ?', [$ref, $user['id']]) ?? abort(404, 'Order not found.');
+        $lines = [];
+        foreach (all('SELECT * FROM order_items WHERE order_id = ?', [$o['id']]) as $it) {
+            $v = one("SELECT v.*, p.name, p.slug, p.image, p.status, s.id stall_id, s.name stall_name, s.short_name, s.slug stall_slug, s.image stall_image, s.active
+                FROM product_variants v JOIN products p ON p.id = v.product_id JOIN stalls s ON s.id = p.stall_id WHERE v.id = ?", [$it['variant_id']]);
+            $ok = $v && $v['status'] === 'live' && $v['active'] && $v['stock'] > 0;
+            $lines[] = ['name' => $it['name'], 'measure' => $it['measure'], 'qty' => (int) $it['qty'], 'available' => (bool) $ok,
+                'line' => $ok ? ['variant_id' => (int) $v['id'], 'product_id' => (int) $v['product_id'], 'name' => $v['name'], 'slug' => $v['slug'],
+                    'measure' => $v['measure'], 'price' => (int) $v['price'], 'image' => asset_url($v['image']),
+                    'stall' => ['id' => (int) $v['stall_id'], 'name' => $v['stall_name'], 'short_name' => $v['short_name'], 'slug' => $v['stall_slug'], 'image' => asset_url($v['stall_image'])]] : null,
+                'qty_available' => $ok ? min((int) $it['qty'], (int) $v['stock']) : 0];
+        }
+        return ['lines' => $lines];
     }
 
     public static function show(string $ref): array

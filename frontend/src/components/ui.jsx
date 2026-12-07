@@ -143,8 +143,8 @@ export function useApi(path, deps = []) {
     const ctrl = new AbortController();
     setState((s) => ({ ...s, loading: true, error: null }));
     api(path, { signal: ctrl.signal })
-      .then((data) => setState({ data, error: null, loading: false }))
-      .catch((error) => { if (error.name !== 'AbortError') setState({ data: null, error, loading: false }); });
+      .then((data) => { if (!ctrl.signal.aborted) setState({ data, error: null, loading: false }); })
+      .catch((error) => { if (error.name !== 'AbortError' && !ctrl.signal.aborted) setState({ data: null, error, loading: false }); });
     return () => ctrl.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, ...deps]);

@@ -17,6 +17,12 @@ $r->post('/api/auth/delete-account', [AuthController::class, 'deleteAccount']);
 // Catalogue (public)
 $r->get('/api/home', [CatalogController::class, 'home']);
 $r->get('/api/locations', [CatalogController::class, 'locations']);
+$r->get('/api/geo/search', fn() => ['results' => Geo::search((string) input('q', ''), Locations::isState(input('state')) ? input('state') : null)]);
+$r->get('/api/geo/reverse', function () {
+    $lat = (float) input('lat'); $lng = (float) input('lng');
+    if (!$lat || !$lng) abort(422, 'Location missing.');
+    return ['place' => Geo::reverse($lat, $lng)];
+});
 $r->get('/api/sitemap.xml', [SeoController::class, 'sitemap']);
 $r->get('/sitemap.xml', [SeoController::class, 'sitemap']);
 $r->get('/api/categories', [CatalogController::class, 'categories']);
@@ -33,6 +39,7 @@ $r->post('/api/orders', [OrderController::class, 'store']);
 $r->get('/api/orders', [OrderController::class, 'index']);
 $r->get('/api/orders/{ref}', [OrderController::class, 'show']);
 $r->post('/api/orders/{ref}/pay', [OrderController::class, 'pay']);
+$r->get('/api/orders/{ref}/reorder', [OrderController::class, 'reorder']);
 
 // Payments
 $r->get('/api/payments/config', [PaymentController::class, 'config']);

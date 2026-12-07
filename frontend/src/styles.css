@@ -58,6 +58,7 @@ img { display: block; max-width: 100%; }
 .btn.primary { background: var(--brown); color: #fff; }
 .btn.green { background: var(--leaf); color: #fff; }
 .btn.outline { background: #fff; color: var(--brown); border: 1px solid var(--line); }
+.btn svg, .chip svg, .pill svg { flex: none; }
 .btn.soft { background: var(--latte); color: var(--brown); }
 .btn.ghost { color: var(--brown); padding-inline: 8px; }
 .btn.danger { background: #FBE5E1; color: var(--danger); }
@@ -365,4 +366,51 @@ tr.click:hover td, tr.sel td { background: #FDF8F2; }
 @media (min-width: 900px) {
   .overlay:has(.picker) { align-items: center; }
   .sheet:has(.picker) { border-radius: 24px; max-width: 560px; padding: 24px; }
+}
+
+/* ---------- address finder ---------- */
+.finder { position: relative; }
+.finder-list { position: absolute; top: 54px; left: 0; right: 0; z-index: 30; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column; max-height: 340px; overflow-y: auto; }
+
+/* ---------- purchase history ---------- */
+.stat-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.stat { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.order-actions { flex-wrap: wrap; padding-left: 74px; }
+.order-actions .btn { flex: none; }
+@media (min-width: 700px) { .stat-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .order-actions { padding-left: 0; } .order-actions .btn { flex: 1; } }
+
+/* ---------- receipt ---------- */
+.receipt-page { max-width: 760px; padding-bottom: 40px; }
+.receipt { background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 28px; display: flex; flex-direction: column; gap: 22px; margin-top: 12px; position: relative; }
+.receipt::after { content: ''; position: absolute; left: 24px; right: 24px; bottom: -1px; height: 0; }
+.stamp { margin-top: 6px; border: 2px solid var(--leaf); color: var(--leaf); font-weight: 700; text-transform: uppercase; letter-spacing: .12em; font-size: 12px; padding: 4px 10px; border-radius: 8px; transform: rotate(-4deg); }
+.stamp.unpaid { border-color: var(--danger); color: var(--danger); }
+.receipt-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 20px; padding: 16px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
+.receipt-meta > div { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.receipt-meta span { color: var(--muted); font-size: 12px; }
+.receipt-meta b { font-weight: 600; line-height: 1.4; word-break: break-word; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.receipt-items { width: 100%; border-collapse: collapse; font-size: 14px; }
+.receipt-items th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 0 0 8px; border-bottom: 1px solid var(--line); }
+.receipt-items td { padding: 10px 0; border-bottom: 1px solid var(--latte); vertical-align: top; }
+.receipt-items .num { text-align: right; padding-left: 12px; white-space: nowrap; }
+.receipt-items tr.store td { padding: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--coffee); border-bottom: 0; }
+.receipt-totals { margin-left: auto; width: min(100%, 340px); }
+.receipt-actions { margin-top: 16px; }
+@media (max-width: 560px) {
+  .receipt { padding: 20px 16px; border-radius: 20px; }
+  .receipt-meta { grid-template-columns: minmax(0, 1fr); }
+  .receipt-items { font-size: 13px; }
+  .receipt-items th:nth-child(3), .receipt-items td:nth-child(3) { display: none; }
+  .receipt-actions { flex-direction: column; }
+}
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff; }
+  header.w-only, .wnav, .wcat, .wfoot, .tabbar, .mhead, .no-print, .toast, .sticky-bar { display: none !important; }
+  .receipt-page { max-width: none; padding: 0; }
+  .receipt { border: 0; padding: 0; border-radius: 0; }
+  .receipt-meta { grid-template-columns: repeat(2, 1fr); }
+  .receipt-items th:nth-child(3), .receipt-items td:nth-child(3) { display: table-cell; }
 }

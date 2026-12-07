@@ -76,7 +76,7 @@ with "N stores sell X" and best price · categories · store pages · product pa
 derica, paint bucket, bags), bulk price, "sold out → Rukky's Pantry has it", restock alerts · basket
 grouped by store · checkout with state, city/town, landmark, delivery slot, substitution choice, promo
 codes (WELCOME0, GRAINS10), Paystack or wallet ·
-order tracking with rider, dispatch number, delivery code and timeline · notifications · support
+**purchase history** (spend summary, search, filters, grouped by month, Buy again) · **receipts** (print / save as PDF / share) · order tracking with rider, dispatch number, delivery code and timeline · notifications · support
 tickets with photo upload · wallet and points · saved addresses · delete account · legal pages.
 
 **Admin:** dashboard (revenue, orders, low stock, weekly chart, top stores) · products with photo upload,
@@ -90,6 +90,15 @@ States and their delivery areas live in `backend/src/Locations.php` (`SERVED`). 
 Oyo, Ogun, Rivers and Enugu. Each product lists the states it delivers to (`delivery_zones`, set in Admin →
 Products). The shopper's state is sent as `?state=` on catalogue requests; quotes and orders are checked
 against the delivery address's state on the server. To open a new state, add it to `SERVED` with its areas.
+
+## Address search & location (free)
+
+"Use my current location" and the address search at checkout use **Photon**, a free OpenStreetMap
+geocoder (no API key, no billing). The browser only talks to our API (`/api/geo/search`,
+`/api/geo/reverse`); `backend/src/Geo.php` calls Photon, caches results for a week, and maps answers
+to our states. If Photon can't be reached, search still works from our own list of delivery areas.
+Set `GEO_URL` to your own Photon server for heavy traffic, or `off` to disable. Google Places can be
+swapped in later inside `Geo.php` (it has a free monthly allowance, then bills per request).
 
 ## SEO
 

@@ -29,7 +29,12 @@ export async function api(path, { method = 'GET', body, form, signal } = {}) {
     if (e.name === 'AbortError') throw e;
     throw new ApiError(0, 'Can’t reach Foodstuff right now. Check your connection and try again.');
   }
-  const data = await res.json().catch(() => ({}));
+  let data;
+  try { data = await res.json(); } catch (e) {
+    if (e.name === 'AbortError') throw e; // the request was cancelled while reading: never treat as empty data
+    if (res.ok) throw new ApiError(res.status, 'Something went wrong. Please try again.');
+    data = {};
+  }
   if (!res.ok) {
     if (res.status === 401 && token) onUnauthorized();
     throw new ApiError(res.status, data.message || 'Something went wrong.', data.errors || {});

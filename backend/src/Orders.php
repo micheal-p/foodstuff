@@ -186,8 +186,8 @@ final class Orders
             $total = '₦' . number_format((int) $fresh['total']);
             Notify::user((int) $fresh['user_id'], 'payment', 'Payment confirmed', "$total received via $via for #{$fresh['ref']}.", "/orders/{$fresh['ref']}");
             foreach (all('SELECT DISTINCT s.short_name, s.image FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$order['id']]) as $s) {
-                Notify::user((int) $fresh['user_id'], 'store', "{$s['short_name']} is packing your basket",
-                    "“Thank you my dear! I’ll pick the best for you.”", "/orders/{$fresh['ref']}", $s['image']);
+                Notify::user((int) $fresh['user_id'], 'store', "{$s['short_name']} is packing your order",
+                    'Your items are being picked and quality checked.', "/orders/{$fresh['ref']}", $s['image']);
             }
             $user = one('SELECT phone FROM users WHERE id = ?', [$fresh['user_id']]);
             Notify::sms($user['phone'], "Foodstuff: payment of $total received for order #{$fresh['ref']}. Your delivery code is {$fresh['delivery_code']}.");
@@ -208,11 +208,13 @@ final class Orders
             'discount' => (int) $o['discount'], 'total' => (int) $o['total'], 'promo_code' => $o['promo_code'],
             'dispatch_no' => $o['dispatch_no'], 'paid_at' => $o['paid_at'], 'created_at' => $o['created_at'],
             'delivery_code' => $o['payment_status'] === 'paid' ? $o['delivery_code'] : null,
+            'payment_ref' => $o['paystack_ref'], 'delivered_at' => $o['delivered_at'],
         ];
         if (!$withItems) {
             $first = one('SELECT i.image, s.short_name FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ? LIMIT 1', [$o['id']]);
             $out['item_count'] = (int) (one('SELECT SUM(qty) c FROM order_items WHERE order_id = ?', [$o['id']])['c'] ?? 0);
             $out['image'] = asset_url($first['image'] ?? null);
+            $out['items_preview'] = array_column(all('SELECT name FROM order_items WHERE order_id = ? ORDER BY id LIMIT 3', [$o['id']]), 'name');
             $out['stalls'] = array_column(all('SELECT DISTINCT s.short_name FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$o['id']]), 'short_name');
             return $out;
         }
@@ -223,7 +225,7 @@ final class Orders
             $groups[$i['stall_id']] ??= ['stall' => ['id' => (int) $i['stall_id'], 'name' => $i['stall_name'], 'short_name' => $i['short_name'],
                 'slug' => $i['stall_slug'], 'image' => asset_url($i['stall_image'])], 'items' => []];
             $groups[$i['stall_id']]['items'][] = ['name' => $i['name'], 'measure' => $i['measure'], 'image' => asset_url($i['image']),
-                'price' => (int) $i['price'], 'qty' => (int) $i['qty'], 'product_id' => (int) $i['product_id']];
+                'price' => (int) $i['price'], 'qty' => (int) $i['qty'], 'product_id' => (int) $i['product_id'], 'variant_id' => (int) $i['variant_id']];
         }
         $out['groups'] = array_values($groups);
         $out['events'] = array_map(fn($e) => ['status' => $e['status'], 'label' => self::STATUS_LABELS[$e['status']] ?? $e['status'],

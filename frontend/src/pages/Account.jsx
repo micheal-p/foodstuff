@@ -5,6 +5,7 @@ import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, Field, Spinner, Shee
 import { useAuth } from '../context/AuthContext';
 import { api, naira, timeAgo, initials } from '../lib/api';
 import { AreaList, StateSelect, stateLabel } from '../context/LocationContext';
+import { AddressFinder } from '../components/AddressFinder';
 
 /** M16 account. */
 export function Account() {
@@ -13,7 +14,7 @@ export function Account() {
   const { data } = useApi('/me', [user?.id]);
   const rows = [
     [Heart, `Saved stores${data ? ` (${data.starred_count})` : ''}`, '/saved'],
-    [Package, 'My orders', '/orders'],
+    [Package, 'Purchase history & receipts', '/orders'],
     [Bell, `Notifications${data?.unread_notifications ? ` · ${data.unread_notifications} new` : ''}`, '/notifications'],
     [MapPin, 'Saved addresses', '/account/addresses'],
     [Wallet, 'Wallet & points', '/account/wallet'],
@@ -126,6 +127,7 @@ export function Addresses() {
           <form className="col g12" onSubmit={save}>
             <b className="t20">{edit.id ? 'Edit address' : 'New address'}</b>
             <div className="seg">{['Home', 'Office', 'Other'].map((l) => <button type="button" key={l} className={edit.label === l ? 'on' : ''} onClick={() => setEdit({ ...edit, label: l })}>{l}</button>)}</div>
+            <AddressFinder state={edit.state || 'Lagos'} onPick={(p) => setEdit((e) => ({ ...e, line: p.line || e.line, area: p.area || '', city: p.city || e.city, state: p.served ? p.state : e.state }))} />
             <Field label="Receiver’s name" {...f('recipient')} />
             <Field label="Phone number" type="tel" {...f('phone')} />
             <Field label="Street address" {...f('line')} />

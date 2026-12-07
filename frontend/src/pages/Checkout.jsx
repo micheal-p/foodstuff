@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { api, deliverySlots, naira } from '../lib/api';
 import { Summary, useQuote } from './Cart';
 import { AreaList, StateSelect, stateLabel, useLocationPick } from '../context/LocationContext';
+import { AddressFinder } from '../components/AddressFinder';
 
 const SUBS = [['swap', 'Get it from another store', 'Same item, similar price'], ['refund', 'Refund to my wallet', ''], ['call', 'Call me first', '']];
 const emptyAddr = { label: 'Home', recipient: '', phone: '', line: '', area: '', city: '', state: 'Lagos', landmark: '' };
@@ -115,6 +116,11 @@ export default function Checkout() {
         </div>
       ) : (
         <div className="col g12">
+          <AddressFinder state={addr.state} onPick={(p) => {
+            setAddr((a) => ({ ...a, line: p.line || a.line, area: p.area || '', city: p.city || a.city, state: p.served ? p.state : a.state }));
+            setErrors({});
+            if (!p.served) setError(new Error(`We don’t deliver to ${stateLabel(p.state)} yet.`));
+          }} />
           <div className="layout-form" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
             <Field label="Receiver’s name" name="recipient" value={addr.recipient} onChange={set('recipient')} error={errors.recipient} autoComplete="name" />
             <Field label="Phone number" name="phone" type="tel" value={addr.phone} onChange={set('phone')} error={errors.phone} autoComplete="tel" placeholder="0803 000 0000" />

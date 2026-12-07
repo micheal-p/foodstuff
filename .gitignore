@@ -5,3 +5,4 @@ backend/storage/*.sqlite*
 backend/storage/*.log
 backend/public/uploads/products/
 backend/public/uploads/tickets/
+backend/storage/geo-*.json

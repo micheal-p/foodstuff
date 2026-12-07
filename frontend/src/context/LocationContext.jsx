@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, MapPin, Search, X } from 'lucide-react';
-import { Sheet } from '../components/ui';
+import { Check, ChevronLeft, ChevronRight, Crosshair, MapPin, Search, X } from 'lucide-react';
+import { Sheet, Spinner } from '../components/ui';
+import { currentPlace, searchPlaces } from '../lib/geo';
 import { useAuth } from './AuthContext';
 import { api } from '../lib/api';
 
@@ -54,6 +55,20 @@ export function LocationProvider({ children }) {
 function Picker({ states, current, currentArea, onPick, onClose }) {
   const [q, setQ] = useState('');
   const [step, setStep] = useState(null); // a served state whose areas are shown
+  const [places, setPlaces] = useState([]);
+  const [locating, setLocating] = useState(false);
+  const [geoError, setGeoError] = useState(null);
+  useEffect(() => {
+    if (q.trim().length < 3) { setPlaces([]); return undefined; }
+    const ctrl = new AbortController();
+    const t = setTimeout(() => searchPlaces(q.trim(), null, ctrl.signal).then((r) => setPlaces(r.filter((p) => p.source === 'osm'))).catch(() => {}), 300);
+    return () => { clearTimeout(t); ctrl.abort(); };
+  }, [q]);
+  const locate = async () => {
+    setLocating(true); setGeoError(null);
+    try { const p = await currentPlace(); onPick(p.state, p.served ? (p.area || p.city || '') : ''); }
+    catch (e) { setGeoError(e.message); } finally { setLocating(false); }
+  };
   const match = (s) => (s.label + ' ' + s.areas.join(' ')).toLowerCase().includes(q.trim().toLowerCase());
   const served = states.filter((s) => s.served && match(s));
   const soon = states.filter((s) => !s.served && match(s));
@@ -88,6 +103,15 @@ function Picker({ states, current, currentArea, onPick, onClose }) {
       </div>
       <div className="input"><Search size={18} /><input autoFocus={window.innerWidth >= 900} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search state or area, e.g. Lekki" aria-label="Search state or area" /></div>
       <div className="col g14 picker-list">
+        {!q && (
+          <div className="col g4">
+            <button className="picker-row" onClick={locate} disabled={locating}>
+              {locating ? <Spinner dark /> : <Crosshair size={18} className="leaf" />}
+              <span className="col grow"><span className="t15 w6 leaf">{locating ? 'Finding you…' : 'Use my current location'}</span><span className="t12 muted">We’ll ask your browser for permission</span></span>
+            </button>
+            {geoError && <span className="ferr" style={{ padding: '0 12px' }}>{geoError}</span>}
+          </div>
+        )}
         {served.length > 0 && (
           <div className="col g6">
             <span className="t12 w6 muted upper">We deliver here</span>
@@ -110,7 +134,20 @@ function Picker({ states, current, currentArea, onPick, onClose }) {
             </div>
           </div>
         )}
-        {!served.length && !soon.length && <span className="t14 muted" style={{ padding: 12 }}>No state or area matches “{q}”.</span>}
+        {places.length > 0 && (
+          <div className="col g6">
+            <span className="t12 w6 muted upper">Addresses</span>
+            {places.map((p) => (
+              <button key={p.label} className="picker-row" onClick={() => onPick(p.state, p.served ? (p.area || p.city || '') : '')}>
+                <MapPin size={18} className={p.served ? 'leaf' : 'muted'} />
+                <span className="col grow" style={{ minWidth: 0 }}><span className="t14 w5 ellipsis">{p.line || p.city}</span><span className="t12 muted ellipsis">{[p.area, p.city, stateLabel(p.state)].filter(Boolean).join(', ')}</span></span>
+                {!p.served && <span className="pill latte">Coming soon</span>}
+              </button>
+            ))}
+            <span className="t12 muted" style={{ padding: '0 12px' }}>Map data © OpenStreetMap contributors</span>
+          </div>
+        )}
+        {!served.length && !soon.length && !places.length && <span className="t14 muted" style={{ padding: 12 }}>No state or area matches “{q}”.</span>}
       </div>
     </div>
   );
