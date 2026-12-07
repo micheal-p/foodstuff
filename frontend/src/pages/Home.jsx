@@ -6,6 +6,7 @@ import { SearchBox, useUnread } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
 import { DeliverTo, NotServedBanner, useLocationPick } from '../context/LocationContext';
 import { useSeo } from '../lib/seo';
+import { RecentOrderCard } from './Orders';
 
 export default function Home() {
   const { user } = useAuth();
@@ -14,6 +15,19 @@ export default function Home() {
   const { data, error, reload, setData } = useApi(`/home?state=${encodeURIComponent(L.state)}`, [user?.id]);
   const onStar = (id, v) => setData((d) => ({ ...d, stalls: d.stalls.map((s) => (s.id === id ? { ...s, starred: v } : s)) }));
   const stalls = data?.stalls || [];
+  const recent = useApi(user ? `/me/recent?state=${encodeURIComponent(L.state)}` : null, [user?.id]).data;
+  const RecentOrders = recent?.orders.length > 0 && (
+    <div className="col g10">
+      <div className="sec-h"><h3>{recent.active_count ? `Your orders · ${recent.active_count} in progress` : 'Your recent orders'}</h3><Link to="/orders">See all</Link></div>
+      <div className="recent-row">{recent.orders.map((o) => <RecentOrderCard key={o.ref} o={o} />)}</div>
+    </div>
+  );
+  const BuyAgain = recent?.buy_again.length > 0 && (
+    <div className="col g10">
+      <div className="sec-h"><h3>Buy again</h3><Link to="/orders">Purchase history</Link></div>
+      <div className="hscroll">{recent.buy_again.map((p) => <ProductCard key={p.id} p={p} />)}</div>
+    </div>
+  );
   useSeo({ path: '/', keywords: ['buy rice online Nigeria', '50kg bag of rice price', 'beans price', 'garri price', 'palm oil price', 'yam delivery', 'fresh pepper', `foodstuff ${L.state}`] });
 
   return (
@@ -41,6 +55,8 @@ export default function Home() {
               {data.categories.filter((c) => c.count).map((c) => <Link key={c.slug} to={`/market?category=${c.slug}`} className="chip">{c.name}</Link>)}
             </div>
           )}
+          {RecentOrders}
+          {BuyAgain}
           <div>
             <div className="sec-h"><h3>{stalls.some((s) => s.starred) ? 'Your stores' : 'Shop by store'}</h3><Link to="/stores">See all</Link></div>
             <div className="stores-row">
@@ -84,6 +100,8 @@ export default function Home() {
             ))}
           </div>
           <NotServedBanner style={{ marginTop: 24 }} />
+          {RecentOrders && <section className="section">{RecentOrders}</section>}
+          {BuyAgain && <section className="section">{BuyAgain}</section>}
           <section className="section">
             <div className="sec-h"><h2>{stalls.some((s) => s.starred) ? 'Your stores' : 'Shop by store'}</h2><Link to="/stores">All stores →</Link></div>
             <div className="sgrid">{data ? stalls.slice(0, 4).map((s) => <StallCard key={s.id} s={s} onStar={onStar} />) : <Skeletons n={4} h={240} />}</div>

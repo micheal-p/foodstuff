@@ -190,7 +190,7 @@ final class Orders
                     'Your items are being picked and quality checked.', "/orders/{$fresh['ref']}", $s['image']);
             }
             $user = one('SELECT phone FROM users WHERE id = ?', [$fresh['user_id']]);
-            Notify::sms($user['phone'], "Foodstuff: payment of $total received for order #{$fresh['ref']}. Your delivery code is {$fresh['delivery_code']}.");
+            Notify::sms($user['phone'], "Foodstuff: payment of $total received for order #{$fresh['ref']}. Your delivery code is {$fresh['delivery_code']}. Track it: " . rtrim((string) env('FRONTEND_URL', ''), '/') . "/track/{$fresh['ref']}");
             return one('SELECT * FROM orders WHERE id = ?', [$order['id']]);
         });
     }

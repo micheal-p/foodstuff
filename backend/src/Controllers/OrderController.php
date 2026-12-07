@@ -57,6 +57,64 @@ final class OrderController
             'stats' => ['orders' => (int) $stats['n'], 'spent' => (int) $stats['spent'], 'saved' => (int) $saved['d'], 'since' => $stats['since']]];
     }
 
+    /**
+     * Track an order by its ID (e.g. FS-16255), no sign-in needed. The phone number on the order (account or
+     * delivery phone) must match, so nobody can look up someone else's order by guessing IDs.
+     * The owner (signed in) can skip the phone. Shows status and timeline, never the address or delivery code.
+     */
+    public static function track(): array
+    {
+        $ref = strtoupper(preg_replace('/[^A-Za-z0-9-]/', '', (string) input('ref', '')));
+        if (preg_match('/^\d{5}$/', $ref)) $ref = "FS-$ref";
+        if (!preg_match('/^FS-\d{5}$/', $ref)) abort(422, 'Enter your order ID, e.g. FS-16255.', ['ref' => 'Invalid order ID']);
+
+        // Slow down guessing: at most 10 lookups a minute per IP.
+        $ip = preg_replace('/[^0-9a-f.:]/i', '', $_SERVER['REMOTE_ADDR'] ?? 'x');
+        $bucket = BASE_PATH . '/storage/track-' . md5($ip . date('YmdHi')) . '.cnt';
+        $n = (int) @file_get_contents($bucket) + 1; @file_put_contents($bucket, (string) $n);
+        if ($n > 10) abort(429, 'Too many tries. Please wait a minute.');
+
+        $o = one('SELECT o.*, u.phone user_phone FROM orders o JOIN users u ON u.id = o.user_id WHERE o.ref = ?', [$ref]);
+        $me = Auth::user();
+        $owner = $o && $me && (int) $me['id'] === (int) $o['user_id'];
+        if ($o && !$owner) {
+            $phone = trim((string) input('phone', ''));
+            if ($phone === '') abort(422, 'Enter the phone number used for this order.', ['phone' => 'Required']);
+            $given = normalize_phone($phone);
+            $addr = json_decode($o['address_json'], true);
+            $ok = hash_equals($o['user_phone'], $given) || (!empty($addr['phone']) && hash_equals(normalize_phone((string) $addr['phone']), $given));
+            if (!$ok) $o = null;
+        }
+        if (!$o) abort(404, 'We couldn’t find an order with that ID and phone number.');
+
+        $full = Orders::present($o);
+        $a = $full['address'];
+        return ['order' => [
+            'ref' => $full['ref'], 'status' => $full['status'], 'status_label' => $full['status_label'],
+            'payment_status' => $full['payment_status'], 'created_at' => $full['created_at'], 'paid_at' => $full['paid_at'],
+            'delivery_slot' => $full['delivery_slot'], 'total' => $full['total'],
+            'area' => implode(', ', array_filter([$a['area'] ?? null, $a['city'] ?? null, $a['state'] ?? null])),
+            'stores' => array_map(fn($g) => ['name' => $g['stall']['name'], 'image' => $g['stall']['image'],
+                'items' => array_sum(array_column($g['items'], 'qty'))], $full['groups']),
+            'item_count' => array_sum(array_map(fn($g) => array_sum(array_column($g['items'], 'qty')), $full['groups'])),
+            'timeline' => $full['timeline'],
+            'rider' => $full['rider'] ? ['name' => $full['rider']['name'], 'rating' => $full['rider']['rating'], 'photo' => $full['rider']['photo']] : null,
+            'dispatch_no' => $full['dispatch_no'],
+        ], 'owner' => $owner];
+    }
+
+    /** Signed-in customer: latest orders + products they've bought before (for Home and Account). */
+    public static function recent(): array
+    {
+        $user = Auth::require();
+        $orders = all('SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 3', [$user['id']]);
+        $ids = array_column(all("SELECT i.product_id, MAX(o.id) last FROM order_items i JOIN orders o ON o.id = i.order_id
+            WHERE o.user_id = ? AND o.payment_status = 'paid' GROUP BY i.product_id ORDER BY last DESC LIMIT 10", [$user['id']]), 'product_id');
+        $products = CatalogController::cardsByIds(array_map('intval', $ids));
+        $active = one("SELECT COUNT(*) c FROM orders WHERE user_id = ? AND status IN ('paid','packing','awaiting_rider','on_the_way')", [$user['id']]);
+        return ['orders' => array_map(fn($o) => Orders::present($o, false), $orders), 'buy_again' => $products, 'active_count' => (int) $active['c']];
+    }
+
     /** "Buy again": today's price and stock for each item of a past order. */
     public static function reorder(string $ref): array
     {

@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Heart, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, Pencil, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
+import { Bell, Heart, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, PackageSearch, Pencil, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, Field, Spinner, Sheet, Avatar } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, naira, timeAgo, initials } from '../lib/api';
 import { AreaList, StateSelect, stateLabel } from '../context/LocationContext';
 import { AddressFinder } from '../components/AddressFinder';
+import { RecentOrderCard } from './Orders';
 
 /** M16 account. */
 export function Account() {
   const { user, logout, isStaff } = useAuth();
   const nav = useNavigate();
   const { data } = useApi('/me', [user?.id]);
+  const recent = useApi('/me/recent', [user?.id]).data;
   const rows = [
     [Heart, `Saved stores${data ? ` (${data.starred_count})` : ''}`, '/saved'],
     [Package, 'Purchase history & receipts', '/orders'],
+    [PackageSearch, 'Track an order by ID', '/track'],
     [Bell, `Notifications${data?.unread_notifications ? ` · ${data.unread_notifications} new` : ''}`, '/notifications'],
     [MapPin, 'Saved addresses', '/account/addresses'],
     [Wallet, 'Wallet & points', '/account/wallet'],
@@ -39,6 +42,11 @@ export function Account() {
           <div className="col g4" style={{ flex: 1, background: 'var(--leafsoft)', borderRadius: 18, padding: 16 }}>
             <span className="t12 leaf">Foodstuff points</span><b className="t20 leaf">{user.points.toLocaleString()}</b><span className="t12 leaf w6">1 point per ₦100</span>
           </div>
+        </div>
+        <div className="col g10">
+          <div className="sec-h"><h3>Recent orders</h3><Link to="/orders">See all</Link></div>
+          {recent && !recent.orders.length && <div className="box pad row g12"><Package size={20} className="muted" /><span className="t14 muted grow">No orders yet.</span><Link to="/market" className="btn sm primary">Start shopping</Link></div>}
+          {recent?.orders.map((o) => <RecentOrderCard key={o.ref} o={o} />)}
         </div>
         <div className="box" style={{ padding: '4px 16px' }}>
           {rows.map(([Icon, l, to]) => <Link key={to} to={to} className="list-row"><Icon size={18} className="coffee" /><span className="t14 w5 grow">{l}</span><ChevronRight size={16} className="muted" /></Link>)}

@@ -40,6 +40,8 @@ $r->get('/api/orders', [OrderController::class, 'index']);
 $r->get('/api/orders/{ref}', [OrderController::class, 'show']);
 $r->post('/api/orders/{ref}/pay', [OrderController::class, 'pay']);
 $r->get('/api/orders/{ref}/reorder', [OrderController::class, 'reorder']);
+$r->post('/api/track', [OrderController::class, 'track']);
+$r->get('/api/me/recent', [OrderController::class, 'recent']);
 
 // Payments
 $r->get('/api/payments/config', [PaymentController::class, 'config']);

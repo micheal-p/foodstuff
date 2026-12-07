@@ -6,3 +6,4 @@ backend/storage/*.log
 backend/public/uploads/products/
 backend/public/uploads/tickets/
 backend/storage/geo-*.json
+backend/storage/track-*.cnt

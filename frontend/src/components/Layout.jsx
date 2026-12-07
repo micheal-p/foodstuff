@@ -74,7 +74,7 @@ function Footer() {
           <span className="row g8"><ShieldCheck size={18} />Payments secured by Paystack</span>
         </div>
         <div><h5>Shop</h5><ul><li><Link to="/market">Marketplace</Link></li><li><Link to="/stores">All stores</Link></li><li><Link to="/market?sort=price">Best prices</Link></li><li><Link to="/saved">Saved stores</Link></li></ul></div>
-        <div><h5>Help</h5><ul><li><Link to="/orders">Track an order</Link></li><li><Link to="/support">Help &amp; support</Link></li><li><Link to="/support/new">Open a ticket</Link></li><li><Link to="/legal/delivery">Delivery areas</Link></li></ul></div>
+        <div><h5>Help</h5><ul><li><Link to="/track">Track an order</Link></li><li><Link to="/support">Help &amp; support</Link></li><li><Link to="/support/new">Open a ticket</Link></li><li><Link to="/legal/delivery">Delivery areas</Link></li></ul></div>
         <div><h5>Legal</h5><ul><li><Link to="/legal/terms">Terms &amp; Conditions</Link></li><li><Link to="/legal/privacy">Privacy Policy</Link></li><li><Link to="/legal/refunds">Refund Policy</Link></li></ul></div>
         <div><h5>Contact</h5><ul><li>hello@foodstuff.ng</li><li>0700-FOODSTUFF</li><li>Mon–Sat, 7am – 10pm</li></ul></div>
       </div>

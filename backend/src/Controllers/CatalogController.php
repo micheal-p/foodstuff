@@ -83,6 +83,16 @@ final class CatalogController
         ];
     }
 
+    /** Product cards for these ids, in the same order. */
+    public static function cardsByIds(array $ids): array
+    {
+        if (!$ids) return [];
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $rows = all(self::PRODUCT_SELECT . " WHERE p.id IN ($in) AND p.status = 'live' AND s.active = 1", $ids);
+        $by = []; foreach ($rows as $r) $by[(int) $r['id']] = self::card($r);
+        return array_values(array_filter(array_map(fn($id) => $by[$id] ?? null, $ids)));
+    }
+
     public static function home(): array
     {
         $starred = self::starredIds();

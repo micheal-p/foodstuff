@@ -76,7 +76,7 @@ with "N stores sell X" and best price · categories · store pages · product pa
 derica, paint bucket, bags), bulk price, "sold out → Rukky's Pantry has it", restock alerts · basket
 grouped by store · checkout with state, city/town, landmark, delivery slot, substitution choice, promo
 codes (WELCOME0, GRAINS10), Paystack or wallet ·
-**purchase history** (spend summary, search, filters, grouped by month, Buy again) · **receipts** (print / save as PDF / share) · order tracking with rider, dispatch number, delivery code and timeline · notifications · support
+**track by order ID** (`/track`, no sign-in: order ID + phone; the payment SMS links to it) · **recent orders & Buy again** on Home and Account · **purchase history** (spend summary, search, filters, grouped by month, Buy again) · **receipts** (print / save as PDF / share) · order tracking with rider, dispatch number, delivery code and timeline · notifications · support
 tickets with photo upload · wallet and points · saved addresses · delete account · legal pages.
 
 **Admin:** dashboard (revenue, orders, low stock, weekly chart, top stores) · products with photo upload,

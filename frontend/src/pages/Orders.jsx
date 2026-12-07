@@ -9,6 +9,45 @@ import { api, naira, clock, dateLabel } from '../lib/api';
 
 const pillFor = (s) => ({ delivered: 'green', on_the_way: 'dark', paid: 'latte', packing: 'warn', awaiting_rider: 'warn', pending_payment: 'red', cancelled: 'red' }[s] || 'latte');
 
+/** Order progress: confirmed → packing → awaiting rider → on the way → delivered. */
+export function Timeline({ o }) {
+  return (
+    <div>
+      {o.timeline.map((t, i, arr) => {
+        const cls = t.current && o.status !== 'delivered' ? 'now' : t.done ? '' : 'idle';
+        const Icon = cls === 'now' ? Bike : t.done ? Check : Package;
+        return (
+          <div key={t.status} className="tl">
+            <div className="rail"><span className={`node ${cls}`}><Icon size={14} /></span>{i < arr.length - 1 && <span className={`bar ${arr[i + 1].done ? '' : 'idle'}`} />}</div>
+            <div className="txt"><b className={`t14 ${t.done ? '' : 'muted'}`}>{t.label}</b><span className="t12 muted">{t.at ? `${clock(t.at)} · ${dateLabel(t.at)}` : t.status === 'delivered' && o.delivery_code ? `Show code ${o.delivery_code} to the rider` : ''}</span></div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Compact card for a recent order (Home, Account). */
+export function RecentOrderCard({ o }) {
+  const live = ['paid', 'packing', 'awaiting_rider', 'on_the_way'].includes(o.status);
+  return (
+    <Link to={`/orders/${o.ref}`} className="box col g10 pad recent-order">
+      <div className="row g12">
+        <img className="thumb" src={o.image} alt="" style={{ width: 48, height: 48 }} />
+        <div className="col grow" style={{ minWidth: 0 }}>
+          <b className="t14">#{o.ref}</b>
+          <span className="t12 muted ellipsis">{(o.items_preview || []).join(', ')}</span>
+        </div>
+        <b className="t14 brown nowrap">{naira(o.total)}</b>
+      </div>
+      <div className="row between g8">
+        <span className={`pill ${pillFor(o.status)}`}>{o.status === 'on_the_way' && <Bike size={13} />}{o.status_label}</span>
+        <span className="t13 w6 leaf">{live ? 'Track order →' : o.status === 'pending_payment' ? 'Finish payment →' : 'View →'}</span>
+      </div>
+    </Link>
+  );
+}
+
 const FILTERS = [['all', 'All'], ['active', 'In progress'], ['delivered', 'Delivered'], ['unpaid', 'Unpaid'], ['cancelled', 'Cancelled']];
 const matchFilter = (o, f) => f === 'all' || (f === 'active' ? ['paid', 'packing', 'awaiting_rider', 'on_the_way'].includes(o.status)
   : f === 'unpaid' ? o.status === 'pending_payment' : o.status === f);
@@ -51,7 +90,8 @@ export function Orders() {
     <>
       <MHead title="Purchase history" />
       <div className="page" style={{ maxWidth: 920 }}>
-        <WHead title="Purchase history" sub="Every order, receipt and delivery in one place" />
+        <WHead title="Purchase history" sub="Every order, receipt and delivery in one place" right={<Link to="/track" className="btn soft sm"><Search size={15} />Track by order ID</Link>} />
+        <Link to="/track" className="m-only row g8 t13 w6 leaf" style={{ margin: '4px 0 12px' }}><Search size={15} />Track an order by ID</Link>
         <ErrorBox error={error} retry={reload} />
         {!data && !error && <PageLoader />}
         {data && !data.orders.length && <Empty icon={Package} title="No orders yet" text="When you place an order, you can track it and get your receipt here." action={<Link to="/market" className="btn primary">Start shopping</Link>} />}
@@ -156,18 +196,7 @@ export function OrderTrack() {
             {o.delivery_code && o.status !== 'delivered' && (
               <div className="row between box pad"><span className="t14">Delivery code — show it to the rider</span><b className="t20 leaf" style={{ letterSpacing: '.2em' }}>{o.delivery_code}</b></div>
             )}
-            <div>
-              {o.timeline.map((t, i, arr) => {
-                const cls = t.current && o.status !== 'delivered' ? 'now' : t.done ? '' : 'idle';
-                const Icon = cls === 'now' ? Bike : t.done ? Check : Package;
-                return (
-                  <div key={t.status} className="tl">
-                    <div className="rail"><span className={`node ${cls}`}><Icon size={14} /></span>{i < arr.length - 1 && <span className={`bar ${arr[i + 1].done ? '' : 'idle'}`} />}</div>
-                    <div className="txt"><b className={`t14 ${t.done ? '' : 'muted'}`}>{t.label}</b><span className="t12 muted">{t.at ? `${clock(t.at)} · ${dateLabel(t.at)}` : t.status === 'delivered' && o.delivery_code ? `Show code ${o.delivery_code} to the rider` : ''}</span></div>
-                  </div>
-                );
-              })}
-            </div>
+            <Timeline o={o} />
           </div>
           <div className="card col g14 pad-lg">
             <b className="t16 row g8"><Receipt size={18} />Order summary</b>

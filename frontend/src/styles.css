@@ -414,3 +414,9 @@ tr.click:hover td, tr.sel td { background: #FDF8F2; }
   .receipt-meta { grid-template-columns: repeat(2, 1fr); }
   .receipt-items th:nth-child(3), .receipt-items td:nth-child(3) { display: table-cell; }
 }
+
+/* ---------- recent orders ---------- */
+.recent-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(270px, 86%); gap: 12px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 6px; }
+.recent-row::-webkit-scrollbar { display: none; }
+.recent-row:has(> :only-child) { grid-auto-columns: 100%; }
+@media (min-width: 900px) { .recent-row { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; overflow: visible; } }

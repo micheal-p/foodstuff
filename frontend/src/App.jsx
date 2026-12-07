@@ -15,6 +15,7 @@ import { Orders, OrderTrack, OrderReceipt } from './pages/Orders';
 import { Account, Profile, Addresses, WalletPage, DeleteAccount, Notifications } from './pages/Account';
 import { SupportList, NewTicket, TicketChat } from './pages/Support';
 import Legal from './pages/Legal';
+import Track from './pages/Track';
 import AdminLayout from './admin/AdminLayout';
 import { Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminRiders, AdminCustomers } from './admin/AdminPages';
 import { SearchX } from 'lucide-react';
@@ -72,6 +73,7 @@ export default function App() {
           <Route path="my-mamas" element={<Navigate to="/saved" replace />} />
           <Route path="cart" element={<Cart />} />
           <Route path="legal/:doc?" element={<Legal />} />
+          <Route path="track/:ref?" element={<Track />} />
           <Route path="orders" element={authed(<Orders />)} />
           <Route path="notifications" element={authed(<Notifications />)} />
           <Route path="account" element={authed(<Account />)} />
