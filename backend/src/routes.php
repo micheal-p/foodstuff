@@ -37,6 +37,12 @@ $r->get('/api/geo/reverse', function () {
     return ['place' => Geo::reverse($lat, $lng)];
 });
 $r->get('/api/sitemap.xml', [SeoController::class, 'sitemap']);
+// For hosts without SSH or a PHP cron command: call this link every minute from the panel's cron (or cron-job.org).
+$r->get('/api/cron', function () {
+    $key = (string) env('CRON_KEY', '');
+    if (strlen($key) < 20 || !hash_equals($key, (string) ($_GET['key'] ?? ''))) abort(404, 'Not found.');
+    return ['ok' => true] + Worker::run(25.0);
+});
 $r->get('/sitemap.xml', [SeoController::class, 'sitemap']);
 $r->get('/api/categories', [CatalogController::class, 'categories']);
 $r->get('/api/stalls', [CatalogController::class, 'stalls']);

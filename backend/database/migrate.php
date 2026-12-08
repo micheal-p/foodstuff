@@ -7,7 +7,7 @@ declare(strict_types=1);
  *   php database/migrate.php --fresh    drop everything and recreate
  *   php database/migrate.php --seed     also load the demo stalls, products, riders and users
  */
-require __DIR__ . '/../src/bootstrap.php';
+require_once __DIR__ . '/../src/bootstrap.php';
 
 $fresh = in_array('--fresh', $argv, true);
 $seed = in_array('--seed', $argv, true);
@@ -115,8 +115,8 @@ function upgrade(string $sql, bool $mysql): void
 }
 
 if ($seed) {
-    try { $hasUsers = (bool) one('SELECT id FROM users LIMIT 1'); } catch (Throwable) { $hasUsers = false; }
-    if ($hasUsers) echo "Already seeded (there are accounts), skipping --seed.\n";
+    try { $seeded = (bool) one('SELECT id FROM categories LIMIT 1') || (bool) one('SELECT id FROM users LIMIT 1'); } catch (Throwable) { $seeded = false; }
+    if ($seeded) echo "Already has data, skipping --seed.\n";
     else require __DIR__ . '/seed.php';
 }
 

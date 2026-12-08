@@ -291,6 +291,27 @@ you set `SMS_ENABLED=1` (every SMS is ready, including the cancellation one); wh
 - **Maintenance:** set `MAINTENANCE_MODE=1` in `backend/.env`. Customers see "We're making Foodstuff better";
   staff and riders can still sign in and work, and Paystack payments are still recorded.
 
+## Hosting without SSH (File Manager only)
+
+Some hosts (Beak included) may not give you a terminal. Everything still works from the browser:
+
+1. **Upload:** put the built website (`frontend/dist`, including the hidden `.htaccess`) in the folder
+   foodstuffng.com serves, and the `backend` folder next to it, **not** inside it. Point `api.foodstuffng.com` at
+   `backend/public`. Turn on *Show hidden files* in the File Manager so you can see `.htaccess` and `.env`.
+2. **Settings:** copy `backend/.env.production.example` to `backend/.env` and fill it in, including `SETUP_KEY`
+   and `CRON_KEY` (any long random text).
+3. **Setup page:** open **https://api.foodstuffng.com/setup.php**. It checks the server (PHP version,
+   extensions, folder permissions, database login) and tells you exactly what to fix. Then enter the setup key,
+   your own email (e.g. `owner@foodstuffng.com`), your name, and either a password or nothing (you get a
+   "set your password" email). It creates the tables and sample products and your owner sign-in, then switches
+   itself off for good. It never deletes anything.
+4. **Cron:** in the panel's cron settings, run every minute either
+   `php /path/to/backend/bin/worker.php` or, if only web links are allowed,
+   `https://api.foodstuffng.com/api/cron?key=YOUR-CRON_KEY`. A free service like cron-job.org can call the link too.
+   Until then `OUTBOX_INLINE=1` still sends emails right after each request.
+5. **Updates later:** upload the changed files. Database changes are applied by the setup page after you
+   delete `backend/storage/setup.done`. It skips seeding and accounts that already exist.
+
 ## Back-office sign-ins (your own email addresses)
 
 The mailboxes you create in cPanel → Email Accounts can be the usernames for the back office. Run this on the

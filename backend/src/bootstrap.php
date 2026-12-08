@@ -284,4 +284,6 @@ require __DIR__ . '/Privacy.php';
 require __DIR__ . '/Greetings.php';
 require __DIR__ . '/Paystack.php';
 require __DIR__ . '/Orders.php';
+require __DIR__ . '/Accounts.php';
+require __DIR__ . '/Worker.php';
 foreach (glob(__DIR__ . '/Controllers/*.php') as $f) require $f;

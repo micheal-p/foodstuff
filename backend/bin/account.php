@@ -50,73 +50,26 @@ if ($cmd === 'add' || $cmd === 'remove') {
         exit;
     }
 
-    // The sending mailbox is not a person: nobody reads it, so it must never be a sign-in.
-    $sender = strtolower((string) env('MAIL_FROM', 'noreply@foodstuffng.com'));
-    if ($email === $sender || str_starts_with($email, 'noreply@') || str_starts_with($email, 'no-reply@')) {
-        $fail("$email is the address the site SENDS from. Don't use it to sign in: put its cPanel password in MAIL_PASSWORD in backend/.env instead.");
-    }
     $role = (string) ($opt['role'] ?? '');
-    if (!isset(Auth::ROLES[$role]) || $role === 'customer') $fail('Choose --role=' . implode('|', array_keys(Auth::ROLES)));
-    $name = trim((string) ($opt['name'] ?? ($u['name'] ?? '')));
-    if (mb_strlen($name) < 2) $fail('Add --name="Their name" (shown to the team and in the activity log).');
-
-    $phone = null;
-    if (isset($opt['phone']) && $opt['phone'] !== true) {
-        if (!preg_match('/^\+?[0-9 ]{10,16}$/', (string) $opt['phone'])) $fail('That phone number does not look right.');
-        $phone = normalize_phone((string) $opt['phone']);
-        $other = one('SELECT email FROM users WHERE phone = ? AND (email IS NULL OR email <> ?)', [$phone, $email]);
-        if ($other) $fail('That phone number already belongs to another account' . ($other['email'] ? " ({$other['email']})" : '') . '.');
-    }
-    if ($role === 'rider' && !$phone && !$u) $fail('Riders need --phone (customers call them).');
-
+    $name = (string) ($opt['name'] ?? ($u['name'] ?? ''));
+    $phone = isset($opt['phone']) && $opt['phone'] !== true ? (string) $opt['phone'] : null;
     $password = null;
     if (!empty($opt['password'])) {
         if (!stream_isatty(STDIN)) $fail('--password must be typed in a terminal.');
         $ask = function (string $label): string { echo $label; system('stty -echo'); $p = trim((string) fgets(STDIN)); system('stty echo'); echo "\n"; return $p; };
-        $password = $ask('New Foodstuff password (10+ characters, not the cPanel one): ');
-        if (strlen($password) < 10) $fail('Too short: use 10 or more characters.');
+        $password = $ask('New Foodstuff password (10+ characters, not the mailbox one): ');
         if ($ask('Type it again: ') !== $password) $fail('The two passwords are different.');
     }
-
-    $id = tx(function () use ($u, $email, $role, $name, $phone, $password) {
-        if ($u) {
-            $set = ['role' => $role, 'name' => $name] + ($phone ? ['phone' => $phone, 'whatsapp' => $phone] : []);
-            if ($password) $set['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
-            if ($password) q('DELETE FROM tokens WHERE user_id = ?', [$u['id']]); // new password: sign out old devices
-            update('users', $set, 'id = :id', ['id' => $u['id']]);
-            $id = (int) $u['id'];
-        } else {
-            // Every account needs a unique phone; office addresses without one get an internal placeholder.
-            if (!$phone) {
-                $n = 100;
-                do { $phone = '+234800000' . str_pad((string) $n++, 4, '0', STR_PAD_LEFT); } while (one('SELECT id FROM users WHERE phone = ?', [$phone]));
-            }
-            $id = insert('users', ['name' => $name, 'phone' => $phone, 'email' => $email, 'role' => $role, 'whatsapp' => $phone,
-                // A random password nobody knows until they set their own.
-                'password_hash' => password_hash($password ?? bin2hex(random_bytes(24)), PASSWORD_DEFAULT),
-                'phone_verified_at' => now(), 'created_at' => now()]);
-        }
-        if ($role === 'rider' && !one('SELECT id FROM riders WHERE user_id = ?', [$id])) {
-            $p = one('SELECT phone FROM users WHERE id = ?', [$id])['phone'];
-            insert('riders', ['name' => $name, 'phone' => $p, 'whatsapp' => $p, 'bike_plate' => '-', 'city' => 'Lagos', 'user_id' => $id]);
-        }
-        insert('audit_log', ['user_id' => $id, 'action' => 'staff_role', 'subject' => "user #$id $name", 'detail' => "$role (server command)", 'ip' => 'cli', 'created_at' => now()]);
-        return $id;
-    });
-
-    $job = Auth::ROLES[$role];
-    echo ($u ? 'Updated' : 'Created') . ": $email is now $job.\n";
-    if ($password) { echo "Sign in at " . rtrim((string) env('FRONTEND_URL', ''), '/') . "/signin with $email and the password you typed.\n"; exit; }
-
-    $mail = Emails::invite($name, $job, $role === 'rider') + ['to' => $email];
     try {
-        Mailer::send($mail);
-        echo "Sent a 'set your password' email to $email. Open it in cPanel → Email Accounts → Check Email (Webmail).\n";
-    } catch (Throwable $e) {
-        Notify::email($email, $mail);
-        echo "Could not send the email right now ({$e->getMessage()}). It is queued and the cron worker will retry.\n";
-        echo "Or run this again with --password to set one directly.\n";
+        $r = Accounts::upsert($email, $role, $name, $phone, $password, 'server command');
+    } catch (InvalidArgumentException $e) {
+        $fail($e->getMessage());
     }
+    echo ($r['created'] ? 'Created' : 'Updated') . ": $email is now {$r['job']}.\n";
+    if ($password) { echo "Sign in at " . rtrim((string) env('FRONTEND_URL', ''), '/') . "/signin with $email and the password you typed.\n"; exit; }
+    $err = Accounts::invite($email, trim($name), $role);
+    if ($err === null) echo "Sent a 'set your password' email to $email. Open it in your mailbox (Webmail).\n";
+    else echo "Could not send the email right now ($err). It is queued and will be retried. Or run this again with --password.\n";
     exit;
 }
 
