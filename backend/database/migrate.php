@@ -40,7 +40,9 @@ if (!$exists) {
     if ($mysql) {
         $sql = str_replace('INTEGER PRIMARY KEY AUTOINCREMENT', 'INT AUTO_INCREMENT PRIMARY KEY', $sql);
         $sql = preg_replace('/^(\s*)(\w+) TEXT/m', '$1$2 TEXT', $sql);
-        $sql = preg_replace('/\);\s*$/m', ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;', $sql);
+        // Only CREATE TABLE gets the storage engine; CREATE INDEX must stay as it is.
+        $sql = preg_replace_callback('/CREATE TABLE (\w+) \((.*?)\n\);/s', fn($m) =>
+            'CREATE TABLE ' . $m[1] . ' (' . $m[2] . "\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;", $sql);
     }
     $sql = preg_replace('/--[^\n]*/', '', $sql);
     foreach (array_filter(array_map('trim', explode(';', $sql))) as $stmt) {

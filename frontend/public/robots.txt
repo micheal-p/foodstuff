@@ -11,4 +11,4 @@ Disallow: /notifications
 Disallow: /verify
 Disallow: /api/
 
-Sitemap: https://api.foodstuffng.com/sitemap.xml
+Sitemap: https://foodstuffng.com/sitemap.xml
