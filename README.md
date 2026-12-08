@@ -25,7 +25,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. Test accounts (on your computer only; the live site never gets these, see *Back-office sign-ins*):
 
 | Account | Login | Password |
 |---|---|---|
@@ -72,12 +72,10 @@ for `@`, `www` and `api` pointing to the hosting IP. It can take a few hours to 
 - **MySQL Databases:** create a database and a user, and give the user *All privileges*.
 - Copy `backend/.env.production.example` to `backend/.env` and fill in the blanks: database, `APP_KEY`, Paystack
   keys, mail password. The domain values are already set.
-- Add `ADMIN_PASSWORD=` with a strong password (10+ characters) to `backend/.env`, then in **Terminal** (or SSH):
-  `cd ~/foodstuff/backend && php database/migrate.php --seed`. On the live site this creates only your owner
-  account (`admin@foodstuffng.com`) plus the sample stores and products. There are no test staff, riders or
-  customers, so no known passwords. Remove the sample stores in the admin when your real ones are in.
-  After every update run `php database/migrate.php` again (no `--fresh`: the live site refuses it, so real
-  orders can't be wiped by accident).
+- In **Terminal** (or SSH): `cd ~/foodstuff/backend && php database/migrate.php --seed`. On the live site this
+  adds the sample stores and products, and **no accounts**, so there are no test logins with known passwords.
+  Remove the sample stores in the admin when your real ones are in. After every update run
+  `php database/migrate.php` again (no `--fresh`: the live site refuses it, so real orders can't be wiped).
 - Check it: <https://api.foodstuffng.com/api/config> should show `{"sms":false,"codes_by":"email"}`.
 
 **4. Email (sign-up codes and order updates depend on this).**
@@ -105,8 +103,9 @@ for `@`, `www` and `api` pointing to the hosting IP. It can take a few hours to 
 `foodstuffng.com` as a *Domain* property (it gives you a TXT record to add in the Zone Editor). Then submit the
 sitemap `https://foodstuffng.com/sitemap.xml`.
 
-**9. First staff.** Sign in at <https://foodstuffng.com/signin> as `admin@foodstuffng.com`, change the password,
-then add your team in **Staff & access**. Each person gets an email to set their own password.
+**9. Your sign-ins (your cPanel email addresses).** See *Back-office sign-ins* below. In short, in Terminal:
+`php bin/account.php add owner@foodstuffng.com --role=admin --name="Your name" --phone=0803...`, then open the
+email in Webmail, set your password and sign in at <https://foodstuffng.com/signin>.
 
 **10. Before you announce it:** place one real order with a small amount to check payment, emails, the rider
 app and the delivery code. Have a Nigerian lawyer review the Terms, Privacy Policy (NDPA 2023) and Refund Policy
@@ -291,6 +290,32 @@ you set `SMS_ENABLED=1` (every SMS is ready, including the cancellation one); wh
   Apache also serves `404.html`, `500.html` and `503.html` if PHP itself is down.
 - **Maintenance:** set `MAINTENANCE_MODE=1` in `backend/.env`. Customers see "We're making Foodstuff better";
   staff and riders can still sign in and work, and Paystack payments are still recorded.
+
+## Back-office sign-ins (your own email addresses)
+
+The mailboxes you create in cPanel → Email Accounts can be the usernames for the back office. Run this on the
+server (cPanel → Terminal, inside `~/foodstuff/backend`):
+
+```bash
+php bin/account.php add owner@foodstuffng.com --role=admin --name="Your name" --phone=0803xxxxxxx
+php bin/account.php add support@foodstuffng.com --role=support --name="Support desk"
+php bin/account.php add dispatch@foodstuffng.com --role=dispatch --name="Dispatch desk"
+php bin/account.php add products@foodstuffng.com --role=catalog --name="Products desk"
+php bin/account.php list
+php bin/account.php remove support@foodstuffng.com
+```
+
+- Each address gets a **"set your password"** email. Open it in cPanel → Email Accounts → *Check Email*
+  (Webmail), tap the button, get the 6-digit code by email, choose a password and sign in at `/signin` with the
+  email address.
+- Email not set up yet? Add `--password` to type one in the terminal instead (hidden as you type).
+- **Use a different password from the mailbox's cPanel password.** If one leaks, the other stays safe.
+- **`noreply@foodstuffng.com` is not a sign-in.** It's the address the site sends from, and nobody reads it.
+  Its cPanel password goes in `MAIL_PASSWORD` in `backend/.env`, and the tool refuses to make it a login.
+- Roles: `admin` (owner, can do everything), `catalog` (products & prices), `support`, `dispatch`, `rider`
+  (riders need `--phone`). Once you're signed in as admin, you can add and remove the rest of the team in
+  **Staff & access** too. `remove` takes away back-office access and signs that address out everywhere.
+- The phone is optional for office addresses. Give a real one if customers or riders should be able to call it.
 
 ## Staff, riders and privacy
 

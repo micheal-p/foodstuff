@@ -19,10 +19,6 @@ if (env('APP_ENV') === 'production') {
         fwrite(STDERR, "Refusing --fresh on production: it deletes every order and customer. Run without --fresh to upgrade.\n");
         exit(1);
     }
-    if ($seed && strlen((string) env('ADMIN_PASSWORD', '')) < 10) {
-        fwrite(STDERR, "Set ADMIN_PASSWORD in backend/.env (10+ characters) before seeding the live site.\n");
-        exit(1);
-    }
 }
 
 $sql = file_get_contents(__DIR__ . '/schema.sql');

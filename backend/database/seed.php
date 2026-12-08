@@ -105,11 +105,11 @@ tx(function () use ($t, $img) {
     insert('promo_codes', ['code' => 'WELCOME0', 'kind' => 'free_delivery', 'value' => 0, 'first_order_only' => 1]);
     insert('promo_codes', ['code' => 'GRAINS10', 'kind' => 'percent', 'value' => 10, 'first_order_only' => 0]);
 
+    // On the live site no accounts are made here: add yours with bin/account.php (your own email, your own password).
+    if (env('APP_ENV') !== 'production') {
     $adminPass = env('ADMIN_PASSWORD', 'admin12345');
     insert('users', ['name' => 'Store Owner', 'phone' => '+2348000000001', 'email' => 'admin@foodstuffng.com', 'role' => 'admin',
         'password_hash' => password_hash($adminPass, PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
-    // On the live site only the owner's account is made; staff, riders and customers sign up for real.
-    if (env('APP_ENV') !== 'production') {
     insert('users', ['name' => 'Kemi (Support)', 'phone' => '+2348000000002', 'email' => 'support@foodstuffng.com', 'role' => 'support',
         'password_hash' => password_hash($adminPass, PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
     insert('users', ['name' => 'Musa (Dispatch)', 'phone' => '+2348000000003', 'email' => 'dispatch@foodstuffng.com', 'role' => 'dispatch',
@@ -135,7 +135,7 @@ tx(function () use ($t, $img) {
 });
 
 if (env('APP_ENV') === 'production') {
-    echo "Seeded the stores and products. Sign in as admin@foodstuffng.com with your ADMIN_PASSWORD.\n";
+    echo "Seeded the stores and products. Now add your owner sign-in: php bin/account.php add YOUR-EMAIL --role=admin --name=\"Your name\"\n";
     return;
 }
 echo "Seeded demo data.\n";
