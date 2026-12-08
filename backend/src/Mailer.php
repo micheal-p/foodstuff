@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * Sends email over SMTP, written for Foodstuff (no outside library).
- * Works with the mailbox on your cPanel hosting (e.g. noreply@yourdomain on mail.yourdomain, port 465),
+ * Works with the mailbox on your cPanel hosting (e.g. noreply@foodstuffng.com on mail.foodstuffng.com, port 465),
  * Zoho Mail, Google Workspace, Brevo, Amazon SES... anything that speaks SMTP.
  *   MAIL_DRIVER=smtp   send for real (MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_ENCRYPTION=ssl|tls|none)
  *   MAIL_DRIVER=log    (default) save each email to storage/mail/ to look at, nothing is sent
@@ -20,7 +20,7 @@ final class Mailer
     public static function send(array $m): void
     {
         $to = self::cleanAddress($m['to']);
-        $fromEmail = self::cleanAddress(env('MAIL_FROM', 'noreply@foodstuff.ng'));
+        $fromEmail = self::cleanAddress(env('MAIL_FROM', 'noreply@foodstuffng.com'));
         $raw = self::build($m + ['to' => $to], $fromEmail);
 
         if (env('MAIL_DRIVER', 'log') !== 'smtp') {

@@ -77,7 +77,7 @@ final class WebPush
     public static function jwt(string $aud): string
     {
         $h = self::b64(json_encode(['typ' => 'JWT', 'alg' => 'ES256']));
-        $c = self::b64(json_encode(['aud' => $aud, 'exp' => time() + 12 * 3600, 'sub' => 'mailto:' . env('MAIL_REPLY_TO', env('MAIL_FROM', 'noreply@foodstuff.ng'))]));
+        $c = self::b64(json_encode(['aud' => $aud, 'exp' => time() + 12 * 3600, 'sub' => 'mailto:' . env('MAIL_REPLY_TO', env('MAIL_FROM', 'noreply@foodstuffng.com'))]));
         openssl_sign("$h.$c", $der, self::keys()['pem'], OPENSSL_ALGO_SHA256);
         return "$h.$c." . self::b64(self::derToRaw($der));
     }

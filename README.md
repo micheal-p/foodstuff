@@ -29,9 +29,9 @@ Open http://localhost:5173.
 
 | Account | Login | Password |
 |---|---|---|
-| Admin (owner) | admin@foodstuff.ng | admin12345 (set `ADMIN_PASSWORD` in `.env` before seeding) |
-| Support | support@foodstuff.ng | admin12345 |
-| Demo customer | 0803 412 7788 or demo@foodstuff.ng | password123 |
+| Admin (owner) | admin@foodstuffng.com | admin12345 (set `ADMIN_PASSWORD` in `.env` before seeding) |
+| Support | support@foodstuffng.com | admin12345 |
+| Demo customer | 0803 412 7788 or demo@foodstuffng.com | password123 |
 
 Admin is at **/admin**.
 
@@ -51,27 +51,68 @@ Admin is at **/admin**.
 **Test mode:** with no `PAYSTACK_SECRET_KEY`, payments go to a clearly-labelled test page and the OTP
 code is shown on screen (and written to `backend/storage/app.log`). Set `APP_ENV=production` when live.
 
-## Going live
+## Going live on foodstuffng.com
 
-1. **Paystack:** put your secret and public keys in `backend/.env`. In the Paystack dashboard set the
-   webhook URL to `https://YOUR-API-DOMAIN/api/payments/webhook`.
-2. **SMS (off for now):** everything goes by email instead. To turn SMS on later, set `SMS_ENABLED=1` and add a Termii API key (`TERMII_API_KEY`), or replace `Notify::sms()` with your provider.
-3. **Database:** for MySQL set `DB_DRIVER=mysql` and the `DB_*` values, then run
-   `php database/migrate.php` (add `--seed` for the demo data). Run it again after every update: it upgrades an
-   existing database in place (new tables and columns, old city delivery zones become states) without losing data.
-4. **Backend hosting** (cPanel or any PHP host): point the domain's document root to `backend/public`.
-   `.htaccess` is included for Apache. Make `backend/storage` and `backend/public/uploads` writable.
-   Set `APP_URL`, `FRONTEND_URL` and `CORS_ORIGINS` to your real URLs, and `APP_KEY` to a long random value.
-5. **Frontend:** `cd frontend && VITE_API_URL=https://YOUR-API-DOMAIN npm run build`, then upload
-   `frontend/dist`. Configure the host to serve `index.html` for every path (SPA fallback); on Apache the
-   included `.htaccess` does this and sets caching.
-   If the API and site share a domain, leave `VITE_API_URL` empty and route `/api` + `/uploads` to PHP.
-6. **Google sign-in** (optional): see *Sign in with Google* below.
-7. **Email + background worker:** fill in the `MAIL_*` values (see *Emails & notifications*) and add this cron job
-   in cPanel → Cron Jobs, every minute: `php /home/USER/foodstuff/backend/bin/worker.php >/dev/null 2>&1`.
-8. **First staff:** sign in as the seeded admin, change its password, then add your team in **Staff & access**.
-9. Have a Nigerian lawyer review the Terms, Privacy Policy (NDPA 2023) and Refund Policy in
-   `frontend/src/pages/Legal.jsx`.
+The plan: the shop is **https://foodstuffng.com** (www redirects there) and the PHP API is
+**https://api.foodstuffng.com**. Both run on the same cPanel hosting. The steps below are in order.
+
+**1. Point the domain at your hosting.** At the company you bought the domain from, set the nameservers to the
+ones your host gave you (e.g. `ns1.yourhost.com`, `ns2.yourhost.com`). Or, if you keep DNS there, add `A` records
+for `@`, `www` and `api` pointing to the hosting IP. It can take a few hours to work everywhere.
+
+**2. Add the domain and the API subdomain in cPanel.**
+- **Domains:** add `foodstuffng.com` (if it isn't the main domain) with document root `public_html` (or a folder you choose).
+- **Domains → Create a new domain:** `api.foodstuffng.com` with document root `foodstuff/backend/public`.
+- **SSL/TLS Status → Run AutoSSL** so `foodstuffng.com`, `www.foodstuffng.com`, `api.foodstuffng.com` and
+  `mail.foodstuffng.com` all get free HTTPS certificates. Both `.htaccess` files then force HTTPS.
+- **Select PHP Version:** 8.2 or newer, with `pdo_mysql`, `openssl`, `curl`, `mbstring`, `gd` (or `imagick`).
+
+**3. Upload the backend.** Upload this repository's `backend` folder to `~/foodstuff/backend`, and make
+`backend/storage` and `backend/public/uploads` writable (755 is usually enough on cPanel).
+- **MySQL Databases:** create a database and a user, and give the user *All privileges*.
+- Copy `backend/.env.production.example` to `backend/.env` and fill in the blanks: database, `APP_KEY`, Paystack
+  keys, mail password. The domain values are already set.
+- Add `ADMIN_PASSWORD=` with a strong password (10+ characters) to `backend/.env`, then in **Terminal** (or SSH):
+  `cd ~/foodstuff/backend && php database/migrate.php --seed`. On the live site this creates only your owner
+  account (`admin@foodstuffng.com`) plus the sample stores and products. There are no test staff, riders or
+  customers, so no known passwords. Remove the sample stores in the admin when your real ones are in.
+  After every update run `php database/migrate.php` again (no `--fresh`: the live site refuses it, so real
+  orders can't be wiped by accident).
+- Check it: <https://api.foodstuffng.com/api/config> should show `{"sms":false,"codes_by":"email"}`.
+
+**4. Email (sign-up codes and order updates depend on this).**
+- **Email Accounts:** create `noreply@foodstuffng.com` (the site sends from it; put its password in `MAIL_PASSWORD`)
+  and `hello@foodstuffng.com` (customer replies land here).
+- **Email Deliverability:** click *Repair* / *Install the suggested record* for **SPF** and **DKIM** on foodstuffng.com.
+- **Zone Editor:** add a TXT record named `_dmarc` with value `v=DMARC1; p=none; rua=mailto:hello@foodstuffng.com`
+  (change `p=none` to `p=quarantine` after a few weeks of clean reports).
+- Test: sign up on the live site with your own Gmail. The code should land in the inbox, not spam.
+- **Cron Jobs**, every minute: `php /home/CPANEL-USER/foodstuff/backend/bin/worker.php >/dev/null 2>&1`.
+
+**5. Build and upload the website.** On your computer: `cd frontend && npm ci && npm run build` (it reads
+`frontend/.env.production`, which already points to `https://api.foodstuffng.com`). Upload everything inside
+`frontend/dist`, including the hidden `.htaccess`, into the document root of foodstuffng.com (e.g. `public_html`).
+
+**6. Paystack (live).** In the Paystack dashboard → Settings → API Keys & Webhooks:
+- Webhook URL: `https://api.foodstuffng.com/api/payments/webhook`
+- Callback URL: `https://foodstuffng.com/payment/callback` (the site also sends it with every payment)
+- Put the **live** secret and public keys in `backend/.env`. Paystack asks for your business documents before
+  live payments are switched on.
+
+**7. Google sign-in.** See *Sign in with Google* below. The domain values are already filled in.
+
+**8. Google Search.** In [Google Search Console](https://search.google.com/search-console), add
+`foodstuffng.com` as a *Domain* property (it gives you a TXT record to add in the Zone Editor). Then submit the
+sitemap `https://foodstuffng.com/sitemap.xml`.
+
+**9. First staff.** Sign in at <https://foodstuffng.com/signin> as `admin@foodstuffng.com`, change the password,
+then add your team in **Staff & access**. Each person gets an email to set their own password.
+
+**10. Before you announce it:** place one real order with a small amount to check payment, emails, the rider
+app and the delivery code. Have a Nigerian lawyer review the Terms, Privacy Policy (NDPA 2023) and Refund Policy
+in `frontend/src/pages/Legal.jsx`.
+
+SMS is off (`SMS_ENABLED=0`). To switch it on later, add a Termii API key and set `SMS_ENABLED=1`.
 
 ## What's inside
 
@@ -140,13 +181,14 @@ Set it up with the business Gmail (about 10 minutes, free):
 1. Sign in to <https://console.cloud.google.com> with the business Gmail and create a project, e.g. "Foodstuff".
 2. **APIs & Services → OAuth consent screen** (also called *Google Auth Platform → Branding*): choose
    **External**, app name "Foodstuff", support email, the logo, and links to your home page, `/legal/privacy`
-   and `/legal/terms`. Authorised domain: your domain (e.g. `foodstuff.ng`). Scopes: just the default
+   and `/legal/terms`. Authorised domain: `foodstuffng.com`. Scopes: just the default
    *email*, *profile* and *openid*. Then **Publish app** (Audience → In production) so anyone can use it.
 3. **Credentials → Create credentials → OAuth client ID → Web application.** Under **Authorised JavaScript
-   origins** add every address the site opens on, e.g. `https://foodstuff.ng`, `https://www.foodstuff.ng`
+   origins** add every address the site opens on, `https://foodstuffng.com`, `https://www.foodstuffng.com`
    and, for testing, `http://localhost:5173`. No redirect URIs are needed (we use Google's pop-up).
 4. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`; it is not secret) into
-   `GOOGLE_CLIENT_ID` in `backend/.env` and `VITE_GOOGLE_CLIENT_ID` in `frontend/.env`, then rebuild the frontend.
+   `GOOGLE_CLIENT_ID` in `backend/.env` and `VITE_GOOGLE_CLIENT_ID` in `frontend/.env.production` (and `frontend/.env` for local testing),
+   then rebuild the frontend and upload it again.
    You don't need the client *secret*.
 
 The server checks every Google sign-in itself: Google's signature, that it was made for your Client ID, that it

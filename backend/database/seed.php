@@ -106,20 +106,22 @@ tx(function () use ($t, $img) {
     insert('promo_codes', ['code' => 'GRAINS10', 'kind' => 'percent', 'value' => 10, 'first_order_only' => 0]);
 
     $adminPass = env('ADMIN_PASSWORD', 'admin12345');
-    insert('users', ['name' => 'Store Owner', 'phone' => '+2348000000001', 'email' => 'admin@foodstuff.ng', 'role' => 'admin',
+    insert('users', ['name' => 'Store Owner', 'phone' => '+2348000000001', 'email' => 'admin@foodstuffng.com', 'role' => 'admin',
         'password_hash' => password_hash($adminPass, PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
-    insert('users', ['name' => 'Kemi (Support)', 'phone' => '+2348000000002', 'email' => 'support@foodstuff.ng', 'role' => 'support',
+    // On the live site only the owner's account is made; staff, riders and customers sign up for real.
+    if (env('APP_ENV') !== 'production') {
+    insert('users', ['name' => 'Kemi (Support)', 'phone' => '+2348000000002', 'email' => 'support@foodstuffng.com', 'role' => 'support',
         'password_hash' => password_hash($adminPass, PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
-    insert('users', ['name' => 'Musa (Dispatch)', 'phone' => '+2348000000003', 'email' => 'dispatch@foodstuff.ng', 'role' => 'dispatch',
+    insert('users', ['name' => 'Musa (Dispatch)', 'phone' => '+2348000000003', 'email' => 'dispatch@foodstuffng.com', 'role' => 'dispatch',
         'password_hash' => password_hash($adminPass, PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
-    insert('users', ['name' => 'Ada (Products)', 'phone' => '+2348000000004', 'email' => 'products@foodstuff.ng', 'role' => 'catalog',
+    insert('users', ['name' => 'Ada (Products)', 'phone' => '+2348000000004', 'email' => 'products@foodstuffng.com', 'role' => 'catalog',
         'password_hash' => password_hash($adminPass, PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
     // Rider app sign-in for the first Lagos rider (phone + "rider12345").
     $first = one("SELECT * FROM riders WHERE city = 'Lagos' ORDER BY id LIMIT 1");
-    $rid = insert('users', ['name' => $first['name'], 'phone' => normalize_phone($first['phone']), 'email' => 'rider@foodstuff.ng', 'role' => 'rider', 'whatsapp' => normalize_phone($first['phone']),
+    $rid = insert('users', ['name' => $first['name'], 'phone' => normalize_phone($first['phone']), 'email' => 'rider@foodstuffng.com', 'role' => 'rider', 'whatsapp' => normalize_phone($first['phone']),
         'password_hash' => password_hash('rider12345', PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
     update('riders', ['user_id' => $rid, 'whatsapp' => normalize_phone($first['phone'])], 'id = :id', ['id' => $first['id']]);
-    $demo = insert('users', ['name' => 'Adaeze Okafor', 'phone' => '+2348034127788', 'email' => 'demo@foodstuff.ng', 'state' => 'Lagos', 'city' => 'Lekki', 'whatsapp' => '+2348034127788', 'marketing_email' => 1,
+    $demo = insert('users', ['name' => 'Adaeze Okafor', 'phone' => '+2348034127788', 'email' => 'demo@foodstuffng.com', 'state' => 'Lagos', 'city' => 'Lekki', 'whatsapp' => '+2348034127788', 'marketing_email' => 1,
         'password_hash' => password_hash('password123', PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'wallet_balance' => 3200, 'points' => 1240, 'created_at' => $t]);
     insert('addresses', ['user_id' => $demo, 'label' => 'Home', 'recipient' => 'Adaeze Okafor', 'phone' => '0803 412 7788',
         'line' => '12B Admiralty Way', 'area' => 'Lekki Phase 1', 'city' => 'Lekki', 'state' => 'Lagos', 'landmark' => 'Opposite Mega Plaza',
@@ -129,10 +131,15 @@ tx(function () use ($t, $img) {
     insert('wallet_transactions', ['user_id' => $demo, 'amount' => 3200, 'reason' => 'Refund for ticket #T-311', 'created_at' => $t]);
     Notify::user($demo, 'store', 'Bisi Fresh: new pepper in today', 'Fresh tatashe and ata rodo just arrived from Jos.', '/stall/bisi-fresh-produce', $img('bisi'));
     Notify::user($demo, 'offer', 'Weekend market deal', '10% off grains this weekend with code GRAINS10.', '/market?category=grains');
+    }
 });
 
+if (env('APP_ENV') === 'production') {
+    echo "Seeded the stores and products. Sign in as admin@foodstuffng.com with your ADMIN_PASSWORD.\n";
+    return;
+}
 echo "Seeded demo data.\n";
-echo "  Admin:    admin@foodstuff.ng / " . env('ADMIN_PASSWORD', 'admin12345') . "\n";
-echo "  Customer: 0803 412 7788 (or demo@foodstuff.ng) / password123\n";
-echo "  Staff:    dispatch@foodstuff.ng, products@foodstuff.ng, support@foodstuff.ng / " . env('ADMIN_PASSWORD', 'admin12345') . "\n";
-echo "  Rider:    " . one("SELECT phone FROM users WHERE role = 'rider'")['phone'] . " or rider@foodstuff.ng / rider12345 (opens /rider)\n";
+echo "  Admin:    admin@foodstuffng.com / " . env('ADMIN_PASSWORD', 'admin12345') . "\n";
+echo "  Customer: 0803 412 7788 (or demo@foodstuffng.com) / password123\n";
+echo "  Staff:    dispatch@foodstuffng.com, products@foodstuffng.com, support@foodstuffng.com / " . env('ADMIN_PASSWORD', 'admin12345') . "\n";
+echo "  Rider:    " . one("SELECT phone FROM users WHERE role = 'rider'")['phone'] . " or rider@foodstuffng.com / rider12345 (opens /rider)\n";

@@ -77,7 +77,7 @@ function Footer() {
         <div><h5>Shop</h5><ul><li><Link to="/market">Marketplace</Link></li><li><Link to="/stores">All stores</Link></li><li><Link to="/market?sort=price">Best prices</Link></li><li><Link to="/saved">Saved stores</Link></li></ul></div>
         <div><h5>Help</h5><ul><li><Link to="/track">Track an order</Link></li><li><Link to="/support">Help &amp; support</Link></li><li><Link to="/support/new">Open a ticket</Link></li><li><Link to="/legal/delivery">Delivery areas</Link></li></ul></div>
         <div><h5>Legal</h5><ul><li><Link to="/legal/terms">Terms &amp; Conditions</Link></li><li><Link to="/legal/privacy">Privacy Policy</Link></li><li><Link to="/legal/refunds">Refund Policy</Link></li></ul></div>
-        <div><h5>Contact</h5><ul><li>hello@foodstuff.ng</li><li>0700-FOODSTUFF</li><li>Mon–Sat, 7am – 10pm</li></ul></div>
+        <div><h5>Contact</h5><ul><li><a href="mailto:hello@foodstuffng.com">hello@foodstuffng.com</a></li><li>0700-FOODSTUFF</li><li>Mon–Sat, 7am – 10pm</li></ul></div>
         <div className="col g8" style={{ gridColumn: '1 / -1', maxWidth: 460 }}><h5>Deals in your inbox</h5><span className="t13" style={{ opacity: .8 }}>Weekend deals, new stores and holiday greetings. About one email a week. Unsubscribe any time.</span><NewsletterForm dark /></div>
       </div>
     </footer>

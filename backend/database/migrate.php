@@ -13,6 +13,18 @@ $fresh = in_array('--fresh', $argv, true);
 $seed = in_array('--seed', $argv, true);
 $mysql = env('DB_DRIVER', 'sqlite') === 'mysql';
 
+// Safety on the live site: never wipe real orders by accident, and never create accounts with test passwords.
+if (env('APP_ENV') === 'production') {
+    if ($fresh && !in_array('--i-know-this-deletes-everything', $argv, true)) {
+        fwrite(STDERR, "Refusing --fresh on production: it deletes every order and customer. Run without --fresh to upgrade.\n");
+        exit(1);
+    }
+    if ($seed && strlen((string) env('ADMIN_PASSWORD', '')) < 10) {
+        fwrite(STDERR, "Set ADMIN_PASSWORD in backend/.env (10+ characters) before seeding the live site.\n");
+        exit(1);
+    }
+}
+
 $sql = file_get_contents(__DIR__ . '/schema.sql');
 preg_match_all('/CREATE TABLE (\w+)/', $sql, $m);
 $tables = $m[1];
@@ -107,7 +119,9 @@ function upgrade(string $sql, bool $mysql): void
 }
 
 if ($seed) {
-    require __DIR__ . '/seed.php';
+    try { $hasUsers = (bool) one('SELECT id FROM users LIMIT 1'); } catch (Throwable) { $hasUsers = false; }
+    if ($hasUsers) echo "Already seeded (there are accounts), skipping --seed.\n";
+    else require __DIR__ . '/seed.php';
 }
 
 // Fast-loading WebP copies of every product and store photo (only makes the missing ones).

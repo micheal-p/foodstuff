@@ -44,7 +44,7 @@ final class Paystack
         if (!self::enabled()) {
             return ['authorization_url' => $callback . '?reference=' . urlencode($reference) . '&test=1', 'reference' => $reference, 'test_mode' => true];
         }
-        $email = $user['email'] ?: (preg_replace('/\D/', '', $user['phone']) . '@customers.foodstuff.ng');
+        $email = $user['email'] ?: (preg_replace('/\D/', '', $user['phone']) . '@customers.foodstuffng.com');
         $data = self::call('POST', '/transaction/initialize', [
             'email' => $email,
             'amount' => $order['total'] * 100,          // kobo
