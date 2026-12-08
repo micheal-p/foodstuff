@@ -10,7 +10,7 @@
 #   FTP_PASSWORD  the FTP password from the Beak panel
 #   CRON_KEY      optional: the same value as CRON_KEY in the server's .env (applies database updates after a deploy)
 #
-# Only changed files are sent (the first run sends everything). It never touches the server's .env, storage/
+# Every deploy sends the current files (a few MB). It never deletes anything or touches the server's .env, storage/
 # (database files, logs, mail) or photos uploaded through the admin.
 name: Deploy to Beak
 
@@ -83,40 +83,27 @@ jobs:
           rm -rf deploy-web/uploads/products deploy-web/uploads/tickets
           ls -la deploy-web | head -30
 
-      - name: Upload the backend
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps           # encrypted; if Beak refuses it, change to: ftp
-          security: loose
-          local-dir: ./backend/
-          server-dir: ${{ env.BACKEND_DIR }}
-          state-name: .ftp-deploy-backend.json
-          exclude: |
-            **/.git*
-            **/.git*/**
-            .env
-            .env.bak
-            storage/**
-            public/**
-            **/*.sqlite*
-
-      - name: Upload the website
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftps
-          security: loose
-          local-dir: ./deploy-web/
-          server-dir: ${{ env.WEB_DIR }}
-          state-name: .ftp-deploy-web.json
-          exclude: |
-            **/.git*
-            **/.git*/**
+      - name: Upload the backend and the website
+        # lftp over encrypted FTP (Beak needs TLS session reuse on file transfers, which lftp supports).
+        # Never deletes anything on the server: .env, storage/ and photos uploaded in the admin stay as they are.
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lftp >/dev/null
+          lftp --env-password -u "$FTP_USERNAME" "$FTP_SERVER" <<LFTP
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ssl:verify-certificate no
+          set net:timeout 30
+          set net:max-retries 3
+          set net:reconnect-interval-base 5
+          set cmd:fail-exit true
+          mirror --reverse --parallel=4 --verbose=1 -x '^\.env$' -x '^\.env\.bak$' -x '^storage/' -x '^public/' -x '\.sqlite' backend/ ${BACKEND_DIR}
+          mirror --reverse --parallel=4 --verbose=1 deploy-web/ ${WEB_DIR}
+          bye
+          LFTP
 
       - name: Apply database updates
         env:
