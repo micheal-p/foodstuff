@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bike, ChevronLeft, ChevronRight, ImagePlus, Pencil, Plus, Search, Send, Ticket, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Bike, ChevronLeft, ChevronRight, ImagePlus, Lock, MapPin, MessageCircle, Phone, Pencil, Plus, Search, Send, Ticket, Trash2, X } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, Field, Spinner, Empty } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { ContactButtons } from '../components/Contact';
 import { api, naira, timeAgo, clock, dateLabel } from '../lib/api';
 
 const statusPill = (s) => ({ delivered: 'green', on_the_way: 'dark', paid: 'latte', packing: 'warn', awaiting_rider: 'red', pending_payment: 'latte', cancelled: 'red' }[s] || 'latte');
@@ -14,7 +15,7 @@ function Head({ title, sub, right }) {
 
 /* ================= Dashboard (A01) ================= */
 export function Dashboard() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const { data, error, reload } = useApi('/admin/dashboard');
   if (error) return <ErrorBox error={error} retry={reload} />;
   if (!data) return <PageLoader />;
@@ -23,7 +24,7 @@ export function Dashboard() {
   return (
     <>
       <Head title={`Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${user.name.split(' ')[0]}`} sub={`Here’s how the market is doing today, ${dateLabel(new Date().toISOString())}`}
-        right={user.role === 'admin' && <Link to="/admin/products/new" className="btn primary sm"><Plus size={16} />Add product</Link>} />
+        right={can('products.edit') && <Link to="/admin/products/new" className="btn primary sm"><Plus size={16} />Add product</Link>} />
       <div className="kpis">
         <div className="kpi"><span className="t13 muted">Revenue today</span><b className="big">{naira(data.revenue_today)}</b><span className={`t13 w5 ${data.revenue_change_pct >= 0 ? 'leaf' : 'danger'}`}>{data.revenue_change_pct === null ? 'First sales today' : `${data.revenue_change_pct >= 0 ? '+' : ''}${data.revenue_change_pct}% vs yesterday`}</span></div>
         <div className="kpi"><span className="t13 muted">Paid orders today</span><b className="big">{data.orders_today}</b><Link to="/admin/orders?status=to_pack" className="t13 w5 warn">{data.awaiting_rider} need a rider</Link></div>
@@ -92,7 +93,7 @@ export function Products() {
   const setP = (k, v) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); setParams(n, { replace: true }); };
   return (
     <>
-      <Head title="Products" sub={data ? `${data.products.length} products` : ''} right={user.role === 'admin' && <Link to="/admin/products/new" className="btn primary sm"><Plus size={16} />Add product</Link>} />
+      <Head title="Products" sub={data ? `${data.products.length} products` : ''} right={can('products.edit') && <Link to="/admin/products/new" className="btn primary sm"><Plus size={16} />Add product</Link>} />
       <div className="row g10 wrap">
         {[['', 'All'], ['live', 'In stock'], ['low_stock', 'Low stock'], ['sold_out', 'Sold out'], ['draft', 'Drafts']].map(([k, l]) => <button key={k} className={`chip ${state === k ? 'on' : ''}`} onClick={() => setP('state', k)}>{l}</button>)}
         <span className="grow" />
@@ -344,12 +345,8 @@ function OrderPanel({ id, onChange, onClose }) {
   return (
     <div className="kpi g14" style={{ position: 'sticky', top: 20 }}>
       <div className="row between"><b className="t18">#{o.ref}</b><span className="row g8"><span className={`pill ${statusPill(o.status)}`}>{o.status_label}</span><button aria-label="Close" onClick={onClose}><X size={18} /></button></span></div>
-      <span className="t13 muted lh">{o.customer?.name} · {o.customer?.phone}
-        {o.address.for_other && <><br /><b className="coffee">Receiver: {o.address.recipient} · {o.address.phone}</b> (ordered for someone else)</>}
-        <br />{o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}{o.address.landmark ? ` · ${o.address.landmark}` : ''}
-        {o.address.instructions && <><br /><b className="coffee">Rider note:</b> {o.address.instructions}</>}
-        {o.address.lat != null && <><br /><a className="leaf w6" href={`https://www.google.com/maps/dir/?api=1&destination=${o.address.lat},${o.address.lng}`} target="_blank" rel="noreferrer">Open pin in Google Maps →</a></>}
-        <br />{o.delivery_slot} · If sold out: <b>{{ swap: 'swap store', refund: 'refund', call: 'call first' }[o.substitution]}</b></span>
+      <ContactBlock o={o} onReveal={(reason) => act('reveal', { reason })} busy={busy} />
+      <span className="t13 muted lh">{o.delivery_slot} · If sold out: <b>{{ swap: 'swap store', refund: 'refund', call: 'call first' }[o.substitution]}</b></span>
       <div className="divider" />
       {o.groups.map((g) => (
         <div key={g.stall.id} className="col g6">
@@ -358,7 +355,7 @@ function OrderPanel({ id, onChange, onClose }) {
         </div>
       ))}
       <div className="row between"><span className="muted t14">Total</span><b>{naira(o.total)} · {paid ? <span className="leaf">Paid</span> : <span className="danger">Unpaid</span>}</b></div>
-      {paid && o.status !== 'delivered' && o.status !== 'cancelled' && (
+      {data.can_dispatch && paid && o.status !== 'delivered' && o.status !== 'cancelled' && (
         <>
           <div className="divider" />
           {['paid'].includes(o.status) && <button className="btn soft block" disabled={busy} onClick={() => act('status', { status: 'packing' })}>Mark as packing</button>}
@@ -366,7 +363,7 @@ function OrderPanel({ id, onChange, onClose }) {
           {o.status !== 'on_the_way' && (
             <>
               <b className="t14">Assign dispatch rider</b>
-              {data.riders.slice(0, 5).map((r) => (
+              {data.riders.map((r) => (
                 <button key={r.id} className={`option ${rider === r.id ? 'on' : ''}`} onClick={() => setRider(r.id)}>
                   <span className={`radio ${rider === r.id ? 'on' : ''}`} />
                   <span style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--latte)', color: 'var(--brown)', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}><Bike size={16} /></span>
@@ -376,12 +373,13 @@ function OrderPanel({ id, onChange, onClose }) {
               ))}
               <Field label="Dispatch number" icon={Ticket} value={dispatch} onChange={(e) => setDispatch(e.target.value)} />
               <button className="btn primary block" disabled={busy || !rider} onClick={() => act('assign', { rider_id: rider, dispatch_no: dispatch })}>{busy && <Spinner />}Assign rider &amp; notify customer</button>
-              <span className="t12 muted lh">The customer gets an SMS and an in-app notification with the rider’s name, phone, bike number and dispatch number.</span>
+              <span className="t12 muted lh">The customer gets an SMS, an email and a phone notification with the rider’s name, phone, WhatsApp, bike number and dispatch number. The rider gets the delivery in the rider app.</span>
             </>
           )}
           {o.status === 'on_the_way' && (
             <>
-              <div className="notice"><Bike size={18} /><span className="t13">{o.rider?.name} · {o.rider?.bike_plate} · <b>{o.dispatch_no}</b><br />Delivery code: <b>{o.delivery_code}</b></span></div>
+              <div className="notice"><Bike size={18} /><span className="t13 grow">{o.rider?.name} · {o.rider?.bike_plate} · <b>{o.dispatch_no}</b><br />Delivery code: <b>{o.delivery_code}</b></span></div>
+              {o.rider && <ContactButtons phone={o.rider.phone} whatsapp={o.rider.whatsapp_link} label="rider" />}
               <button className="btn green block" disabled={busy} onClick={() => act('status', { status: 'delivered' })}>Mark as delivered</button>
             </>
           )}
@@ -392,6 +390,44 @@ function OrderPanel({ id, onChange, onClose }) {
       <div className="divider" />
       <b className="t14">History</b>
       {o.events.map((e, i) => <span key={i} className="t12 muted">{clock(e.at)} {dateLabel(e.at)} — <b className="coffee">{e.label}</b>{e.note ? ` · ${e.note}` : ''}</span>)}
+    </div>
+  );
+}
+
+/**
+ * The customer's contact details. Dispatch and admins see them while the order is being delivered;
+ * otherwise they're hidden, and showing them needs a reason (written to the activity log).
+ */
+function ContactBlock({ o, onReveal, busy }) {
+  const [asking, setAsking] = useState(false);
+  const [reason, setReason] = useState('');
+  const a = o.address;
+  return (
+    <div className="col g8">
+      <span className="t13 muted lh">
+        <b className="coffee">{o.customer?.name}</b> · {o.customer?.phone}
+        {a.for_other && <><br /><b className="coffee">Receiver: {a.recipient} · {a.phone}</b> (ordered for someone else)</>}
+        <br />{a.line}{a.area ? `, ${a.area}` : ''}, {a.city}{a.state ? `, ${a.state}` : ''}{a.landmark ? ` · ${a.landmark}` : ''}
+        {a.instructions && <><br /><b className="coffee">Rider note:</b> {a.instructions}</>}
+      </span>
+      {!o.contact_hidden && (
+        <div className="row g8 wrap">
+          <ContactButtons phone={a.phone} whatsapp={a.whatsapp_link} label="customer" />
+          {a.map_link && <a className="btn soft sm" href={a.map_link} target="_blank" rel="noreferrer"><MapPin size={15} />Directions</a>}
+        </div>
+      )}
+      {o.contact_hidden && (
+        <div className="notice col g8" style={{ alignItems: 'stretch' }}>
+          <span className="t12 row g6"><Lock size={14} />Phone and house are hidden to protect the customer.{o.can_reveal ? ' You can show them for a reason; it is logged.' : ''}</span>
+          {o.can_reveal && !asking && <button className="btn soft sm" onClick={() => setAsking(true)}>Show contact details</button>}
+          {asking && (
+            <form className="col g8" onSubmit={(e) => { e.preventDefault(); onReveal(reason); }}>
+              <Field label="Why do you need them?" name="reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Customer asked us to call back about a refund" />
+              <button className="btn primary sm" disabled={busy || reason.trim().length < 3}>Show</button>
+            </form>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -487,39 +523,6 @@ export function AdminStalls() {
   );
 }
 
-export function AdminRiders() {
-  const { data, error } = useApi('/admin/riders');
-  return (
-    <>
-      <Head title="Dispatch riders" />
-      <ErrorBox error={error} />
-      <div className="tablewrap">{!data ? <PageLoader /> : (
-        <table className="stack"><thead><tr><th>Rider</th><th>Phone</th><th>Bike</th><th>City</th><th>Rating</th><th className="num">Active</th><th className="num">Delivered</th></tr></thead>
-          <tbody>{data.riders.map((r) => (
-            <tr key={r.id}><td className="w6">{r.name}</td><td>{r.phone}</td><td>{r.bike_plate}</td><td>{r.city}</td><td>★ {r.rating}</td><td className="num">{r.active_orders}</td><td className="num">{r.deliveries}</td></tr>
-          ))}</tbody></table>
-      )}</div>
-    </>
-  );
-}
-
-export function AdminCustomers() {
-  const { data, error } = useApi('/admin/customers');
-  return (
-    <>
-      <Head title="Customers" />
-      <ErrorBox error={error} />
-      <div className="tablewrap">{!data ? <PageLoader /> : (
-        <table className="stack"><thead><tr><th>Name</th><th>Phone</th><th>City</th><th className="num">Orders</th><th className="num">Spent</th><th className="num">Wallet</th><th>Joined</th></tr></thead>
-          <tbody>{data.customers.map((c) => (
-            <tr key={c.id}><td className="w6">{c.name}</td><td>{c.phone}</td><td className="muted">{c.city || '—'}</td><td className="num">{c.orders}</td><td className="num">{naira(c.spent)}</td><td className="num">{naira(c.wallet_balance)}</td><td className="muted">{dateLabel(c.created_at)}</td></tr>
-          ))}</tbody></table>
-      )}</div>
-    </>
-  );
-}
-
-
 /* ================= Seasonal design ================= */
 const SEASON_DESC = {
   christmas: 'Santa cap on the logo, snowy Christmas greeting',
@@ -532,11 +535,11 @@ const SEASON_DESC = {
 const fmtDay = (d) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
 export function AdminSeasons() {
-  const { user } = useAuth();
+  const { can } = useAuth();
   const { data, error, reload } = useApi('/admin/seasons');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
-  if (user.role !== 'admin') return <Empty title="Admins only" text="Ask an admin to change the seasonal design." />;
+  if (!can('seasons')) return <Empty title="Admins only" text="Ask an admin to change the seasonal design." />;
   if (error) return <ErrorBox error={error} retry={reload} />;
   if (!data) return <PageLoader />;
   const s = data.settings;
@@ -557,6 +560,11 @@ export function AdminSeasons() {
           <div className="col g4 grow"><b className="t16">Automatic seasonal designs</b><span className="t13 muted">{status}</span></div>
           <button className={`toggle ${s.mode !== 'off' ? 'on' : ''}`} role="switch" aria-checked={s.mode !== 'off'} aria-label="Automatic seasonal designs" disabled={busy}
             onClick={() => save({ mode: s.mode === 'off' ? 'auto' : 'off', force: null })} />
+        </div>
+        <div className="row g14">
+          <div className="col g4 grow"><b className="t16">Email a greeting when a season starts</b><span className="t13 muted">Subscribers get one email and phone notification (e.g. “Merry Christmas”), once per season, after 9am. Not when you “show now” by hand.</span></div>
+          <button className={`toggle ${data.greetings ? 'on' : ''}`} role="switch" aria-checked={data.greetings} aria-label="Email a greeting when a season starts" disabled={busy}
+            onClick={() => save({ greetings: !data.greetings })} />
         </div>
         {s.mode === 'force' && <div className="row g10"><span className="t13 grow">A season is being shown by hand.</span><button className="btn sm soft" disabled={busy} onClick={() => save({ mode: 'auto', force: null })}>Back to automatic</button></div>}
       </div>
@@ -589,10 +597,10 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const stLabel = (s) => (s === 'FCT' ? 'Abuja (FCT)' : s);
 
 export function AdminDelivery() {
-  const { user } = useAuth();
+  const { can } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'surge' ? 'surge' : 'prices';
-  if (user.role !== 'admin') return <Empty title="Admins only" text="Ask an admin to change delivery prices." />;
+  if (!can('delivery.prices')) return <Empty title="Admins only" text="Ask an admin to change delivery prices." />;
   return (
     <>
       <Head title="Delivery prices" sub="You set what delivery costs from each store to each area. Customers pay your price, plus any surge that’s running." />

@@ -67,7 +67,10 @@ code is shown on screen (and written to `backend/storage/app.log`). Set `APP_ENV
    included `.htaccess` does this and sets caching.
    If the API and site share a domain, leave `VITE_API_URL` empty and route `/api` + `/uploads` to PHP.
 6. **Google sign-in** (optional): see *Sign in with Google* below.
-7. Have a Nigerian lawyer review the Terms, Privacy Policy (NDPA 2023) and Refund Policy in
+7. **Email + background worker:** fill in the `MAIL_*` values (see *Emails & notifications*) and add this cron job
+   in cPanel → Cron Jobs, every minute: `php /home/USER/foodstuff/backend/bin/worker.php >/dev/null 2>&1`.
+8. **First staff:** sign in as the seeded admin, change its password, then add your team in **Staff & access**.
+9. Have a Nigerian lawyer review the Terms, Privacy Policy (NDPA 2023) and Refund Policy in
    `frontend/src/pages/Legal.jsx`.
 
 ## What's inside
@@ -191,6 +194,51 @@ when the moon is sighted a day early), then **Back to automatic**. Receipts alwa
 - This is a single-page app: Google renders JavaScript, so pages are indexed, but WhatsApp/Facebook link
   previews only see the tags in `index.html`. For per-product link previews, add server-side rendering
   or a prerender service later.
+
+## Emails & notifications
+
+Everything goes through one queue (`outbox` table). It is retried with back-off if a server is down, and sent by
+`bin/worker.php` (cron, every minute) plus a few right after each request.
+
+| Event | In app | Phone notification | Email | SMS |
+| --- | --- | --- | --- | --- |
+| Sign-up | ✓ welcome | | ✓ welcome | code |
+| Order paid | ✓ | ✓ | ✓ confirmation | |
+| Rider assigned | ✓ | ✓ | ✓ rider name, phone, WhatsApp, bike, dispatch no. | ✓ |
+| Rider picked up / outside | ✓ | ✓ | | outside only |
+| Delivered (rider enters the code, or dispatch marks it) | ✓ customer + admin + dispatch | ✓ | ✓ | |
+| Password changed / account deleted | | | ✓ | ✓ (deleted) |
+| Holiday greeting (Seasonal design → switch on) | ✓ | ✓ if they allowed deals | ✓ subscribers | |
+| Admin message (Messages to customers) | ✓ | ✓ if allowed | ✓ subscribers | ✓ opted-in |
+
+- **Email** uses our own SMTP client (`src/Mailer.php`), TLS only, with escaped templates (`src/Emails.php`).
+  Every marketing email has an unsubscribe link and the one-click `List-Unsubscribe` header Gmail and Yahoo require.
+  Tip: in cPanel turn on SPF, DKIM and add a DMARC record (Email Deliverability) so mail lands in the inbox.
+- **Phone notifications** are Web Push (free; Android, Chrome, Edge, Firefox, and iPhone after *Add to Home Screen*).
+  Customers turn them on from the order page or **Account → Notification settings**; we only ask after a tap.
+- **Subscribe / unsubscribe:** footer sign-up with a confirmation email (double opt-in), one-click unsubscribe links,
+  and per-channel switches in Notification settings. Order updates are always sent.
+- **WhatsApp:** free chat buttons (wa.me) for customers, riders and staff. Sign-up asks once, with “this number is on
+  WhatsApp” ticked by default. Automatic WhatsApp messages need the paid WhatsApp Business API and aren't used.
+
+## Staff, riders and privacy
+
+Only an **admin** (the owner) adds staff and chooses their job in **Staff & access**. They get an SMS/email link to
+set their own password; nobody sends passwords.
+
+| Job | Can |
+| --- | --- |
+| Owner / admin | Everything: staff, riders, prices, delivery prices, seasons, messages, activity log |
+| Products & prices | Add products, change prices and stock, upload photos (each price change is logged) |
+| Customer support | Tickets, orders, customers (details hidden until “Show” with a reason) |
+| Dispatch | Pack orders, assign riders, mark delivered; sees the address while an order is active |
+| Rider | Only the rider app at `/rider`: their deliveries, call / WhatsApp / directions, picked up, arrived, delivered with the customer's code |
+
+- Customer phone numbers, emails and addresses are masked in the dashboard. Showing them needs a reason and is written
+  to the **Activity log** (who, when, why). Full delivery details are only visible while an order is being delivered.
+- Security: prepared SQL everywhere (no injection), column allow-lists, escaped output in React and emails (no
+  cross-site scripting), strict Content-Security-Policy on the site and API, no script execution in `uploads/`,
+  rate limits on sign-in, codes and sign-ups, login lock-out, signed links for unsubscribe, HSTS on https.
 
 ## API overview
 

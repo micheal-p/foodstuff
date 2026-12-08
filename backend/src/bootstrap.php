@@ -81,6 +81,7 @@ function all(string $sql, array $params = []): array
 
 function insert(string $table, array $data): int
 {
+    safe_columns($table, $data);
     $cols = array_keys($data);
     $sql = sprintf('INSERT INTO %s (%s) VALUES (%s)', $table, implode(',', $cols),
         implode(',', array_map(fn($c) => ":$c", $cols)));
@@ -88,8 +89,15 @@ function insert(string $table, array $data): int
     return (int) db()->lastInsertId();
 }
 
+/** Table / column names come from our code, never from a request: refuse anything that isn't a plain name. */
+function safe_columns(string $table, array $data): void
+{
+    foreach ([$table, ...array_keys($data)] as $n) if (!is_string($n) || !preg_match('/^[a-z_][a-z0-9_]*$/', $n)) throw new InvalidArgumentException("Bad column name");
+}
+
 function update(string $table, array $data, string $where, array $params = []): void
 {
+    safe_columns($table, $data);
     $set = implode(',', array_map(fn($c) => "$c = :set_$c", array_keys($data)));
     $bind = [];
     foreach ($data as $k => $v) $bind["set_$k"] = $v;
@@ -267,6 +275,13 @@ require __DIR__ . '/Delivery.php';
 require __DIR__ . '/Auth.php';
 require __DIR__ . '/Google.php';
 require __DIR__ . '/Notify.php';
+require __DIR__ . '/Mailer.php';
+require __DIR__ . '/Emails.php';
+require __DIR__ . '/WebPush.php';
+require __DIR__ . '/Outbox.php';
+require __DIR__ . '/Subs.php';
+require __DIR__ . '/Privacy.php';
+require __DIR__ . '/Greetings.php';
 require __DIR__ . '/Paystack.php';
 require __DIR__ . '/Orders.php';
 foreach (glob(__DIR__ . '/Controllers/*.php') as $f) require $f;

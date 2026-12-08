@@ -21,7 +21,20 @@ function AuthFrame({ children, back = true }) {
   );
 }
 
-const nextOf = (state) => state?.next || '/';
+const nextOf = (state, user) => state?.next || (user?.role === 'rider' ? '/rider' : '/');
+
+/** "This number is on WhatsApp" (ticked by default) + unticked opt-ins for deals. Nobody types a number twice. */
+function ContactPrefs({ v, set, errors, hasEmail = true }) {
+  return (
+    <div className="col g10">
+      <Checkbox checked={v.whatsapp_same} onChange={(c) => set({ whatsapp_same: c })}>This phone number is on WhatsApp</Checkbox>
+      {!v.whatsapp_same && <Field label="WhatsApp number" name="whatsapp" icon={MessageCircle} type="tel" placeholder="0803 000 0000" value={v.whatsapp} onChange={(e) => set({ whatsapp: e.target.value })} error={errors.whatsapp} />}
+      {hasEmail && <Checkbox checked={v.marketing} onChange={(c) => set({ marketing: c })}>Email me deals, new stores and holiday greetings (unsubscribe any time)</Checkbox>}
+      <Checkbox checked={v.marketing_sms} onChange={(c) => set({ marketing_sms: c })}>Text me the big deals by SMS (reply STOP any time)</Checkbox>
+    </div>
+  );
+}
+const PREFS = { whatsapp_same: true, whatsapp: '', marketing: false, marketing_sms: false };
 
 /** Continue with Google: signs existing customers in; new ones add their phone number next. */
 function useGoogleSignIn(state) {
@@ -35,7 +48,7 @@ function useGoogleSignIn(state) {
       const r = await api('/auth/google', { method: 'POST', body: { credential } });
       if (r.needs_phone) { nav('/signup', { state: { ...state, google: { token: r.signup_token, name: r.name, email: r.email } } }); return; }
       signIn(r.token, r.user);
-      nav(r.user.phone_verified ? nextOf(state) : '/verify', { replace: true, state: { next: nextOf(state) } });
+      nav(r.user.phone_verified ? nextOf(state, r.user) : '/verify', { replace: true, state: { next: nextOf(state, r.user) } });
     } catch (e) { setError(e.message); setBusy(false); }
   };
   return { go, error, busy };
@@ -83,14 +96,14 @@ export function SignIn() {
   const [show, setShow] = useState(false);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  if (user) return <Navigate to={nextOf(state)} replace />;
+  if (user) return <Navigate to={nextOf(state, user)} replace />;
 
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
     try {
       const r = await api('/auth/login', { method: 'POST', body: form });
       signIn(r.token, r.user);
-      nav(r.user.phone_verified ? nextOf(state) : '/verify', { replace: true, state: { next: nextOf(state) } });
+      nav(r.user.phone_verified ? nextOf(state, r.user) : '/verify', { replace: true, state: { next: nextOf(state, r.user) } });
     } catch (err) { setError(err.message); setBusy(false); }
   };
 
@@ -127,6 +140,7 @@ export function SignUp() {
   const L = useLocationPick();
   const [form, setForm] = useState({ name: pre.name || '', phone: pre.phone || '', email: '', password: '', city: pre.city || '', state: pre.state || L.state });
   const [terms, setTerms] = useState(false);
+  const [prefs, setPrefs] = useState(PREFS);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -139,7 +153,7 @@ export function SignUp() {
     if (!terms) { setErrors({ accept_terms: 'Please accept the terms to continue.' }); return; }
     setBusy(true);
     try {
-      const r = await api('/auth/register', { method: 'POST', body: { ...form, accept_terms: true } });
+      const r = await api('/auth/register', { method: 'POST', body: { ...form, ...prefs, accept_terms: true } });
       signIn(r.token, r.user);
       nav('/verify', { replace: true, state: { next: nextOf(state), devOtp: r.dev_otp } });
     } catch (err) { setError(err.message); setErrors(err.errors || {}); setBusy(false); }
@@ -163,6 +177,7 @@ export function SignUp() {
         </Field>
         <Field label="City / town (optional)" name="city" list="signup-areas" placeholder={form.state === 'Lagos' ? 'e.g. Ikeja' : 'City or town'} value={form.city} onChange={set('city')} error={errors.city} autoComplete="address-level2" />
         <AreaList id="signup-areas" state={form.state} />
+        <ContactPrefs v={prefs} set={(p) => setPrefs({ ...prefs, ...p })} errors={errors} hasEmail={!!form.email.trim()} />
         <Checkbox checked={terms} onChange={(v) => { setTerms(v); setErrors({ ...errors, accept_terms: null }); }}>
           I agree to the <Link to="/legal/terms" className="w6" target="_blank">Terms &amp; Conditions</Link>, <Link to="/legal/refunds" className="w6" target="_blank">Refund Policy</Link> and <Link to="/legal/privacy" className="w6" target="_blank">Privacy Policy</Link>, and I am 18 or older.
         </Checkbox>
@@ -184,6 +199,7 @@ function GoogleFinish({ state }) {
   const [phone, setPhone] = useState('');
   const [region, setRegion] = useState(L.state);
   const [terms, setTerms] = useState(false);
+  const [prefs, setPrefs] = useState(PREFS);
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -193,7 +209,7 @@ function GoogleFinish({ state }) {
     if (!terms) { setErrors({ accept_terms: 'Please accept the terms to continue.' }); return; }
     setBusy(true);
     try {
-      const r = await api('/auth/google/complete', { method: 'POST', body: { signup_token: g.token, phone, state: region, accept_terms: true } });
+      const r = await api('/auth/google/complete', { method: 'POST', body: { signup_token: g.token, phone, state: region, ...prefs, accept_terms: true } });
       signIn(r.token, r.user);
       nav('/verify', { replace: true, state: { next: nextOf(state), devOtp: r.dev_otp } });
     } catch (err) { setError(err.message); setErrors(err.errors || {}); setBusy(false); }
@@ -212,6 +228,7 @@ function GoogleFinish({ state }) {
         <Field label="State" icon={MapPin} error={errors.state}>
           <StateSelect value={region} onChange={(e) => setRegion(e.target.value)} aria-label="State" />
         </Field>
+        <ContactPrefs v={prefs} set={(p) => setPrefs({ ...prefs, ...p })} errors={errors} />
         <Checkbox checked={terms} onChange={(v) => { setTerms(v); setErrors({ ...errors, accept_terms: null }); }}>
           I agree to the <Link to="/legal/terms" className="w6" target="_blank">Terms &amp; Conditions</Link>, <Link to="/legal/refunds" className="w6" target="_blank">Refund Policy</Link> and <Link to="/legal/privacy" className="w6" target="_blank">Privacy Policy</Link>, and I am 18 or older.
         </Checkbox>
@@ -266,7 +283,7 @@ export function Verify() {
   const submit = async (e) => {
     e?.preventDefault(); if (code.length !== 6) return;
     setBusy(true); setError(null);
-    try { const r = await api('/auth/otp/verify', { method: 'POST', body: { code } }); setUser(r.user); nav(nextOf(state), { replace: true }); }
+    try { const r = await api('/auth/otp/verify', { method: 'POST', body: { code } }); setUser(r.user); nav(nextOf(state, r.user), { replace: true }); }
     catch (err) { setError(err.message); setBusy(false); setCode(''); }
   };
   const resend = async () => {
@@ -310,7 +327,7 @@ export function ForgotPassword() {
   };
   const reset = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
-    try { const r = await api('/auth/password/reset', { method: 'POST', body: { phone, code, password } }); signIn(r.token, r.user); nav('/', { replace: true }); }
+    try { const r = await api('/auth/password/reset', { method: 'POST', body: { phone, code, password } }); signIn(r.token, r.user); nav(nextOf(null, r.user), { replace: true }); }
     catch (err) { setError(err.message); setBusy(false); }
   };
 

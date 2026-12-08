@@ -6,6 +6,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { Logo } from '../components/ui';
 import { api, naira, clock, dateLabel } from '../lib/api';
+import { PushPrompt } from './Subscriptions';
 
 const pillFor = (s) => ({ delivered: 'green', on_the_way: 'dark', paid: 'latte', packing: 'warn', awaiting_rider: 'warn', pending_payment: 'red', cancelled: 'red' }[s] || 'latte');
 
@@ -188,7 +189,7 @@ export function OrderTrack() {
                   <span className="t12 w6 coffee">Dispatch no. {o.dispatch_no}</span>
                 </div>
                 <a href={`tel:${o.rider.phone}`} className="ibtn" style={{ background: 'var(--leaf)', border: 0, color: '#fff' }} aria-label={`Call ${o.rider.name} on ${o.rider.phone}`}><Phone size={18} /></a>
-                <Link to="/support/new" state={{ order_ref: o.ref }} className="ibtn" aria-label="Message support"><MessageCircle size={18} /></Link>
+                {o.rider.whatsapp_link && <a href={o.rider.whatsapp_link} target="_blank" rel="noreferrer" className="ibtn" style={{ background: '#E7F8EE', border: 0, color: '#128C4A' }} aria-label={`WhatsApp ${o.rider.name}`}><MessageCircle size={18} /></a>}
               </div>
             ) : o.payment_status === 'paid' && (
               <div className="notice"><Bike size={20} className="coffee" /><span className="t13 coffee lh">A rider will be assigned when your order is packed. You’ll get an SMS with their name, phone and dispatch number.</span></div>
@@ -196,7 +197,9 @@ export function OrderTrack() {
             {o.delivery_code && o.status !== 'delivered' && (
               <div className="row between box pad"><span className="t14">Delivery code — show it to the rider</span><b className="t20 leaf" style={{ letterSpacing: '.2em' }}>{o.delivery_code}</b></div>
             )}
+            {['paid', 'packing', 'awaiting_rider', 'on_the_way'].includes(o.status) && <PushPrompt />}
             <Timeline o={o} />
+            <Link to="/support/new" state={{ order_ref: o.ref }} className="btn soft block"><Headset size={18} />Get help with this order</Link>
           </div>
           <div className="card col g14 pad-lg">
             <b className="t16 row g8"><Receipt size={18} />Order summary</b>
@@ -220,7 +223,6 @@ export function OrderTrack() {
             <span className="t13 muted lh"><b className="coffee">Deliver to:</b> {o.address.recipient}, {o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}{o.address.landmark ? ` (${o.address.landmark})` : ''} · {o.delivery_slot}{o.address.for_other ? <><br /><b className="coffee">For:</b> {o.address.recipient} · {o.address.phone}{o.address.notify_recipient ? ' (we text them the code)' : ''}</> : null}{o.address.instructions ? <><br /><b className="coffee">Rider note:</b> {o.address.instructions}</> : null}</span>
             {o.payment_status === 'paid' && <Link to={`/orders/${o.ref}/receipt`} className="btn primary block"><Receipt size={18} />View & download receipt</Link>}
             <button className="btn soft block" onClick={() => again.run(o.ref)} disabled={again.busy === o.ref}>{again.busy ? <Spinner dark /> : <RotateCcw size={18} />}Buy these again</button>
-            <Link to="/support/new" state={{ order_ref: o.ref }} className="btn outline block">Report a problem</Link>
           </div>
         </div>
       </div>

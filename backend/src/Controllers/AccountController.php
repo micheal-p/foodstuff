@@ -10,7 +10,14 @@ final class AccountController
         if (!empty($d['state']) && !Locations::isState($d['state'])) abort(422, 'Choose a valid state.', ['state' => 'Invalid']);
         $email = isset($d['email']) ? strtolower($d['email']) : null;
         if ($email && one('SELECT id FROM users WHERE email = ? AND id <> ?', [$email, $u['id']])) abort(422, 'This email is used by another account.', ['email' => 'Taken']);
-        update('users', ['name' => $d['name'], 'email' => $email, 'city' => $d['city'] ?? null, 'state' => $d['state'] ?? null], 'id = :id', ['id' => $u['id']]);
+        $wa = trim((string) input('whatsapp', ''));
+        if (input('whatsapp_same', false) || $wa === '') $wa = $u['phone'];
+        elseif (!preg_match('/^\+?[0-9 ]{10,16}$/', $wa)) abort(422, 'Enter a valid WhatsApp number.', ['whatsapp' => 'Invalid number']);
+        else $wa = normalize_phone($wa);
+        // A new email address isn't confirmed for deals: they opt in again from Notifications.
+        $marketing = $email === $u['email'] ? (int) $u['marketing_email'] : 0;
+        update('users', ['name' => $d['name'], 'email' => $email, 'whatsapp' => $wa, 'marketing_email' => $marketing,
+            'city' => $d['city'] ?? null, 'state' => $d['state'] ?? null], 'id = :id', ['id' => $u['id']]);
         return ['user' => Auth::publicUser(one('SELECT * FROM users WHERE id = ?', [$u['id']]))];
     }
 

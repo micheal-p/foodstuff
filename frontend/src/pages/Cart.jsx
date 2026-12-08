@@ -73,8 +73,10 @@ export default function Cart() {
     return (
       <>
         <MHead title="My basket" back={false} />
-        <WHead title="My basket" />
-        <Empty icon={ShoppingBasket} title="Your basket is empty" text="Add rice, pepper, palm oil and more from trusted stores." action={<Link to="/market" className="btn primary">Go to the market</Link>} />
+        <div className="page">
+          <WHead title="My basket" />
+          <Empty icon={ShoppingBasket} title="Your basket is empty" text="Add rice, pepper, palm oil and more from trusted stores." action={<Link to="/market" className="btn primary">Go to the market</Link>} />
+        </div>
       </>
     );
   }

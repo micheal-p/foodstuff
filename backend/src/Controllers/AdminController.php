@@ -8,7 +8,7 @@ final class AdminController
     /* ---------- dashboard ---------- */
     public static function dashboard(): array
     {
-        Auth::requireStaff();
+        Auth::requirePerm('dashboard');
         $today = date('Y-m-d');
         $paidToday = one("SELECT COALESCE(SUM(total),0) s, COUNT(*) c FROM orders WHERE payment_status = 'paid' AND paid_at >= ?", [$today]);
         $yesterday = one("SELECT COALESCE(SUM(total),0) s FROM orders WHERE payment_status = 'paid' AND paid_at >= ? AND paid_at < ?",
@@ -42,7 +42,7 @@ final class AdminController
     /** Every area a store delivers to, with distance, a suggested price, and the admin's price. */
     public static function deliveryPrices(): array
     {
-        Auth::requireStaff(['admin']);
+        Auth::requirePerm('delivery.prices');
         $stores = all('SELECT id, name, short_name, city, market, lat, lng FROM stalls WHERE active = 1 ORDER BY id');
         if (!$stores) return ['stores' => [], 'store' => null, 'states' => []];
         $sid = (int) input('stall_id', $stores[0]['id']);
@@ -71,7 +71,7 @@ final class AdminController
     /** Save prices for one store and state: [{area, fee}], fee empty = remove (use the suggestion). area '*' = rest of the state. */
     public static function saveDeliveryPrices(): array
     {
-        Auth::requireStaff(['admin']);
+        Auth::requirePerm('delivery.prices');
         $sid = (int) input('stall_id');
         one('SELECT id FROM stalls WHERE id = ?', [$sid]) ?? abort(404, 'Store not found.');
         $state = (string) input('state');
@@ -95,7 +95,7 @@ final class AdminController
 
     public static function surges(): array
     {
-        Auth::requireStaff(['admin']);
+        Auth::requirePerm('delivery.prices');
         $rows = all('SELECT * FROM delivery_surges ORDER BY active DESC, id DESC');
         return ['settings' => Delivery::settings(), 'surges' => array_map(fn($r) => [
             'id' => (int) $r['id'], 'name' => $r['name'], 'percent' => (int) $r['percent'], 'amount' => (int) $r['amount'],
@@ -108,7 +108,7 @@ final class AdminController
 
     public static function saveSurge(?string $id = null): array
     {
-        Auth::requireStaff(['admin']);
+        Auth::requirePerm('delivery.prices');
         $name = trim((string) input('name', ''));
         if (mb_strlen($name) < 2) abort(422, 'Give the surge a name, e.g. Rain or Friday evening.', ['name' => 'Required']);
         $pct = (int) input('percent', 0); $amt = (int) input('amount', 0);
@@ -134,21 +134,21 @@ final class AdminController
 
     public static function toggleSurge(string $id): array
     {
-        Auth::requireStaff(['admin']);
+        Auth::requirePerm('delivery.prices');
         q('UPDATE delivery_surges SET active = 1 - active WHERE id = ?', [(int) $id]);
         return self::surges();
     }
 
     public static function deleteSurge(string $id): array
     {
-        Auth::requireStaff(['admin']);
+        Auth::requirePerm('delivery.prices');
         q('DELETE FROM delivery_surges WHERE id = ?', [(int) $id]);
         return self::surges();
     }
 
     public static function saveDeliverySettings(): array
     {
-        Auth::requireStaff(['admin']);
+        Auth::requirePerm('delivery.prices');
         Delivery::saveSettings(['max_surge_percent' => input('max_surge_percent', 100)]);
         return self::surges();
     }
@@ -156,25 +156,26 @@ final class AdminController
     /* ---------- seasonal designs ---------- */
     public static function seasons(): array
     {
-        Auth::requireStaff(['admin']);
-        return ['settings' => Seasons::settings(), 'seasons' => Seasons::calendar(), 'current' => Seasons::current()];
+        Auth::requirePerm('seasons');
+        return ['settings' => Seasons::settings(), 'seasons' => Seasons::calendar(), 'current' => Seasons::current(), 'greetings' => Greetings::enabled()];
     }
 
     public static function saveSeasons(): array
     {
-        Auth::requireStaff(['admin']);
+        Auth::requirePerm('seasons');
         $mode = (string) input('mode', 'auto');
         if (!in_array($mode, ['auto', 'off', 'force'], true)) abort(422, 'Choose automatic, off, or a season to show now.');
         $force = input('force');
         if ($mode === 'force' && !isset(Seasons::LIST[$force])) abort(422, 'Choose the season to show.');
         $disabled = array_values(array_intersect(array_keys(Seasons::LIST), (array) input('disabled', [])));
         Seasons::save(['mode' => $mode, 'force' => $mode === 'force' ? $force : null, 'disabled' => $disabled]);
+        if (input('greetings') !== null) Greetings::setEnabled((bool) input('greetings'));
         return self::seasons();
     }
 
     public static function counts(): array
     {
-        Auth::requireStaff();
+        Auth::requirePerm('dashboard');
         return [
             'orders' => (int) one("SELECT COUNT(*) c FROM orders WHERE status IN ('paid','packing','awaiting_rider')")['c'],
             'tickets' => (int) one("SELECT COUNT(*) c FROM tickets WHERE status <> 'resolved'")['c'],
@@ -184,7 +185,7 @@ final class AdminController
     /* ---------- products ---------- */
     public static function products(): array
     {
-        Auth::requireStaff();
+        Auth::requirePerm('products.view');
         $where = ['1=1']; $params = [];
         if ($q = trim((string) input('q', ''))) { $where[] = 'LOWER(p.name) LIKE ?'; $params[] = '%' . mb_strtolower($q) . '%'; }
         if ($s = input('stall')) { $where[] = 'p.stall_id = ?'; $params[] = (int) $s; }
@@ -209,7 +210,7 @@ final class AdminController
 
     public static function product(string $id): array
     {
-        Auth::requireStaff();
+        Auth::requirePerm('products.view');
         $p = one('SELECT * FROM products WHERE id = ?', [(int) $id]) ?? abort(404, 'Product not found.');
         $p['variants'] = all('SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort, id', [$p['id']]);
         $p['images'] = array_map(fn($i) => ['path' => $i['path'], 'url' => img_url($i['path'])],
@@ -219,7 +220,7 @@ final class AdminController
 
     public static function saveProduct(?string $id = null): array
     {
-        Auth::requireStaff(['admin']);
+        $staff = Auth::requirePerm('products.edit');
         $d = validate([
             'name' => 'required,min:2,max:160', 'stall_id' => 'required,int', 'category_id' => 'int',
             'description' => 'max:4000', 'origin' => 'max:160', 'ships_from' => 'max:160',
@@ -243,6 +244,7 @@ final class AdminController
             'delivery_zones' => implode(',', array_values(array_filter(array_map('strval', (array) input('delivery_zones', [])), [Locations::class, 'isState']))),
             'image' => $images[0] ?? null,
         ];
+        $oldPrices = $id ? array_column(all('SELECT measure, price FROM product_variants WHERE product_id = ?', [(int) $id]), 'price', 'measure') : [];
         $pid = tx(function () use ($id, $data, $variants, $images) {
             if ($id) {
                 one('SELECT id FROM products WHERE id = ?', [(int) $id]) ?? abort(404, 'Product not found.');
@@ -276,6 +278,14 @@ final class AdminController
             }
             return $pid;
         });
+        // Price history in the activity log: who changed what, from how much to how much.
+        $changes = [];
+        foreach ($variants as $v) {
+            $m = trim($v['measure']); $new = (int) $v['price'];
+            if (!isset($oldPrices[$m])) $changes[] = "$m ₦" . number_format($new);
+            elseif ((int) $oldPrices[$m] !== $new) $changes[] = "$m ₦" . number_format((int) $oldPrices[$m]) . ' → ₦' . number_format($new);
+        }
+        Privacy::audit($staff, 'product_saved', $data['name'], $changes ? 'Prices: ' . implode(', ', $changes) : ($id ? 'Details changed' : 'Added'));
         return self::product((string) $pid);
     }
 
@@ -290,7 +300,7 @@ final class AdminController
 
     public static function deleteProduct(string $id): array
     {
-        Auth::requireStaff(['admin']);
+        Auth::requirePerm('products.edit');
         if (one('SELECT id FROM order_items WHERE product_id = ? LIMIT 1', [(int) $id])) {
             update('products', ['status' => 'draft'], 'id = :id', ['id' => (int) $id]);
             return ['ok' => true, 'archived' => true];
@@ -304,7 +314,7 @@ final class AdminController
 
     public static function upload(): array
     {
-        Auth::requireStaff(['admin']);
+        Auth::requirePerm('products.edit');
         $path = SupportController::upload('file', 'products') ?? abort(422, 'Choose a photo to upload.');
         Images::variants($path);
         return ['path' => $path, 'url' => img_url($path)];
@@ -316,7 +326,7 @@ final class AdminController
         $a = json_decode($o['address_json'], true);
         $user = one('SELECT name, phone FROM users WHERE id = ?', [$o['user_id']]);
         $stalls = all('SELECT DISTINCT s.short_name, s.image FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$o['id']]);
-        return ['id' => (int) $o['id'], 'ref' => $o['ref'], 'customer' => $user['name'] ?? '—', 'customer_phone' => $user['phone'] ?? null,
+        return ['id' => (int) $o['id'], 'ref' => $o['ref'], 'customer' => $user['name'] ?? '—', 'customer_phone' => Privacy::phone($user['phone'] ?? null),
             'area' => trim(($a['area'] ?? '') . ', ' . ($a['city'] ?? ''), ', '),
             'stalls' => array_map(fn($s) => ['short_name' => $s['short_name'], 'image' => img_url($s['image'])], $stalls),
             'total' => (int) $o['total'], 'status' => $o['status'], 'status_label' => Orders::STATUS_LABELS[$o['status']] ?? $o['status'],
@@ -326,7 +336,7 @@ final class AdminController
 
     public static function orders(): array
     {
-        Auth::requireStaff();
+        Auth::requirePerm('orders.view');
         $where = '1=1'; $params = [];
         $status = input('status');
         if ($status === 'to_pack') $where = "o.status IN ('paid','packing')";
@@ -339,18 +349,50 @@ final class AdminController
         return ['orders' => array_map([self::class, 'orderRow'], $rows), 'counts' => $counts];
     }
 
-    public static function order(string $id): array
+    public const ACTIVE = ['paid', 'packing', 'awaiting_rider', 'on_the_way'];
+
+    /** Dispatch and admins see the customer's phone and house while the order is being delivered; otherwise it's hidden. */
+    public static function canSeeContact(array $staff, array $o): bool
     {
-        Auth::requireStaff();
+        return in_array($staff['role'], ['admin', 'dispatch'], true) && in_array($o['status'], self::ACTIVE, true);
+    }
+
+    public static function order(string $id, bool $reveal = false): array
+    {
+        $staff = Auth::requirePerm('orders.view');
         $o = one('SELECT * FROM orders WHERE id = ?', [(int) $id]) ?? abort(404, 'Order not found.');
-        $user = one('SELECT name, phone, email FROM users WHERE id = ?', [$o['user_id']]);
+        $user = one('SELECT name, phone, email, whatsapp FROM users WHERE id = ?', [$o['user_id']]);
         $a = json_decode($o['address_json'], true);
         $riders = all('SELECT r.*, (SELECT COUNT(*) FROM orders x WHERE x.rider_id = r.id AND x.status = \'on_the_way\') busy
             FROM riders r WHERE r.active = 1 ORDER BY (r.city = ?) DESC, busy, r.rating DESC', [$a['city'] ?? '']);
-        return ['order' => Orders::present($o) + ['customer' => $user, 'rider_id' => $o['rider_id']],
+        $out = Orders::present($o) + ['rider_id' => $o['rider_id']];
+        $full = $reveal || self::canSeeContact($staff, $o);
+        if ($full) {
+            $hi = "Hi {$a['recipient']}, it's Foodstuff about your order #{$o['ref']}.";
+            $out['customer'] = $user + ['whatsapp_link' => Notify::wa($user['whatsapp'] ?: $user['phone'], "Hi {$user['name']}, it's Foodstuff about your order #{$o['ref']}.")];
+            $out['address']['whatsapp_link'] = Notify::wa($a['whatsapp'] ?? $a['phone'] ?? null, $hi);
+            $out['address']['map_link'] = isset($a['lat']) ? "https://www.google.com/maps/dir/?api=1&destination={$a['lat']},{$a['lng']}" : null;
+        } else {
+            $out['customer'] = ['name' => $user['name'], 'phone' => Privacy::phone($user['phone']), 'email' => Privacy::email($user['email'])];
+            $out['address'] = Privacy::address($a);
+        }
+        $out['contact_hidden'] = !$full;
+        $out['can_reveal'] = !$full && Auth::can($staff, 'pii.reveal');
+        return ['order' => $out,
             'riders' => array_map(fn($r) => ['id' => (int) $r['id'], 'name' => $r['name'], 'phone' => $r['phone'], 'bike_plate' => $r['bike_plate'],
                 'city' => $r['city'], 'rating' => (float) $r['rating'], 'busy' => (int) $r['busy'] > 0], $riders),
-            'next_dispatch_no' => self::nextDispatchNo($a['city'] ?? 'Lagos')];
+            'next_dispatch_no' => self::nextDispatchNo($a['city'] ?? 'Lagos'),
+            'can_dispatch' => Auth::can($staff, 'orders.dispatch')];
+    }
+
+    /** Show hidden customer details for one order (support calling a customer back). Needs a reason; logged. */
+    public static function revealOrder(string $id): array
+    {
+        $staff = Auth::requirePerm('pii.reveal');
+        $d = validate(['reason' => 'required,min:3,max:200']);
+        $o = one('SELECT ref FROM orders WHERE id = ?', [(int) $id]) ?? abort(404, 'Order not found.');
+        Privacy::audit($staff, 'reveal_order_contact', "order #{$o['ref']}", $d['reason']);
+        return self::order($id, true);
     }
 
     private static function nextDispatchNo(string $city): string
@@ -363,9 +405,10 @@ final class AdminController
 
     public static function assignRider(string $id): array
     {
-        Auth::requireStaff();
+        $staff = Auth::requirePerm('orders.dispatch');
         $o = one('SELECT * FROM orders WHERE id = ?', [(int) $id]) ?? abort(404, 'Order not found.');
         if ($o['payment_status'] !== 'paid') abort(422, 'This order has not been paid yet.');
+        if (!in_array($o['status'], self::ACTIVE, true)) abort(422, 'This order is already ' . (Orders::STATUS_LABELS[$o['status']] ?? $o['status']) . '.');
         $d = validate(['rider_id' => 'required,int', 'dispatch_no' => 'max:40']);
         $r = one('SELECT * FROM riders WHERE id = ? AND active = 1', [$d['rider_id']]) ?? abort(422, 'Choose a rider.');
         $a = json_decode($o['address_json'], true);
@@ -373,21 +416,29 @@ final class AdminController
         update('orders', ['rider_id' => $r['id'], 'dispatch_no' => $dispatch, 'status' => 'on_the_way'], 'id = :id', ['id' => $o['id']]);
         if (!one("SELECT id FROM order_events WHERE order_id = ? AND status = 'awaiting_rider'", [$o['id']])) Orders::event((int) $o['id'], 'awaiting_rider', 'Packed and ready');
         Orders::event((int) $o['id'], 'on_the_way', "Rider {$r['name']} · $dispatch");
-        Notify::user((int) $o['user_id'], 'order', 'Your rider is on the way',
-            "{$r['name']} ({$r['bike_plate']}) is bringing order #{$o['ref']}. Keep code {$o['delivery_code']} ready.", "/orders/{$o['ref']}");
-        $u = one('SELECT phone FROM users WHERE id = ?', [$o['user_id']]);
-        Notify::sms($u['phone'], "Foodstuff: {$r['name']} ({$r['phone']}, bike {$r['bike_plate']}) is delivering #{$o['ref']}. Dispatch no. $dispatch. Your code: {$o['delivery_code']}.");
+        $u = one('SELECT * FROM users WHERE id = ?', [$o['user_id']]);
+        $riderWa = Notify::wa($r['whatsapp'] ?: $r['phone']);
+        $line = "{$r['name']} (bike {$r['bike_plate']}) is bringing order #{$o['ref']}. Dispatch no. $dispatch. Call {$r['phone']} or WhatsApp $riderWa. Keep code {$o['delivery_code']} ready.";
+        Notify::user((int) $o['user_id'], 'order', 'Your rider is on the way', $line, "/orders/{$o['ref']}", null, Emails::orderUpdate($u, 'Your rider is on the way', $line, $o['ref']));
+        Notify::sms($u['phone'], "Foodstuff: {$r['name']} ({$r['phone']}, bike {$r['bike_plate']}) is delivering #{$o['ref']}. Dispatch no. $dispatch. Your code: {$o['delivery_code']}. WhatsApp: $riderWa");
         if (!empty($a['for_other']) && !empty($a['phone']) && normalize_phone($a['phone']) !== $u['phone']) {
-            Notify::sms(normalize_phone($a['phone']), "Foodstuff: {$r['name']} ({$r['phone']}) is on the way with your order #{$o['ref']}. Code for the rider: {$o['delivery_code']}.");
+            Notify::sms(normalize_phone($a['phone']), "Foodstuff: {$r['name']} ({$r['phone']}) is on the way with your order #{$o['ref']}. Code for the rider: {$o['delivery_code']}. WhatsApp: $riderWa");
         }
+        // The rider: in the rider app, and by SMS (with the customer's WhatsApp link).
+        $custWa = Notify::wa($a['whatsapp'] ?? $a['phone'] ?? $u['phone'], "Hi, I'm {$r['name']}, your Foodstuff rider with order #{$o['ref']}.");
+        if ($r['user_id']) Notify::user((int) $r['user_id'], 'order', "New delivery #{$o['ref']}", "To {$a['recipient']}, " . trim(($a['area'] ?? '') . ', ' . $a['city'], ', ') . ". Dispatch no. $dispatch.", '/rider');
+        Notify::sms($r['phone'], "Foodstuff delivery #{$o['ref']} ($dispatch): {$a['recipient']}, {$a['phone']}, {$a['line']}, " . trim(($a['area'] ?? '') . ' ' . $a['city']) . ". WhatsApp: $custWa. Open the rider app: " . Emails::site('/rider'));
+        Privacy::audit($staff, 'assign_rider', "order #{$o['ref']}", $r['name']);
         return self::order($id);
     }
 
     public static function setStatus(string $id): array
     {
-        Auth::requireStaff();
+        $staff = Auth::requirePerm('orders.dispatch');
         $o = one('SELECT * FROM orders WHERE id = ?', [(int) $id]) ?? abort(404, 'Order not found.');
         $d = validate(['status' => 'required,in:packing|awaiting_rider|on_the_way|delivered|cancelled']);
+        if (in_array($o['status'], ['delivered', 'cancelled'], true) && $d['status'] !== $o['status']) abort(422, 'This order is finished and can’t be changed.');
+        if ($d['status'] === 'delivered') { Orders::delivered($o, 'Marked delivered by ' . $staff['name']); Privacy::audit($staff, 'order_status', "order #{$o['ref']}", 'delivered'); return self::order($id); }
         if ($o['payment_status'] !== 'paid' && $d['status'] !== 'cancelled') abort(422, 'This order has not been paid yet.');
         $extra = $d['status'] === 'delivered' ? ['delivered_at' => now()] : [];
         update('orders', ['status' => $d['status']] + $extra, 'id = :id', ['id' => $o['id']]);
@@ -395,7 +446,9 @@ final class AdminController
         $msg = ['packing' => ['Your order is being packed', 'Your basket is being packed and quality checked.'],
             'delivered' => ['Order delivered', "Order #{$o['ref']} was delivered. Enjoy your food!"],
             'cancelled' => ['Order cancelled', "Order #{$o['ref']} was cancelled. Any payment will be refunded to your wallet."]][$d['status']] ?? null;
-        if ($msg) Notify::user((int) $o['user_id'], 'order', $msg[0], $msg[1], "/orders/{$o['ref']}");
+        if ($msg) Notify::user((int) $o['user_id'], 'order', $msg[0], $msg[1], "/orders/{$o['ref']}", null,
+            $d['status'] === 'cancelled' ? Emails::orderUpdate(one('SELECT * FROM users WHERE id = ?', [$o['user_id']]), $msg[0], $msg[1], $o['ref']) : null);
+        Privacy::audit($staff, 'order_status', "order #{$o['ref']}", $d['status']);
         if ($d['status'] === 'cancelled' && $o['payment_status'] === 'paid') self::refundToWallet($o, (int) $o['total'], "Refund for cancelled #{$o['ref']}");
         return self::order($id);
     }
@@ -411,7 +464,7 @@ final class AdminController
     /* ---------- support ---------- */
     public static function tickets(): array
     {
-        Auth::requireStaff();
+        Auth::requirePerm('tickets');
         $where = '1=1'; $params = [];
         if ($s = input('status')) { $where = 'status = ?'; $params[] = $s; }
         $rows = all("SELECT t.*, u.name customer FROM tickets t JOIN users u ON u.id = t.user_id WHERE $where ORDER BY (t.status = 'resolved'), t.updated_at DESC LIMIT 100", $params);
@@ -420,7 +473,7 @@ final class AdminController
 
     public static function ticket(string $id): array
     {
-        Auth::requireStaff();
+        Auth::requirePerm('tickets');
         $t = one('SELECT t.*, u.name customer, u.phone customer_phone FROM tickets t JOIN users u ON u.id = t.user_id WHERE t.id = ?', [(int) $id]) ?? abort(404, 'Ticket not found.');
         $order = $t['order_id'] ? one('SELECT * FROM orders WHERE id = ?', [$t['order_id']]) : null;
         $assignee = $t['assignee_id'] ? one('SELECT name FROM users WHERE id = ?', [$t['assignee_id']]) : null;
@@ -431,7 +484,7 @@ final class AdminController
 
     public static function replyTicket(string $id): array
     {
-        $staff = Auth::requireStaff();
+        $staff = Auth::requirePerm('tickets');
         $t = one('SELECT * FROM tickets WHERE id = ?', [(int) $id]) ?? abort(404, 'Ticket not found.');
         $body = trim((string) input('message', ''));
         if ($body === '') abort(422, 'Type a reply.');
@@ -444,7 +497,7 @@ final class AdminController
 
     public static function resolveTicket(string $id): array
     {
-        Auth::requireStaff();
+        Auth::requirePerm('tickets');
         $t = one('SELECT * FROM tickets WHERE id = ?', [(int) $id]) ?? abort(404, 'Ticket not found.');
         $refund = (int) input('refund', 0);
         if ($refund > 0) {
@@ -461,7 +514,7 @@ final class AdminController
     /* ---------- reference data ---------- */
     public static function stalls(): array
     {
-        Auth::requireStaff();
+        Auth::requirePerm('stores.view');
         return ['stalls' => array_map(fn($s) => CatalogController::stall($s) + [
             'products_count' => (int) one('SELECT COUNT(*) c FROM products WHERE stall_id = ?', [$s['id']])['c']],
             all('SELECT * FROM stalls ORDER BY name'))];
@@ -469,16 +522,28 @@ final class AdminController
 
     public static function customers(): array
     {
-        Auth::requireStaff();
-        return ['customers' => all("SELECT u.id, u.name, u.phone, u.email, u.city, u.created_at, u.wallet_balance,
+        Auth::requirePerm('customers.view');
+        $rows = all("SELECT u.id, u.name, u.phone, u.email, u.city, u.state, u.created_at, u.wallet_balance, u.marketing_email,
             (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id AND o.payment_status = 'paid') orders,
             (SELECT COALESCE(SUM(total),0) FROM orders o WHERE o.user_id = u.id AND o.payment_status = 'paid') spent
-            FROM users u WHERE u.role = 'customer' ORDER BY u.id DESC LIMIT 200")];
+            FROM users u WHERE u.role = 'customer' AND u.phone NOT LIKE 'deleted-%' ORDER BY u.id DESC LIMIT 200");
+        // Phone numbers and emails are hidden in the list; "Show" reveals one and is logged.
+        return ['customers' => array_map(fn($c) => ['phone' => Privacy::phone($c['phone']), 'email' => Privacy::email($c['email'])] + $c, $rows)];
+    }
+
+    public static function revealCustomer(string $id): array
+    {
+        $staff = Auth::requirePerm('pii.reveal');
+        if (!Auth::can($staff, 'customers.view')) abort(403, 'You do not have access to this area.');
+        $d = validate(['reason' => 'required,min:3,max:200']);
+        $c = one("SELECT id, name, phone, email, whatsapp FROM users WHERE id = ? AND role = 'customer'", [(int) $id]) ?? abort(404, 'Customer not found.');
+        Privacy::audit($staff, 'reveal_customer_contact', "customer #{$c['id']} {$c['name']}", $d['reason']);
+        return ['customer' => $c + ['whatsapp_link' => Notify::wa($c['whatsapp'] ?: $c['phone'])]];
     }
 
     public static function riders(): array
     {
-        Auth::requireStaff();
+        Auth::requirePerm('riders.view');
         return ['riders' => all("SELECT r.*, (SELECT COUNT(*) FROM orders o WHERE o.rider_id = r.id AND o.status = 'delivered') deliveries,
             (SELECT COUNT(*) FROM orders o WHERE o.rider_id = r.id AND o.status = 'on_the_way') active_orders FROM riders r ORDER BY r.name")];
     }

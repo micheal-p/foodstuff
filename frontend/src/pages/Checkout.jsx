@@ -34,7 +34,7 @@ export default function Checkout() {
   const [addr, setAddr] = useState({ ...emptyAddr, state: L.served ? L.state : 'Lagos', area: L.served ? L.area : '', ...draftAddress(draft.address) });
   // Chowdeck-style: the order can be for someone else, at their place; they get the code and tracking link by SMS.
   const [forOther, setForOther] = useState(!!draft.recipient?.for_other);
-  const [other, setOther] = useState({ name: '', phone: '', notify: true, ...(draft.recipient || {}) });
+  const [other, setOther] = useState({ name: '', phone: '', whatsapp: '', wa_same: true, notify: true, ...(draft.recipient || {}) });
   const [addresses, setAddresses] = useState(null);
   const [addressId, setAddressId] = useState(draft.address_id || null);
   const [newAddr, setNewAddr] = useState(false);
@@ -81,6 +81,7 @@ export default function Checkout() {
     if (forOther) {
       if (other.name.trim().length < 2) e.other_name = 'Who is receiving it?';
       if (!/^\+?[0-9 ]{10,16}$/.test(other.phone.trim())) e.other_phone = 'Enter their phone number.';
+      if (!other.wa_same && !/^\+?[0-9 ]{10,16}$/.test((other.whatsapp || '').trim())) e.other_whatsapp = 'Enter their WhatsApp number, or tick “same number”.';
     }
     setErrors(e);
     return !Object.keys(e).length;
@@ -100,7 +101,7 @@ export default function Checkout() {
         body: {
           items: cart.payload, promo_code: promo || null, delivery_slot: slot, substitution: sub, payment_method: method,
           ...(usingSaved ? { address_id: addressId } : { address: addr, save_address: !forOther }),
-          recipient: forOther ? { for_other: true, name: other.name, phone: other.phone, notify: other.notify } : null,
+          recipient: forOther ? { for_other: true, name: other.name, phone: other.phone, whatsapp: other.wa_same ? '' : other.whatsapp, notify: other.notify } : null,
           expected_delivery_fee: quote?.delivery_fee,
         },
       });
@@ -154,6 +155,8 @@ export default function Checkout() {
             <Field label="Their name" name="other_name" value={other.name} onChange={setO('name')} error={errors.other_name} placeholder="e.g. Mummy Tolu" />
             <Field label="Their phone number" name="other_phone" type="tel" value={other.phone} onChange={setO('phone')} error={errors.other_phone} placeholder="0803 000 0000" />
           </div>
+          <Checkbox checked={other.wa_same} onChange={(v) => setOther((o) => ({ ...o, wa_same: v }))}>Their number is on WhatsApp</Checkbox>
+          {!other.wa_same && <Field label="Their WhatsApp number" name="other_whatsapp" type="tel" value={other.whatsapp} onChange={setO('whatsapp')} error={errors.other_whatsapp} placeholder="0803 000 0000" />}
           <Checkbox checked={other.notify} onChange={(v) => setOther((o) => ({ ...o, notify: v }))}>Text them the delivery code and tracking link</Checkbox>
         </div>
       )}

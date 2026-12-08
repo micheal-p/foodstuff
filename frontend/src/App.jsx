@@ -26,6 +26,9 @@ const loaders = {
   track: () => import('./pages/Track'),
   adminLayout: () => import('./admin/AdminLayout'),
   admin: () => import('./admin/AdminPages'),
+  team: () => import('./admin/TeamPages'),
+  rider: () => import('./pages/Rider'),
+  subs: () => import('./pages/Subscriptions'),
 };
 const Stall = pick(loaders.stall, 'default');
 const Stalls = pick(loaders.stall, 'Stalls');
@@ -41,8 +44,12 @@ const [SupportList, NewTicket, TicketChat] = ['SupportList', 'NewTicket', 'Ticke
 const Legal = pick(loaders.legal, 'default');
 const Track = pick(loaders.track, 'default');
 const AdminLayout = pick(loaders.adminLayout, 'default');
-const [Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminRiders, AdminCustomers, AdminSeasons, AdminDelivery] =
-  ['Dashboard', 'Products', 'ProductEdit', 'AdminOrders', 'AdminTickets', 'AdminStalls', 'AdminRiders', 'AdminCustomers', 'AdminSeasons', 'AdminDelivery'].map((n) => pick(loaders.admin, n));
+const Rider = pick(loaders.rider, 'default');
+const [NotificationSettings, Unsubscribe, ConfirmSubscribe] = ['NotificationSettings', 'Unsubscribe', 'ConfirmSubscribe'].map((n) => pick(loaders.subs, n));
+const [Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminSeasons, AdminDelivery] =
+  ['Dashboard', 'Products', 'ProductEdit', 'AdminOrders', 'AdminTickets', 'AdminStalls', 'AdminSeasons', 'AdminDelivery'].map((n) => pick(loaders.admin, n));
+const [AdminRiders, AdminCustomers, AdminStaff, AdminMessages, AdminAudit] =
+  ['AdminRiders', 'AdminCustomers', 'AdminStaff', 'AdminMessages', 'AdminAudit'].map((n) => pick(loaders.team, n));
 
 /** Once the first page has loaded, fetch the screens shoppers open next. */
 function WarmUp() {
@@ -85,6 +92,14 @@ function FirstVisit() {
   return null;
 }
 
+function RequireRider({ children }) {
+  const { user, ready, isRider } = useAuth();
+  if (!ready) return <PageLoader />;
+  if (!user) return <Navigate to="/signin" replace state={{ next: '/rider' }} />;
+  if (!isRider) return <Navigate to="/" replace />;
+  return children;
+}
+
 const authed = (el) => <RequireAuth>{el}</RequireAuth>;
 
 export default function App() {
@@ -99,6 +114,9 @@ export default function App() {
         <Route path="/signup" element={<SignUp />} />
         <Route path="/verify" element={<Verify />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/unsubscribe" element={<Unsubscribe />} />
+        <Route path="/subscribe/confirm" element={<ConfirmSubscribe />} />
+        <Route path="/rider" element={<RequireRider><Rider /></RequireRider>} />
         <Route path="/payment/test" element={authed(<TestPayment />)} />
 
         <Route element={<Layout />}>
@@ -118,6 +136,7 @@ export default function App() {
           <Route path="account/profile" element={authed(<Profile />)} />
           <Route path="account/addresses" element={authed(<Addresses />)} />
           <Route path="account/wallet" element={authed(<WalletPage />)} />
+          <Route path="account/notifications-settings" element={authed(<NotificationSettings />)} />
           <Route path="account/delete" element={authed(<DeleteAccount />)} />
           <Route path="support" element={authed(<SupportList />)} />
           <Route path="support/new" element={authed(<NewTicket />)} />
@@ -147,6 +166,9 @@ export default function App() {
           <Route path="customers" element={<AdminCustomers />} />
           <Route path="seasons" element={<AdminSeasons />} />
           <Route path="delivery" element={<AdminDelivery />} />
+          <Route path="staff" element={<AdminStaff />} />
+          <Route path="messages" element={<AdminMessages />} />
+          <Route path="audit" element={<AdminAudit />} />
         </Route>
       </Routes>
       </Suspense>

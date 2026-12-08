@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Heart, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, PackageSearch, Pencil, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
-import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, Field, Spinner, Sheet, Avatar } from '../components/ui';
+import { Bell, BellRing, Heart, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, PackageSearch, Pencil, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
+import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, Field, Spinner, Sheet, Avatar, Checkbox } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, naira, timeAgo, initials } from '../lib/api';
 import { AreaList, StateSelect, stateLabel } from '../context/LocationContext';
@@ -11,7 +11,7 @@ import GoogleButton, { GOOGLE_CLIENT_ID } from '../components/GoogleButton';
 
 /** M16 account. */
 export function Account() {
-  const { user, logout, isStaff } = useAuth();
+  const { user, logout, isStaff, isRider } = useAuth();
   const nav = useNavigate();
   const { data } = useApi('/me', [user?.id]);
   const recent = useApi('/me/recent', [user?.id]).data;
@@ -20,11 +20,13 @@ export function Account() {
     [Package, 'Purchase history & receipts', '/orders'],
     [PackageSearch, 'Track an order by ID', '/track'],
     [Bell, `Notifications${data?.unread_notifications ? ` · ${data.unread_notifications} new` : ''}`, '/notifications'],
+    [BellRing, 'Notification settings', '/account/notifications-settings'],
     [MapPin, 'Saved addresses', '/account/addresses'],
     [Wallet, 'Wallet & points', '/account/wallet'],
     [Ticket, `Support tickets${data?.open_tickets ? ` · ${data.open_tickets} open` : ''}`, '/support'],
   ];
   if (isStaff) rows.unshift([LayoutGrid, 'Admin dashboard', '/admin']);
+  if (isRider) rows.unshift([Bike, 'Rider app: my deliveries', '/rider']);
   const legal = [['Terms & Conditions', '/legal/terms'], ['Privacy Policy', '/legal/privacy'], ['Refund & Returns Policy', '/legal/refunds'], ['Delivery information', '/legal/delivery']];
 
   return (
@@ -67,13 +69,15 @@ export function Account() {
 export function Profile() {
   const { user, setUser } = useAuth();
   const nav = useNavigate();
-  const [form, setForm] = useState({ name: user.name, email: user.email || '', city: user.city || '', state: user.state || 'Lagos' });
+  const [form, setForm] = useState({ name: user.name, email: user.email || '', city: user.city || '', state: user.state || 'Lagos',
+    whatsapp_same: !user.whatsapp || user.whatsapp === user.phone, whatsapp: user.whatsapp && user.whatsapp !== user.phone ? user.whatsapp : '' });
+  const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
     try { const r = await api('/me', { method: 'PUT', body: form }); setUser(r.user); nav('/account'); }
-    catch (err) { setError(err.message); setBusy(false); }
+    catch (err) { setError(err.message); setErrors(err.errors || {}); setBusy(false); }
   };
   return (
     <>
@@ -87,6 +91,9 @@ export function Profile() {
         <AreaList id="profile-areas" state={form.state} />
         <Field label="Phone number" name="phone" value={user.phone} disabled />
         <span className="t12 muted">To change your phone number, contact support.</span>
+        <Checkbox checked={form.whatsapp_same} onChange={(v) => setForm({ ...form, whatsapp_same: v })}>This number is on WhatsApp</Checkbox>
+        {!form.whatsapp_same && <Field label="WhatsApp number" name="whatsapp" type="tel" placeholder="0803 000 0000" value={form.whatsapp} onChange={(e) => setForm({ ...form, whatsapp: e.target.value })} error={errors.whatsapp} />}
+        <span className="t12 muted lh">Riders and support can reach you on WhatsApp for free.</span>
         {error && <div className="form-error">{error}</div>}
         <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Save</button>
         <ConnectGoogle />

@@ -1,0 +1,281 @@
+import { useState } from 'react';
+import { Megaphone, Pencil, Plus, ScrollText, Send, Trash2 } from 'lucide-react';
+import { useApi, ErrorBox, PageLoader, Field, Spinner, Empty, Sheet, Checkbox } from '../components/ui';
+import { ContactButtons, waLink } from '../components/Contact';
+import { useAuth } from '../context/AuthContext';
+import { api, naira, dateLabel, clock, timeAgo } from '../lib/api';
+import { stateLabel, useLocationPick } from '../context/LocationContext';
+
+function Head({ title, sub, right }) {
+  return <div className="ahead"><div className="col g4 grow"><h1>{title}</h1>{sub && <span className="t14 muted">{sub}</span>}</div>{right}</div>;
+}
+
+/** Phone + "same number on WhatsApp" tick, so nobody types the number twice. */
+export function PhoneWithWhatsApp({ phone, whatsapp, same, onChange, errors = {}, prefix = 'p' }) {
+  return (
+    <div className="col g10">
+      <Field label="Phone number" name={`${prefix}-phone`} type="tel" value={phone} onChange={(e) => onChange({ phone: e.target.value })} error={errors.phone} placeholder="0803 000 0000" />
+      <Checkbox checked={same} onChange={(v) => onChange({ same: v })}>This number is on WhatsApp</Checkbox>
+      {!same && <Field label="WhatsApp number" name={`${prefix}-whatsapp`} type="tel" value={whatsapp} onChange={(e) => onChange({ whatsapp: e.target.value })} error={errors.whatsapp} placeholder="0803 000 0000" />}
+    </div>
+  );
+}
+
+/* ================= Riders ================= */
+export function AdminRiders() {
+  const { can } = useAuth();
+  const { data, error, reload, setData } = useApi('/admin/riders');
+  const [edit, setEdit] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const open = (r) => { setErrors({}); setErr(null); setEdit(r ? { ...r, same: !r.whatsapp || r.whatsapp === r.phone, active: !!Number(r.active) } : { name: '', phone: '', whatsapp: '', same: true, bike_plate: '', city: 'Lagos', active: true }); };
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try {
+      const body = { ...edit, whatsapp: edit.same ? '' : edit.whatsapp };
+      setData(await api(edit.id ? `/admin/riders/${edit.id}` : '/admin/riders', { method: edit.id ? 'PUT' : 'POST', body }));
+      setEdit(null);
+    } catch (x) { setErr(x.message); setErrors(x.errors || {}); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Head title="Dispatch riders" sub="Each rider signs in to the rider app with their phone number and sees only their own deliveries."
+        right={can('riders.manage') && <button className="btn primary sm" onClick={() => open(null)}><Plus size={16} />Add rider</button>} />
+      <ErrorBox error={error} retry={reload} />
+      <div className="tablewrap">{!data ? <PageLoader /> : (
+        <table className="stack"><thead><tr><th>Rider</th><th>Contact</th><th>Bike</th><th>City</th><th>App</th><th className="num">On a trip</th><th className="num">Delivered</th><th /></tr></thead>
+          <tbody>{data.riders.map((r) => (
+            <tr key={r.id} style={{ opacity: Number(r.active) ? 1 : 0.5 }}>
+              <td className="w6">{r.name}{!Number(r.active) && <span className="pill" style={{ marginLeft: 6 }}>Paused</span>}</td>
+              <td><span className="col g6"><span className="t13">{r.phone}</span><ContactButtons phone={r.phone} whatsapp={waLink(r.whatsapp || r.phone)} label={r.name} /></span></td>
+              <td>{r.bike_plate}</td><td>{r.city}</td>
+              <td>{r.user_id ? <span className="pill green">Signed up</span> : <span className="pill">No sign-in</span>}</td>
+              <td className="num">{r.active_orders}</td><td className="num">{r.deliveries}</td>
+              <td>{can('riders.manage') && <button className="btn ghost sm" onClick={() => open(r)} aria-label={`Edit ${r.name}`}><Pencil size={15} /></button>}</td>
+            </tr>
+          ))}</tbody></table>
+      )}</div>
+      <Sheet open={!!edit} onClose={() => setEdit(null)} label="Rider">
+        {edit && (
+          <form className="col g14" onSubmit={save} noValidate>
+            <b className="t20">{edit.id ? `Edit ${edit.name}` : 'Add a rider'}</b>
+            <Field label="Full name" name="r-name" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} error={errors.name} />
+            <PhoneWithWhatsApp prefix="r" phone={edit.phone} whatsapp={edit.whatsapp} same={edit.same} errors={errors}
+              onChange={(p) => setEdit({ ...edit, ...p })} />
+            <div className="grid-2">
+              <Field label="Bike number" name="r-plate" value={edit.bike_plate} onChange={(e) => setEdit({ ...edit, bike_plate: e.target.value })} error={errors.bike_plate} placeholder="LND-482-KJ" />
+              <Field label="City" name="r-city" value={edit.city} onChange={(e) => setEdit({ ...edit, city: e.target.value })} error={errors.city} />
+            </div>
+            {edit.id && <Checkbox checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })}>Active (can be given deliveries)</Checkbox>}
+            {!edit.id && <span className="t12 muted lh">They get an SMS with a link to set their password, then they open the rider app.</span>}
+            {err && <div className="form-error">{err}</div>}
+            <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Save rider</button>
+          </form>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+/* ================= Customers (details hidden; showing one is logged) ================= */
+export function AdminCustomers() {
+  const { can } = useAuth();
+  const { data, error, reload } = useApi('/admin/customers');
+  const [shown, setShown] = useState({});
+  const [ask, setAsk] = useState(null);
+  const [reason, setReason] = useState('');
+  const [err, setErr] = useState(null);
+  const reveal = async (e) => {
+    e.preventDefault(); setErr(null);
+    try { const r = await api(`/admin/customers/${ask.id}/reveal`, { method: 'POST', body: { reason } }); setShown({ ...shown, [ask.id]: r.customer }); setAsk(null); setReason(''); }
+    catch (x) { setErr(x.message); }
+  };
+  return (
+    <>
+      <Head title="Customers" sub="Phone numbers and emails are hidden. Showing one needs a reason and is written to the activity log." />
+      <ErrorBox error={error} retry={reload} />
+      <div className="tablewrap">{!data ? <PageLoader /> : (
+        <table className="stack"><thead><tr><th>Name</th><th>Contact</th><th>State</th><th className="num">Orders</th><th className="num">Spent</th><th>Deals</th><th>Joined</th></tr></thead>
+          <tbody>{data.customers.map((c) => {
+            const full = shown[c.id];
+            return (
+              <tr key={c.id}><td className="w6">{c.name}</td>
+                <td>{full
+                  ? <span className="col g6"><span className="t13">{full.phone}{full.email ? ` · ${full.email}` : ''}</span><ContactButtons phone={full.phone} whatsapp={full.whatsapp_link} label={c.name} /></span>
+                  : <span className="row g8"><span className="t13 muted">{c.phone}</span>{can('pii.reveal') && <button className="t12 w6 leaf" onClick={() => { setAsk(c); setErr(null); }}>Show</button>}</span>}</td>
+                <td className="muted">{c.state ? stateLabel(c.state) : '—'}</td><td className="num">{c.orders}</td><td className="num">{naira(c.spent)}</td>
+                <td>{Number(c.marketing_email) ? <span className="pill green">Email</span> : <span className="muted t12">No</span>}</td>
+                <td className="muted">{dateLabel(c.created_at)}</td></tr>
+            );
+          })}</tbody></table>
+      )}</div>
+      <Sheet open={!!ask} onClose={() => setAsk(null)} label="Show contact details">
+        {ask && (
+          <form className="col g14" onSubmit={reveal}>
+            <b className="t18">Show {ask.name}’s contact details?</b>
+            <span className="t13 muted lh">Only do this when you need to reach them (a refund, a delivery problem). Your name, the time and your reason are saved in the activity log.</span>
+            <Field label="Reason" name="reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Calling back about ticket #T-311" autoFocus />
+            {err && <div className="form-error">{err}</div>}
+            <button className="btn primary block" disabled={reason.trim().length < 3}>Show details</button>
+          </form>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+/* ================= Staff & access (admin only) ================= */
+const JOB_HELP = {
+  admin: 'Everything, including staff, prices, messages and the activity log.',
+  catalog: 'Add products, change prices and stock, upload photos.',
+  support: 'Answer tickets, see orders (customer details hidden unless needed).',
+  dispatch: 'Pack orders, assign riders, mark delivered; sees addresses while delivering.',
+  rider: 'Only the rider app with their own deliveries.',
+};
+
+export function AdminStaff() {
+  const { user } = useAuth();
+  const { data, error, reload, setData } = useApi('/admin/staff');
+  const [f, setF] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try { setData(await api('/admin/staff', { method: 'POST', body: f })); setF(null); } catch (x) { setErr(x.message); setErrors(x.errors || {}); } finally { setBusy(false); }
+  };
+  const remove = async (s) => {
+    if (!window.confirm(`Remove ${s.name} from the team? They are signed out at once and become a normal customer account.`)) return;
+    try { setData(await api(`/admin/staff/${s.id}`, { method: 'DELETE' })); } catch (x) { setErr(x.message); }
+  };
+  return (
+    <>
+      <Head title="Staff & access" sub="Only an admin can add staff or change what they can do. Each job sees only what it needs."
+        right={<button className="btn primary sm" onClick={() => { setF({ name: '', phone: '', email: '', role: 'support' }); setErrors({}); setErr(null); }}><Plus size={16} />Add staff</button>} />
+      <ErrorBox error={error} retry={reload} />
+      {err && !f && <div className="form-error" style={{ marginBottom: 12 }}>{err}</div>}
+      <div className="tablewrap">{!data ? <PageLoader /> : (
+        <table className="stack"><thead><tr><th>Name</th><th>Job</th><th>Phone</th><th>Email</th><th>Since</th><th /></tr></thead>
+          <tbody>{data.staff.map((s) => (
+            <tr key={s.id}><td className="w6">{s.name}{s.id === user.id && <span className="muted t12"> (you)</span>}</td>
+              <td><span className="pill">{data.roles[s.role] || s.role}</span></td><td>{s.phone}</td><td className="muted">{s.email || '—'}</td><td className="muted">{dateLabel(s.created_at)}</td>
+              <td>{s.id !== user.id && <span className="row g6">
+                <button className="btn ghost sm" aria-label={`Change ${s.name}'s job`} onClick={() => { setF({ name: s.name, phone: s.phone, email: s.email || '', role: s.role }); setErrors({}); setErr(null); }}><Pencil size={15} /></button>
+                <button className="btn ghost sm" aria-label={`Remove ${s.name}`} onClick={() => remove(s)}><Trash2 size={15} /></button></span>}</td></tr>
+          ))}</tbody></table>
+      )}</div>
+      <Sheet open={!!f} onClose={() => setF(null)} label="Staff member">
+        {f && data && (
+          <form className="col g14" onSubmit={save} noValidate>
+            <b className="t20">Add or change staff</b>
+            <Field label="Full name" name="s-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={errors.name} />
+            <Field label="Phone number" name="s-phone" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} error={errors.phone} />
+            <Field label="Email (optional)" name="s-email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} error={errors.email} />
+            <b className="t14">Job</b>
+            {Object.entries(data.roles).map(([k, label]) => (
+              <button type="button" key={k} className={`option ${f.role === k ? 'on' : ''}`} onClick={() => setF({ ...f, role: k })}>
+                <span className={`radio ${f.role === k ? 'on' : ''}`} /><span className="col grow"><b className="t14">{label}</b><span className="t12 muted">{JOB_HELP[k]}</span></span>
+              </button>
+            ))}
+            <span className="t12 muted lh">They get an SMS (and email) with a link to set their own password. You never see or send passwords.</span>
+            {err && <div className="form-error">{err}</div>}
+            <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Save</button>
+          </form>
+        )}
+      </Sheet>
+    </>
+  );
+}
+
+/* ================= Activity log ================= */
+const ACTIONS = {
+  reveal_order_contact: 'Showed an order’s contact details', reveal_customer_contact: 'Showed a customer’s contact details',
+  staff_role: 'Gave a staff job', staff_removed: 'Removed from staff', assign_rider: 'Assigned a rider', order_status: 'Changed order status',
+  broadcast: 'Sent a message to customers', rider_added: 'Added a rider', rider_updated: 'Changed a rider', product_saved: 'Changed a product',
+};
+export function AdminAudit() {
+  const { data, error, reload } = useApi('/admin/audit');
+  return (
+    <>
+      <Head title="Activity log" sub="Who looked at customer details or changed something important, and when. Kept for your records." />
+      <ErrorBox error={error} retry={reload} />
+      <div className="tablewrap">{!data ? <PageLoader /> : !data.entries.length ? <Empty icon={ScrollText} title="Nothing yet" /> : (
+        <table className="stack"><thead><tr><th>When</th><th>Who</th><th>What</th><th>On</th><th>Details</th></tr></thead>
+          <tbody>{data.entries.map((a) => (
+            <tr key={a.id}><td className="muted nowrap">{dateLabel(a.created_at)} {clock(a.created_at)}</td><td className="w6">{a.staff_name}</td>
+              <td>{ACTIONS[a.action] || a.action}</td><td>{a.subject}</td><td className="muted t13">{a.detail}</td></tr>
+          ))}</tbody></table>
+      )}</div>
+    </>
+  );
+}
+
+/* ================= Messages to customers ================= */
+const CHANNELS = [['inapp', 'In the app', 'Their notifications inbox (every customer)'], ['push', 'Phone notification', 'Customers who turned on notifications'],
+  ['email', 'Email', 'Customers and subscribers who agreed to deals by email'], ['sms', 'SMS', 'Customers who agreed to SMS deals (costs per message)']];
+
+export function AdminMessages() {
+  const { servedStates = [] } = useLocationPick() || {};
+  const [states, setStates] = useState([]);
+  const { data, error, reload } = useApi(`/admin/broadcasts${states.length ? '?' + states.map((s) => `states[]=${encodeURIComponent(s)}`).join('&') : ''}`);
+  const [f, setF] = useState({ title: '', body: '', link: '/market', channels: ['inapp', 'push', 'email'] });
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(null);
+  const [errors, setErrors] = useState({});
+  const toggle = (k) => setF({ ...f, channels: f.channels.includes(k) ? f.channels.filter((c) => c !== k) : [...f.channels, k] });
+  const send = async (test) => {
+    setBusy(true); setNote(null); setErrors({});
+    try {
+      const r = await api('/admin/broadcasts', { method: 'POST', body: { ...f, states, test } });
+      if (test) setNote({ ok: true, text: 'Test sent to you. Check your notifications and email.' });
+      else { setNote({ ok: true, text: `Sending: ${Object.entries(r.counts).map(([k, n]) => `${n} ${CHANNELS.find((c) => c[0] === k)[1].toLowerCase()}`).join(', ')}.` }); setF({ ...f, title: '', body: '' }); }
+      reload();
+    } catch (x) { setNote({ ok: false, text: x.message }); setErrors(x.errors || {}); } finally { setBusy(false); }
+  };
+  const runNow = async () => { setBusy(true); try { await api('/admin/outbox/run', { method: 'POST' }); reload(); } finally { setBusy(false); } };
+  const reach = data?.reach || {};
+  const total = f.channels.reduce((n, c) => n + (reach[c] || 0), 0);
+  return (
+    <>
+      <Head title="Messages to customers" sub="Deals, news and greetings. Only people who agreed get email or SMS, and every email has an unsubscribe link." />
+      <ErrorBox error={error} retry={reload} />
+      <div className="split">
+        <form className="kpi g14" onSubmit={(e) => { e.preventDefault(); if (window.confirm(`Send “${f.title}” to about ${total} people now?`)) send(false); }} noValidate>
+          <b className="t16">New message</b>
+          <Field label="Title" name="b-title" value={f.title} maxLength={120} onChange={(e) => setF({ ...f, title: e.target.value })} error={errors.title} placeholder="e.g. Weekend deal: 10% off all rice" />
+          <Field label="Message" error={errors.body}>
+            <textarea id="b-body" name="b-body" rows={6} maxLength={2000} value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} placeholder="Write it like a text to a friend. Leave an empty line between paragraphs." />
+          </Field>
+          <Field label="Button goes to" name="b-link" value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} error={errors.link} placeholder="/market?category=grains" />
+          <b className="t14">Send by</b>
+          {CHANNELS.map(([k, label, help]) => (
+            <Checkbox key={k} checked={f.channels.includes(k)} onChange={() => toggle(k)}>
+              <b>{label}</b> · {reach[k] ?? '…'} people<br /><span className="muted">{help}{k === 'email' && data && !data.mail_ready ? ' (email isn’t set up yet: saved to the server, not sent)' : ''}{k === 'sms' && data && !data.sms_ready ? ' (SMS isn’t set up yet)' : ''}</span>
+            </Checkbox>
+          ))}
+          <b className="t14">Who</b>
+          <div className="chips" style={{ margin: 0 }}>
+            <button type="button" className={`chip ${!states.length ? 'on' : ''}`} onClick={() => setStates([])}>Everyone</button>
+            {servedStates.map((s) => <button type="button" key={s.name} className={`chip ${states.includes(s.name) ? 'on' : ''}`} onClick={() => setStates(states.includes(s.name) ? states.filter((x) => x !== s.name) : [...states, s.name])}>{s.label}</button>)}
+          </div>
+          {note && <div className={note.ok ? 'form-note' : 'form-error'}>{note.text}</div>}
+          <div className="row g10 wrap">
+            <button type="button" className="btn soft" disabled={busy || !f.title || !f.body} onClick={() => send(true)}><Send size={16} />Send me a test</button>
+            <button className="btn primary grow" disabled={busy || !f.title || !f.body || !f.channels.length}>{busy && <Spinner />}<Megaphone size={16} />Send to {total} people</button>
+          </div>
+        </form>
+        <div className="kpi g12">
+          <div className="row between"><b className="t16">Sent messages</b>{data && <span className="t12 muted">Queue: {data.queue.queued} waiting · {data.queue.failed} failed</span>}</div>
+          {data?.queue.queued > 0 && <button className="btn soft sm" disabled={busy} onClick={runNow}>Send waiting messages now</button>}
+          {!data ? <PageLoader /> : !data.broadcasts.length ? <Empty icon={Megaphone} title="No messages yet" text="Holiday greetings you switch on in Seasonal design show up here too." /> : data.broadcasts.map((b) => (
+            <div key={b.id} className="col g4" style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
+              <div className="row between g8"><b className="t14">{b.title}</b><span className="t12 muted nowrap">{timeAgo(b.created_at)}</span></div>
+              <span className="t12 muted">{b.kind === 'greeting' ? 'Holiday greeting · automatic' : `By ${b.author || 'admin'}`} · {Object.entries(b.counts).map(([k, n]) => `${n} ${k === 'inapp' ? 'in app' : k}`).join(' · ')}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}

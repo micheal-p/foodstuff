@@ -21,12 +21,13 @@ final class AuthController
         if ($email && one('SELECT id FROM users WHERE email = ?', [$email])) abort(422, 'This email already has an account.', ['email' => 'Already registered']);
 
         $id = insert('users', [
-            'name' => $d['name'], 'phone' => $phone, 'email' => $email,
+            'name' => $d['name'], 'phone' => $phone, 'email' => $email, 'whatsapp' => self::whatsapp($phone),
             'password_hash' => password_hash($d['password'], PASSWORD_DEFAULT),
             'city' => $d['city'] ?? null, 'state' => $d['state'] ?? null, 'created_at' => now(),
+            'marketing_email' => $email && input('marketing') ? 1 : 0, 'marketing_sms' => input('marketing_sms') ? 1 : 0,
         ]);
         $user = one('SELECT * FROM users WHERE id = ?', [$id]);
-        Notify::user($id, 'offer', 'Welcome to Foodstuff!', 'Use code WELCOME0 for free delivery on your first order.', '/');
+        self::welcome($user);
         $devOtp = Auth::sendOtp($user);
         return ['token' => Auth::issueToken($id), 'user' => Auth::publicUser($user), 'dev_otp' => $devOtp];
     }
@@ -107,15 +108,34 @@ final class AuthController
         if (one('SELECT id FROM users WHERE google_id = ? OR email = ?', [$g['sub'], $g['email']])) abort(409, 'You already have an account. Continue with Google again to sign in.');
 
         $id = insert('users', [
-            'name' => mb_substr($g['name'], 0, 120), 'phone' => $phone, 'email' => $g['email'], 'google_id' => $g['sub'],
+            'name' => mb_substr($g['name'], 0, 120), 'phone' => $phone, 'email' => $g['email'], 'google_id' => $g['sub'], 'whatsapp' => self::whatsapp($phone),
+            'marketing_email' => input('marketing') ? 1 : 0, 'marketing_sms' => input('marketing_sms') ? 1 : 0,
             // No password yet: they sign in with Google, or set one any time with "Forgot password".
             'password_hash' => password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT),
             'state' => $d['state'] ?? null, 'created_at' => now(),
         ]);
         $user = one('SELECT * FROM users WHERE id = ?', [$id]);
-        Notify::user($id, 'offer', 'Welcome to Foodstuff!', 'Use code WELCOME0 for free delivery on your first order.', '/');
+        self::welcome($user);
         $devOtp = Auth::sendOtp($user);
         return ['token' => Auth::issueToken($id), 'user' => Auth::publicUser($user), 'dev_otp' => $devOtp];
+    }
+
+    /** WhatsApp: the same number unless they untick "this number is on WhatsApp" and give another. */
+    private static function whatsapp(string $phone): string
+    {
+        $wa = trim((string) input('whatsapp', ''));
+        if (input('whatsapp_same', true) || $wa === '') return $phone;
+        if (!preg_match('/^\+?[0-9 ]{10,16}$/', $wa)) abort(422, 'Enter a valid WhatsApp number, or tick “same number”.', ['whatsapp' => 'Invalid number']);
+        return normalize_phone($wa);
+    }
+
+    private static function welcome(array $user): void
+    {
+        Notify::user((int) $user['id'], 'offer', 'Welcome to Foodstuff!', 'Use code WELCOME0 for free delivery on your first order.', '/market', null, Emails::welcome($user));
+        if ($user['marketing_email'] && $user['email']) {
+            $row = one('SELECT id FROM subscribers WHERE email = ?', [$user['email']]);
+            if (!$row) insert('subscribers', ['email' => $user['email'], 'status' => 'subscribed', 'source' => 'signup', 'created_at' => now(), 'confirmed_at' => now()]);
+        }
     }
 
     public static function me(): array
@@ -161,6 +181,7 @@ final class AuthController
         update('users', ['password_hash' => password_hash($d['password'], PASSWORD_DEFAULT)], 'id = :id', ['id' => $user['id']]);
         q('DELETE FROM tokens WHERE user_id = ?', [$user['id']]);
         q('DELETE FROM rate_limits WHERE k = ?', [self::failKey($user, '')]); // new password: let them straight in
+        Notify::email((int) $user['id'], Emails::passwordChanged($user));
         return ['token' => Auth::issueToken((int) $user['id']), 'user' => Auth::publicUser(one('SELECT * FROM users WHERE id = ?', [$user['id']]))];
     }
 
@@ -169,14 +190,21 @@ final class AuthController
         $u = Auth::require();
         $d = validate(['password' => 'required']);
         if (!password_verify($d['password'], $u['password_hash'])) abort(422, 'Password is not correct.');
+        if ($u['role'] !== 'customer') abort(422, 'Staff accounts are removed by an admin.');
         tx(function () use ($u) {
             // Orders are kept for accounting but personal details are removed.
             update('users', [
-                'name' => 'Deleted user', 'phone' => 'deleted-' . $u['id'], 'email' => null,
-                'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), 'city' => null,
+                'name' => 'Deleted user', 'phone' => 'deleted-' . $u['id'], 'email' => null, 'whatsapp' => null, 'google_id' => null,
+                'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), 'city' => null, 'state' => null,
+                'marketing_email' => 0, 'marketing_sms' => 0,
             ], 'id = :id', ['id' => $u['id']]);
-            foreach (['tokens', 'addresses', 'stars', 'notifications', 'restock_alerts', 'otp_codes'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$u['id']]);
+            foreach (['tokens', 'addresses', 'stars', 'notifications', 'restock_alerts', 'otp_codes', 'push_subscriptions'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$u['id']]);
+            q("DELETE FROM outbox WHERE user_id = ? AND status = 'queued'", [$u['id']]);
+            if ($u['email']) { q('DELETE FROM subscribers WHERE email = ?', [strtolower($u['email'])]); q("DELETE FROM outbox WHERE recipient = ? AND status = 'queued'", [$u['email']]); }
         });
+        // A last email to the old address, so they know it worked (and can act if it wasn't them).
+        if ($u['email']) Notify::email($u['email'], Emails::accountDeleted(strtok($u['name'], ' ')));
+        Notify::sms($u['phone'], 'Foodstuff: your account has been deleted as you asked. If this wasn\'t you, contact support now.');
         return ['ok' => true];
     }
 }

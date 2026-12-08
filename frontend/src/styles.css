@@ -545,3 +545,13 @@ tr.changed td { background: #FFF8EC; }
 .or-line { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
 .or-line::before, .or-line::after { content: ''; flex: 1; height: 1px; background: var(--line, #E9DCCD); }
 .imgs .photo-it { align-self: flex-start; width: 120px; height: 120px; }
+
+/* WhatsApp button (WhatsApp's own green, so people recognise it) */
+.btn.wa { background: #E7F8EE; color: #128C4A; }
+.btn.wa:hover { background: #D4F2E1; }
+
+/* Rider app */
+.rider { min-height: 100vh; background: var(--cream, #FBF7F2); }
+.rider .btn.block { min-height: 52px; font-size: 16px; }
+.codein { width: 100%; text-align: center; font-size: 30px; letter-spacing: .4em; font-weight: 700; padding: 14px; border-radius: 14px; border: 1.5px solid var(--line); }
+.codein:focus { outline: none; border-color: var(--brown); }

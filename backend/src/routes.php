@@ -21,7 +21,7 @@ $r->get('/api/home', [CatalogController::class, 'home']);
 // Seasonal design (Christmas cap on the logo, Ramadan, Easter...). ?preview=key lets admins preview one.
 $r->get('/api/theme', function () {
     $p = (string) input('preview', '');
-    if ($p && isset(Seasons::LIST[$p]) && ($u = Auth::user()) && in_array($u['role'], ['admin', 'support'], true)) {
+    if ($p && isset(Seasons::LIST[$p]) && ($u = Auth::user()) && Auth::can($u, 'dashboard')) {
         return ['season' => Seasons::present($p, null), 'preview' => true];
     }
     return ['season' => Seasons::current()];
@@ -90,6 +90,33 @@ $r->get('/api/admin/orders', [AdminController::class, 'orders']);
 $r->get('/api/admin/orders/{id}', [AdminController::class, 'order']);
 $r->post('/api/admin/orders/{id}/assign', [AdminController::class, 'assignRider']);
 $r->post('/api/admin/orders/{id}/status', [AdminController::class, 'setStatus']);
+$r->post('/api/admin/orders/{id}/reveal', [AdminController::class, 'revealOrder']);
+$r->post('/api/admin/customers/{id}/reveal', [AdminController::class, 'revealCustomer']);
+$r->get('/api/admin/staff', [StaffController::class, 'staff']);
+$r->post('/api/admin/staff', [StaffController::class, 'saveStaff']);
+$r->delete('/api/admin/staff/{id}', [StaffController::class, 'removeStaff']);
+$r->post('/api/admin/riders', fn() => StaffController::saveRider());
+$r->put('/api/admin/riders/{id}', fn($id) => StaffController::saveRider($id));
+$r->get('/api/admin/audit', [StaffController::class, 'audit']);
+$r->get('/api/admin/broadcasts', [StaffController::class, 'broadcasts']);
+$r->post('/api/admin/broadcasts', [StaffController::class, 'sendBroadcast']);
+$r->post('/api/admin/outbox/run', [StaffController::class, 'runQueue']);
+
+// Rider app
+$r->get('/api/rider/deliveries', [RiderController::class, 'deliveries']);
+$r->post('/api/rider/deliveries/{id}/step', [RiderController::class, 'step']);
+$r->post('/api/rider/deliveries/{id}/delivered', [RiderController::class, 'deliver']);
+
+// Notifications, newsletter
+$r->get('/api/push/key', [NotifyController::class, 'pushKey']);
+$r->post('/api/push/subscribe', [NotifyController::class, 'pushSubscribe']);
+$r->post('/api/push/unsubscribe', [NotifyController::class, 'pushUnsubscribe']);
+$r->get('/api/me/preferences', [NotifyController::class, 'preferences']);
+$r->post('/api/me/preferences', [NotifyController::class, 'preferences']);
+$r->post('/api/subscribe', [NotifyController::class, 'subscribe']);
+$r->post('/api/subscribe/confirm', [NotifyController::class, 'confirm']);
+$r->get('/api/unsubscribe', [NotifyController::class, 'unsubscribe']);
+$r->post('/api/unsubscribe', [NotifyController::class, 'unsubscribe']);
 $r->get('/api/admin/tickets', [AdminController::class, 'tickets']);
 $r->get('/api/admin/tickets/{id}', [AdminController::class, 'ticket']);
 $r->post('/api/admin/tickets/{id}/messages', [AdminController::class, 'replyTicket']);

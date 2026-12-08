@@ -51,7 +51,54 @@ final class Auth
         return $u;
     }
 
-    public static function requireStaff(array $roles = ['admin', 'support']): array
+    /** Staff jobs. Each sees only what the job needs (customer details are "need to know"). */
+    public const ROLES = [
+        'admin' => 'Owner / admin',
+        'catalog' => 'Products & prices',
+        'support' => 'Customer support',
+        'dispatch' => 'Dispatch',
+        'rider' => 'Rider',
+    ];
+
+    private const PERMS = [
+        'dashboard' => ['admin', 'catalog', 'support', 'dispatch'],
+        'products.view' => ['admin', 'catalog', 'support'],
+        'products.edit' => ['admin', 'catalog'],          // prices, stock, photos
+        'stores.view' => ['admin', 'catalog', 'support', 'dispatch'],
+        'orders.view' => ['admin', 'support', 'dispatch'],
+        'orders.dispatch' => ['admin', 'dispatch'],       // assign riders, change status
+        'tickets' => ['admin', 'support'],
+        'customers.view' => ['admin', 'support'],
+        'pii.reveal' => ['admin', 'support', 'dispatch'], // show a hidden phone / address (logged)
+        'riders.view' => ['admin', 'dispatch'],
+        'riders.manage' => ['admin'],                     // only the admin creates staff and rider accounts
+        'delivery.prices' => ['admin'],
+        'seasons' => ['admin'],
+        'broadcast' => ['admin'],
+        'staff' => ['admin'],
+        'audit' => ['admin'],
+        'deliveries' => ['rider'],                        // the rider app
+    ];
+
+    public static function can(?array $u, string $perm): bool
+    {
+        return $u && in_array($u['role'], self::PERMS[$perm] ?? [], true);
+    }
+
+    public static function permissions(string $role): array
+    {
+        return array_keys(array_filter(self::PERMS, fn($roles) => in_array($role, $roles, true)));
+    }
+
+    public static function requirePerm(string $perm): array
+    {
+        $u = self::require();
+        if (!self::can($u, $perm)) abort(403, 'You do not have access to this area.');
+        return $u;
+    }
+
+    /** Office staff (not riders, not customers). */
+    public static function requireStaff(array $roles = ['admin', 'catalog', 'support', 'dispatch']): array
     {
         $u = self::require();
         if (!in_array($u['role'], $roles, true)) abort(403, 'You do not have access to this area.');
@@ -75,6 +122,10 @@ final class Auth
             'state' => $u['state'] ?? null,
             'phone_verified' => (bool) $u['phone_verified_at'],
             'google' => !empty($u['google_id']),
+            'whatsapp' => $u['whatsapp'] ?? null,
+            'marketing_email' => (bool) ($u['marketing_email'] ?? false),
+            'marketing_sms' => (bool) ($u['marketing_sms'] ?? false),
+            'permissions' => self::permissions((string) $u['role']),
             'wallet_balance' => (int) $u['wallet_balance'],
             'points' => (int) $u['points'],
         ];

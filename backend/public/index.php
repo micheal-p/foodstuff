@@ -20,8 +20,18 @@ if ($origin && in_array($origin, $allowed, true)) {
 }
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') { http_response_code(204); exit; }
 
+// Security headers: the API only ever returns data, never pages, so nothing here can run scripts or be framed.
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
+header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+header('X-Frame-Options: DENY');
+header('Cross-Origin-Resource-Policy: cross-origin'); // photos are shown on the React site's domain
+header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+if (($_SERVER['HTTPS'] ?? '') === 'on' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') {
+    header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+}
+// Send a few queued emails / notifications once the response has gone (hosts without cron).
+register_shutdown_function([Outbox::class, 'afterResponse']);
 
 try {
     $r = new Router();

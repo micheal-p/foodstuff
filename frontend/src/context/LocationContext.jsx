@@ -16,7 +16,7 @@ const FALLBACK = [...SERVED, ...STATES.filter((s) => !SERVED.includes(s))].map((
 const KEY = 'fs_location_v1';
 const SKIP_KEY = 'fs_location_skipped';
 // Pages where we never interrupt with the location question.
-const NO_ASK = /^\/(welcome|signin|signup|verify|forgot-password|admin|payment|legal|track)/;
+const NO_ASK = /^\/(rider|unsubscribe|subscribe|welcome|signin|signup|verify|forgot-password|admin|payment|legal|track)/;
 
 const LocationContext = createContext(null);
 export const useLocationPick = () => useContext(LocationContext);

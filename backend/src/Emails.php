@@ -1,0 +1,111 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Email designs. Every bit of text is escaped here, so nothing a customer or admin types can turn into
+ * HTML or a script in someone's inbox. Layout uses tables + inline styles (what email apps understand).
+ */
+final class Emails
+{
+    private const BROWN = '#4A1F0A', LEAF = '#2E7D3A', CREAM = '#FBF7F2', MUTED = '#7A6457';
+
+    private static function e(?string $s): string
+    {
+        return htmlspecialchars((string) $s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    public static function site(string $path = '/'): string
+    {
+        return rtrim((string) env('FRONTEND_URL', 'http://localhost:5173'), '/') . $path;
+    }
+
+    /**
+     * @param string[] $paras plain-text paragraphs (links in them become clickable)
+     * @param ?array{0:string,1:string} $button [label, url]
+     * @param ?string $unsubscribe set for marketing mail: adds the "unsubscribe" footer
+     * @return array{subject:string, html:string, text:string, unsubscribe:?string}
+     */
+    public static function make(string $subject, string $heading, array $paras, ?array $button = null, ?string $unsubscribe = null, ?string $note = null): array
+    {
+        $p = '';
+        foreach ($paras as $para) {
+            $html = nl2br(self::e($para));
+            // Make web links clickable (only http/https, already escaped).
+            $html = preg_replace('#https?://[^\s<]+#', '<a href="$0" style="color:' . self::LEAF . '">$0</a>', $html);
+            $p .= '<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#2A170E">' . $html . '</p>';
+        }
+        $btn = '';
+        if ($button && preg_match('#^https?://#', $button[1])) {
+            $btn = '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 18px"><tr><td style="border-radius:12px;background:' . self::BROWN . '">'
+                . '<a href="' . self::e($button[1]) . '" style="display:inline-block;padding:13px 22px;font-size:15px;font-weight:700;color:#fff;text-decoration:none">' . self::e($button[0]) . '</a></td></tr></table>';
+        }
+        $foot = $unsubscribe
+            ? 'You get this because you asked for deals and news from Foodstuff. <a href="' . self::e($unsubscribe) . '" style="color:' . self::MUTED . '">Unsubscribe</a> any time.'
+            : 'This is about your Foodstuff account or order, so it is always sent.';
+        $logo = '<span style="font-size:24px;font-weight:800;letter-spacing:-.5px;color:' . self::BROWN . '">Foodstuff</span>';
+        $html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' . self::e($subject) . '</title></head>'
+            . '<body style="margin:0;background:' . self::CREAM . ';font-family:Inter,Segoe UI,Helvetica,Arial,sans-serif">'
+            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' . self::CREAM . '"><tr><td align="center" style="padding:24px 12px">'
+            . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">'
+            . '<tr><td style="padding:4px 4px 18px"><a href="' . self::e(self::site()) . '" style="text-decoration:none">' . $logo . '</a></td></tr>'
+            . '<tr><td style="background:#fff;border-radius:18px;padding:28px 26px">'
+            . '<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#2A170E">' . self::e($heading) . '</h1>' . $p . $btn
+            . ($note ? '<p style="margin:6px 0 0;font-size:13px;line-height:1.5;color:' . self::MUTED . '">' . self::e($note) . '</p>' : '')
+            . '</td></tr><tr><td style="padding:18px 6px;font-size:12px;line-height:1.6;color:' . self::MUTED . '">' . $foot
+            . '<br>Foodstuff · Fresh from Nigerian markets</td></tr></table></td></tr></table></body></html>';
+
+        $text = $heading . "\n\n" . implode("\n\n", $paras)
+            . ($button ? "\n\n{$button[0]}: {$button[1]}" : '') . ($note ? "\n\n$note" : '')
+            . "\n\n--\nFoodstuff" . ($unsubscribe ? "\nUnsubscribe: $unsubscribe" : '');
+        return ['subject' => $subject, 'html' => $html, 'text' => $text, 'unsubscribe' => $unsubscribe];
+    }
+
+    /* ---------- the emails ---------- */
+
+    public static function welcome(array $u): array
+    {
+        $first = strtok($u['name'], ' ');
+        return self::make('Welcome to Foodstuff', "Welcome, $first!", [
+            'Your account is ready. Shop rice, beans, pepper, palm oil and fresh produce from trusted market stores, at market prices, delivered to your door.',
+            'Your first delivery is on us: use code WELCOME0 at checkout.',
+        ], ['Start shopping', self::site('/market')]);
+    }
+
+    public static function accountDeleted(string $name): array
+    {
+        return self::make('Your Foodstuff account was deleted', 'Your account has been deleted', [
+            "Hi $name, as you asked, we have deleted your Foodstuff account and removed your personal details, saved addresses and notifications.",
+            'We keep order records without your name for tax and accounting, as the law requires.',
+            'If you didn’t ask for this, reply to this email straight away.',
+        ], ['Visit Foodstuff', self::site('/')], null, 'Thank you for shopping with us. You’re always welcome back.');
+    }
+
+    public static function passwordChanged(array $u): array
+    {
+        return self::make('Your Foodstuff password was changed', 'Your password was changed', [
+            'Hi ' . strtok($u['name'], ' ') . ', the password for your Foodstuff account was just changed.',
+            'If this wasn’t you, reset your password now and contact support.',
+        ], ['Reset password', self::site('/forgot-password')]);
+    }
+
+    public static function orderUpdate(array $u, string $title, string $body, string $ref): array
+    {
+        return self::make("$title (#$ref)", $title, ['Hi ' . strtok($u['name'], ' ') . ',', $body], ['View your order', self::site("/orders/$ref")]);
+    }
+
+    public static function confirmSubscribe(string $confirmUrl): array
+    {
+        return self::make('Confirm your Foodstuff subscription', 'One more step', [
+            'Tap the button to start getting our deals, new stores and holiday greetings. It’s about one email a week at most.',
+            'If you didn’t ask for this, ignore this email and you won’t hear from us.',
+        ], ['Yes, subscribe me', $confirmUrl]);
+    }
+
+    /** Marketing email to one address: the footer links to our unsubscribe page; the mail-app header unsubscribes in one click. */
+    public static function broadcast(string $title, string $body, ?string $link, string $email): array
+    {
+        $url = $link ? (str_starts_with($link, '/') ? self::site($link) : $link) : self::site('/');
+        $m = self::make($title, $title, preg_split('/\n{2,}/', trim($body)) ?: [$body], ['Shop now', $url], Subs::unsubscribeUrl($email));
+        return ['unsubscribe' => Subs::oneClickUrl($email)] + $m;
+    }
+}

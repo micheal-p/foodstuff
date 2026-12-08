@@ -65,7 +65,9 @@ function upgrade(string $sql, bool $mysql): void
     // New columns.
     foreach ([['users', 'state', 'VARCHAR(40)'], ['addresses', 'state', "VARCHAR(40) NOT NULL DEFAULT 'Lagos'"],
         ['addresses', 'instructions', 'VARCHAR(255)'], ['addresses', 'lat', 'DECIMAL(9,6)'], ['addresses', 'lng', 'DECIMAL(9,6)'],
-        ['stalls', 'lat', 'DECIMAL(9,6)'], ['stalls', 'lng', 'DECIMAL(9,6)'], ['users', 'google_id', 'VARCHAR(64)']] as [$t, $c, $def]) {
+        ['stalls', 'lat', 'DECIMAL(9,6)'], ['stalls', 'lng', 'DECIMAL(9,6)'], ['users', 'google_id', 'VARCHAR(64)'],
+        ['users', 'whatsapp', 'VARCHAR(20)'], ['users', 'marketing_email', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'marketing_sms', 'INTEGER NOT NULL DEFAULT 0'],
+        ['riders', 'whatsapp', 'VARCHAR(20)'], ['riders', 'user_id', 'INTEGER']] as [$t, $c, $def]) {
         if (!$hasColumn($t, $c)) { db()->exec("ALTER TABLE $t ADD COLUMN $c $def"); $done[] = "$t.$c"; }
     }
     // Old delivery zones were cities; they are states now.

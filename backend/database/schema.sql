@@ -8,7 +8,10 @@ CREATE TABLE users (
   email VARCHAR(191) UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   google_id VARCHAR(64),                              -- set when they sign in with Google
-  role VARCHAR(20) NOT NULL DEFAULT 'customer',      -- customer | admin | support
+  whatsapp VARCHAR(20),                               -- WhatsApp number (often the same as phone)
+  marketing_email INTEGER NOT NULL DEFAULT 0,         -- agreed to deals & greetings by email
+  marketing_sms INTEGER NOT NULL DEFAULT 0,
+  role VARCHAR(20) NOT NULL DEFAULT 'customer',      -- customer | admin | catalog | support | dispatch | rider
   state VARCHAR(40),
   city VARCHAR(120),
   phone_verified_at VARCHAR(32),
@@ -156,6 +159,8 @@ CREATE TABLE riders (
   city VARCHAR(80) NOT NULL,
   rating DECIMAL(3,1) NOT NULL DEFAULT 4.8,
   photo VARCHAR(255),
+  whatsapp VARCHAR(20),
+  user_id INTEGER,                                    -- the rider's sign-in account (rider app)
   active INTEGER NOT NULL DEFAULT 1
 );
 
@@ -286,6 +291,72 @@ CREATE TABLE rate_limits (
   reset_at INTEGER NOT NULL
 );
 
+-- Messages waiting to go out (email, push, SMS). bin/worker.php sends them; failed ones are retried.
+CREATE TABLE outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  channel VARCHAR(10) NOT NULL,                       -- email | push | sms
+  recipient VARCHAR(500) NOT NULL,                    -- email address, phone, or push subscription id
+  user_id INTEGER,
+  subject VARCHAR(200),
+  body TEXT NOT NULL,                                 -- JSON: what to send
+  status VARCHAR(10) NOT NULL DEFAULT 'queued',       -- queued | sending | sent | failed
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error VARCHAR(255),
+  broadcast_id INTEGER,
+  send_after VARCHAR(32) NOT NULL,
+  created_at VARCHAR(32) NOT NULL,
+  sent_at VARCHAR(32)
+);
+
+-- Phones / browsers that allowed notifications (Web Push).
+CREATE TABLE push_subscriptions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER,
+  endpoint VARCHAR(500) NOT NULL UNIQUE,
+  p256dh VARCHAR(200) NOT NULL,
+  auth VARCHAR(60) NOT NULL,
+  marketing INTEGER NOT NULL DEFAULT 1,              -- also deals & greetings (not just order updates)
+  created_at VARCHAR(32) NOT NULL,
+  last_used_at VARCHAR(32)
+);
+
+-- Newsletter: anyone can subscribe by email (confirmed by a link), and leave with one click.
+CREATE TABLE subscribers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email VARCHAR(191) NOT NULL UNIQUE,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending',      -- pending | subscribed | unsubscribed
+  source VARCHAR(40),
+  created_at VARCHAR(32) NOT NULL,
+  confirmed_at VARCHAR(32),
+  unsubscribed_at VARCHAR(32)
+);
+
+-- Messages the admin sends to customers.
+CREATE TABLE broadcasts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title VARCHAR(120) NOT NULL,
+  body TEXT NOT NULL,
+  link VARCHAR(255),
+  channels VARCHAR(60) NOT NULL,                      -- inapp,email,push,sms
+  audience VARCHAR(255) NOT NULL,                     -- JSON: {"states":[...]}
+  kind VARCHAR(20) NOT NULL DEFAULT 'message',        -- message | greeting
+  status VARCHAR(20) NOT NULL DEFAULT 'sending',
+  counts VARCHAR(255),                                -- JSON: how many per channel
+  created_by INTEGER,
+  created_at VARCHAR(32) NOT NULL
+);
+
+-- Who looked at or changed sensitive things (customer phone numbers, prices, staff roles).
+CREATE TABLE audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  action VARCHAR(60) NOT NULL,
+  subject VARCHAR(120),
+  detail VARCHAR(255),
+  ip VARCHAR(64),
+  created_at VARCHAR(32) NOT NULL
+);
+
 CREATE INDEX idx_products_stall ON products (stall_id);
 CREATE INDEX idx_products_group ON products (group_key);
 CREATE INDEX idx_variants_product ON product_variants (product_id);
@@ -304,3 +375,9 @@ CREATE INDEX idx_tokens_user ON tokens (user_id);
 CREATE INDEX idx_otp_user ON otp_codes (user_id);
 CREATE INDEX idx_rates_stall ON delivery_rates (stall_id);
 CREATE INDEX idx_users_google ON users (google_id);
+CREATE INDEX idx_outbox_status ON outbox (status, send_after);
+CREATE INDEX idx_outbox_broadcast ON outbox (broadcast_id);
+CREATE INDEX idx_push_user ON push_subscriptions (user_id);
+CREATE INDEX idx_riders_user ON riders (user_id);
+CREATE INDEX idx_audit_user ON audit_log (user_id);
+CREATE INDEX idx_orders_rider ON orders (rider_id);

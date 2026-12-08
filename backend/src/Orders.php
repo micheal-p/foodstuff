@@ -211,20 +211,41 @@ final class Orders
             $errs = [];
             if (mb_strlen($name) < 2) $errs['recipient.name'] = 'Who is receiving it?';
             if (!preg_match('/^\+?[0-9 ]{10,16}$/', $phone)) $errs['recipient.phone'] = 'Enter their phone number.';
+            $wa = trim((string) ($r['whatsapp'] ?? ''));
+            if ($wa !== '' && !preg_match('/^\+?[0-9 ]{10,16}$/', $wa)) $errs['recipient.whatsapp'] = 'Enter their WhatsApp number, or tick “same number”.';
             if ($errs) abort(422, 'Add the name and phone number of the person receiving the order.', $errs);
-            $a['recipient'] = $name; $a['phone'] = $phone;
-        } elseif (empty($input['address_id'])) {
-            $a['recipient'] = trim((string) ($a['recipient'] ?? '')) ?: $user['name'];
-            $a['phone'] = trim((string) ($a['phone'] ?? '')) ?: $user['phone'];
+            $a['recipient'] = $name; $a['phone'] = $phone; $a['whatsapp'] = $wa !== '' ? $wa : $phone;
+        } else {
+            if (empty($input['address_id'])) {
+                $a['recipient'] = trim((string) ($a['recipient'] ?? '')) ?: $user['name'];
+                $a['phone'] = trim((string) ($a['phone'] ?? '')) ?: $user['phone'];
+            }
+            // Riders can WhatsApp them: their WhatsApp number, else the phone on the address.
+            $a['whatsapp'] = $user['whatsapp'] ?? null ?: $a['phone'];
         }
         return [[
-            'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'], 'phone' => $a['phone'],
+            'label' => $a['label'] ?? 'Home', 'recipient' => $a['recipient'], 'phone' => $a['phone'], 'whatsapp' => $a['whatsapp'] ?? $a['phone'],
             'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'state' => $a['state'] ?? 'Lagos',
             'landmark' => $a['landmark'] ?? null, 'instructions' => $a['instructions'] ?? null,
             'lat' => isset($a['lat']) ? (float) $a['lat'] : null, 'lng' => isset($a['lng']) ? (float) $a['lng'] : null,
             'for_other' => $forOther, 'notify_recipient' => $forOther && !empty($r['notify']),
             'ordered_by' => $forOther ? $user['name'] : null,
         ], $save && !$forOther];
+    }
+
+    /** Delivered: by the rider (with the customer's code) or by dispatch. Customer and office are told. */
+    public static function delivered(array $o, string $note): void
+    {
+        tx(function () use ($o, $note) {
+            $n = q("UPDATE orders SET status = 'delivered', delivered_at = ? WHERE id = ? AND status <> 'delivered'", [now(), $o['id']])->rowCount();
+            if (!$n) return; // already done (double tap)
+            self::event((int) $o['id'], 'delivered', $note);
+        });
+        $u = one('SELECT * FROM users WHERE id = ?', [$o['user_id']]);
+        $body = "Order #{$o['ref']} was delivered. Enjoy your food! Something not right? Report it within 24 hours from the order page.";
+        Notify::user((int) $o['user_id'], 'order', 'Order delivered', $body, "/orders/{$o['ref']}", null, Emails::orderUpdate($u, 'Your order was delivered', $body, $o['ref']));
+        $rider = $o['rider_id'] ? one('SELECT name FROM riders WHERE id = ?', [$o['rider_id']]) : null;
+        Notify::staff(['admin', 'dispatch'], "Delivered #{$o['ref']}", ($rider ? "{$rider['name']} delivered it. " : '') . $note, '/admin/orders?open=' . $o['id']);
     }
 
     public static function event(int $orderId, string $status, ?string $note = null): void
@@ -248,7 +269,10 @@ final class Orders
             self::event((int) $order['id'], 'paid', "Paid with $via");
 
             $total = '₦' . number_format((int) $fresh['total']);
-            Notify::user((int) $fresh['user_id'], 'payment', 'Payment confirmed', "$total received via $via for #{$fresh['ref']}.", "/orders/{$fresh['ref']}");
+            $buyer = one('SELECT * FROM users WHERE id = ?', [$fresh['user_id']]);
+            Notify::user((int) $fresh['user_id'], 'payment', 'Payment confirmed', "$total received via $via for #{$fresh['ref']}.", "/orders/{$fresh['ref']}", null,
+                Emails::orderUpdate($buyer, 'Order confirmed', "We received $total for order #{$fresh['ref']}. The stores are packing it now. Keep your delivery code {$fresh['delivery_code']} ready: the rider will ask for it.", $fresh['ref']));
+            Notify::staff(['admin', 'dispatch'], "New order #{$fresh['ref']}", "$total paid. Ready to pack.", '/admin/orders?open=' . $fresh['id']);
             foreach (all('SELECT DISTINCT s.short_name, s.image FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$order['id']]) as $s) {
                 Notify::user((int) $fresh['user_id'], 'store', "{$s['short_name']} is packing your order",
                     'Your items are being picked and quality checked.', "/orders/{$fresh['ref']}", $s['image']);
@@ -303,6 +327,7 @@ final class Orders
         $out['rider'] = null;
         if ($o['rider_id'] && $r = one('SELECT * FROM riders WHERE id = ?', [$o['rider_id']])) {
             $out['rider'] = ['name' => $r['name'], 'phone' => $r['phone'], 'bike_plate' => $r['bike_plate'],
+                'whatsapp_link' => Notify::wa($r['whatsapp'] ?: $r['phone'], "Hi {$r['name']}, it's about Foodstuff order #{$o['ref']}."),
                 'rating' => (float) $r['rating'], 'photo' => asset_url($r['photo'])];
         }
         $done = array_column($out['events'], 'at', 'status');

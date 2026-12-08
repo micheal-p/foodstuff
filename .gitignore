@@ -11,3 +11,6 @@ backend/storage/app.key
 backend/storage/google-certs.json
 backend/storage/rl-*
 backend/public/uploads/seed/*.webp
+backend/storage/vapid.json
+backend/storage/mail/
+backend/storage/*.lock

@@ -17,7 +17,10 @@ export function AuthProvider({ children }) {
 
   const value = useMemo(() => ({
     user, ready,
-    isStaff: user && ['admin', 'support'].includes(user.role),
+    // Office staff (admin, products, support, dispatch). Riders use the rider app instead.
+    isStaff: !!user?.permissions?.includes('dashboard'),
+    isRider: user?.role === 'rider',
+    can: (perm) => !!user?.permissions?.includes(perm),
     signIn: (token, u) => { tokenStore.set(token); setUser(u); },
     setUser,
     refresh: () => api('/auth/me').then((d) => { setUser(d.user); return d.user; }),
