@@ -555,3 +555,9 @@ tr.changed td { background: #FFF8EC; }
 .rider .btn.block { min-height: 52px; font-size: 16px; }
 .codein { width: 100%; text-align: center; font-size: 30px; letter-spacing: .4em; font-weight: 700; padding: 14px; border-radius: 14px; border: 1.5px solid var(--line); }
 .codein:focus { outline: none; border-color: var(--brown); }
+
+/* Delivery code card */
+.dcode { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #fff; border: 1.5px dashed var(--leaf); }
+.dcode .digits { display: flex; gap: 8px; justify-content: center; }
+.dcode .digits span { width: 52px; height: 60px; border-radius: 14px; background: var(--leafsoft); color: var(--leaf); font-size: 30px; font-weight: 800; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.dcode .shot { background: var(--latte); border-radius: 12px; padding: 10px 12px; align-items: flex-start; }

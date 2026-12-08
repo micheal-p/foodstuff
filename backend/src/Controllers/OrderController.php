@@ -114,7 +114,8 @@ final class OrderController
     public static function recent(): array
     {
         $user = Auth::require();
-        $orders = all('SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT 3', [$user['id']]);
+        // Orders on their way come first, so the delivery code is always one tap from the home page.
+        $orders = all("SELECT * FROM orders WHERE user_id = ? ORDER BY CASE WHEN status IN ('paid','packing','awaiting_rider','on_the_way') THEN 0 ELSE 1 END, id DESC LIMIT 3", [$user['id']]);
         $ids = array_column(all("SELECT i.product_id, MAX(o.id) last FROM order_items i JOIN orders o ON o.id = i.order_id
             WHERE o.user_id = ? AND o.payment_status = 'paid' GROUP BY i.product_id ORDER BY last DESC LIMIT 10", [$user['id']]), 'product_id');
         $products = CatalogController::cardsByIds(array_map('intval', $ids));

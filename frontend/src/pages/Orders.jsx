@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { Logo } from '../components/ui';
 import { api, naira, clock, dateLabel } from '../lib/api';
 import { PushPrompt } from './Subscriptions';
+import DeliveryCode from '../components/DeliveryCode';
 
 const pillFor = (s) => ({ delivered: 'green', on_the_way: 'dark', paid: 'latte', packing: 'warn', awaiting_rider: 'warn', pending_payment: 'red', cancelled: 'red' }[s] || 'latte');
 
@@ -41,8 +42,9 @@ export function RecentOrderCard({ o }) {
         </div>
         <b className="t14 brown nowrap">{naira(o.total)}</b>
       </div>
-      <div className="row between g8">
+      <div className="row between g8 wrap">
         <span className={`pill ${pillFor(o.status)}`}>{o.status === 'on_the_way' && <Bike size={13} />}{o.status_label}</span>
+        {live && o.delivery_code && <DeliveryCode compact code={o.delivery_code} />}
         <span className="t13 w6 leaf">{live ? 'Track order →' : o.status === 'pending_payment' ? 'Finish payment →' : 'View →'}</span>
       </div>
     </Link>
@@ -117,6 +119,7 @@ export function Orders() {
                         <span className="row g8 wrap"><b className="t15">#{o.ref}</b><span className={`pill ${pillFor(o.status)}`}>{o.status_label}</span></span>
                         <span className="t13 coffee ellipsis">{(o.items_preview || []).join(', ')}{o.item_count > (o.items_preview || []).length ? '…' : ''}</span>
                         <span className="t12 muted">{dateLabel(o.created_at)} · {o.stalls.join(', ')} · {o.item_count} item{o.item_count > 1 ? 's' : ''}</span>
+                        {['paid', 'packing', 'awaiting_rider', 'on_the_way'].includes(o.status) && <DeliveryCode compact code={o.delivery_code} />}
                       </div>
                       <b className="brown nowrap t16">{naira(o.total)}</b>
                     </Link>
@@ -194,9 +197,7 @@ export function OrderTrack() {
             ) : o.payment_status === 'paid' && (
               <div className="notice"><Bike size={20} className="coffee" /><span className="t13 coffee lh">A rider will be assigned when your order is packed. You’ll get an SMS with their name, phone and dispatch number.</span></div>
             )}
-            {o.delivery_code && o.status !== 'delivered' && (
-              <div className="row between box pad"><span className="t14">Delivery code — show it to the rider</span><b className="t20 leaf" style={{ letterSpacing: '.2em' }}>{o.delivery_code}</b></div>
-            )}
+            {o.status !== 'delivered' && o.status !== 'cancelled' && <DeliveryCode code={o.delivery_code} forOther={o.address.for_other && o.address.notify_recipient} recipient={o.address.recipient} />}
             {['paid', 'packing', 'awaiting_rider', 'on_the_way'].includes(o.status) && <PushPrompt />}
             <Timeline o={o} />
             <Link to="/support/new" state={{ order_ref: o.ref }} className="btn soft block"><Headset size={18} />Get help with this order</Link>

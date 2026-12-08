@@ -271,7 +271,7 @@ final class Orders
             $total = '₦' . number_format((int) $fresh['total']);
             $buyer = one('SELECT * FROM users WHERE id = ?', [$fresh['user_id']]);
             Notify::user((int) $fresh['user_id'], 'payment', 'Payment confirmed', "$total received via $via for #{$fresh['ref']}.", "/orders/{$fresh['ref']}", null,
-                Emails::orderUpdate($buyer, 'Order confirmed', "We received $total for order #{$fresh['ref']}. The stores are packing it now. Keep your delivery code {$fresh['delivery_code']} ready: the rider will ask for it.", $fresh['ref']));
+                Emails::orderUpdate($buyer, 'Order confirmed', "We received $total for order #{$fresh['ref']}. The stores are packing it now. Your delivery code is {$fresh['delivery_code']}. Give it to the rider only when your food is in your hands. Take a screenshot of this email in case you have no network when the rider arrives.", $fresh['ref']));
             Notify::staff(['admin', 'dispatch'], "New order #{$fresh['ref']}", "$total paid. Ready to pack.", '/admin/orders?open=' . $fresh['id']);
             foreach (all('SELECT DISTINCT s.short_name, s.image FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$order['id']]) as $s) {
                 Notify::user((int) $fresh['user_id'], 'store', "{$s['short_name']} is packing your order",
@@ -279,7 +279,7 @@ final class Orders
             }
             $user = one('SELECT phone FROM users WHERE id = ?', [$fresh['user_id']]);
             $track = rtrim((string) env('FRONTEND_URL', ''), '/') . "/track/{$fresh['ref']}";
-            Notify::sms($user['phone'], "Foodstuff: payment of $total received for order #{$fresh['ref']}. Your delivery code is {$fresh['delivery_code']}. Track it: $track");
+            Notify::sms($user['phone'], "Foodstuff: payment of $total received for order #{$fresh['ref']}. Your delivery code is {$fresh['delivery_code']} (screenshot or keep this SMS). Track it: $track");
             $addr = json_decode($fresh['address_json'], true);
             if (!empty($addr['notify_recipient']) && !empty($addr['phone'])) {
                 $from = explode(' ', (string) ($addr['ordered_by'] ?? 'Someone'))[0];

@@ -1,3 +1,4 @@
+import DeliveryCode from '../components/DeliveryCode';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, Copy, Lock, X, AlertTriangle } from 'lucide-react';
@@ -119,8 +120,8 @@ export function PaymentDone() {
         <div className="summary-row"><span>Order number</span><b>#{order.ref}</b></div>
         <div className="summary-row"><span>Paid</span><b>{naira(order.total)} · {order.payment_method === 'wallet' ? 'Wallet' : 'Paystack'}</b></div>
         <div className="summary-row"><span>Delivery</span><b style={{ textAlign: 'right' }}>{order.delivery_slot}</b></div>
-        <div className="summary-row"><span>Delivery code</span><b className="leaf">{order.delivery_code}</b></div>
       </div>
+      <div style={{ width: '100%', textAlign: 'left' }}><DeliveryCode code={order.delivery_code} forOther={order.address?.for_other && order.address?.notify_recipient} recipient={order.address?.recipient} /></div>
       {first && (
         <div className="notice" style={{ width: '100%', textAlign: 'left' }}>
           <img decoding="async" loading="lazy" className="av" src={first.image} alt="" style={{ width: 44, height: 44 }} />
