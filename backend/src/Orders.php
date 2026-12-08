@@ -213,8 +213,10 @@ final class Orders
             if (!preg_match('/^\+?[0-9 ]{10,16}$/', $phone)) $errs['recipient.phone'] = 'Enter their phone number.';
             $wa = trim((string) ($r['whatsapp'] ?? ''));
             if ($wa !== '' && !preg_match('/^\+?[0-9 ]{10,16}$/', $wa)) $errs['recipient.whatsapp'] = 'Enter their WhatsApp number, or tick “same number”.';
+            $remail = strtolower(trim((string) ($r['email'] ?? '')));
+            if ($remail !== '' && (!filter_var($remail, FILTER_VALIDATE_EMAIL) || strlen($remail) > 191)) $errs['recipient.email'] = 'Enter a valid email, or leave it empty.';
             if ($errs) abort(422, 'Add the name and phone number of the person receiving the order.', $errs);
-            $a['recipient'] = $name; $a['phone'] = $phone; $a['whatsapp'] = $wa !== '' ? $wa : $phone;
+            $a['recipient'] = $name; $a['phone'] = $phone; $a['whatsapp'] = $wa !== '' ? $wa : $phone; $a['email'] = $remail ?: null;
         } else {
             if (empty($input['address_id'])) {
                 $a['recipient'] = trim((string) ($a['recipient'] ?? '')) ?: $user['name'];
@@ -228,7 +230,7 @@ final class Orders
             'line' => $a['line'], 'area' => $a['area'] ?? null, 'city' => $a['city'], 'state' => $a['state'] ?? 'Lagos',
             'landmark' => $a['landmark'] ?? null, 'instructions' => $a['instructions'] ?? null,
             'lat' => isset($a['lat']) ? (float) $a['lat'] : null, 'lng' => isset($a['lng']) ? (float) $a['lng'] : null,
-            'for_other' => $forOther, 'notify_recipient' => $forOther && !empty($r['notify']),
+            'for_other' => $forOther, 'notify_recipient' => $forOther && !empty($r['notify']), 'email' => $forOther ? ($a['email'] ?? null) : null,
             'ordered_by' => $forOther ? $user['name'] : null,
         ], $save && !$forOther];
     }
@@ -320,6 +322,7 @@ final class Orders
             if (!empty($addr['notify_recipient']) && !empty($addr['phone'])) {
                 $from = explode(' ', (string) ($addr['ordered_by'] ?? 'Someone'))[0];
                 Notify::sms(normalize_phone($addr['phone']), "Foodstuff: $from sent you a food order (#{$fresh['ref']}). Give the rider code {$fresh['delivery_code']} when it arrives. Track it: $track");
+                if (!empty($addr['email'])) Notify::email($addr['email'], Emails::giftCode($fresh, $from, (string) $addr['recipient']));
             }
             return one('SELECT * FROM orders WHERE id = ?', [$order['id']]);
         });

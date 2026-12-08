@@ -70,9 +70,11 @@ export function NotificationSettings() {
             <Row icon={Mail} title="Email" text={p.has_email ? 'Deals, new stores and holiday greetings. About one a week at most.' : 'Add an email in Edit profile to get deals by email.'}>
               <Toggle on={p.marketing_email} onChange={(v) => save('marketing_email', v)} label="Deals by email" disabled={!!busy || !p.has_email} />
             </Row>
-            <Row icon={MessageSquare} title="SMS" text="Only the big deals, a few times a month.">
-              <Toggle on={p.marketing_sms} onChange={(v) => save('marketing_sms', v)} label="Deals by SMS" disabled={!!busy} />
-            </Row>
+            {p.sms_on && (
+              <Row icon={MessageSquare} title="SMS" text="Only the big deals, a few times a month.">
+                <Toggle on={p.marketing_sms} onChange={(v) => save('marketing_sms', v)} label="Deals by SMS" disabled={!!busy} />
+              </Row>
+            )}
             {err && <div className="form-error">{err}</div>}
             <span className="t12 muted lh">We never sell or share your details. See our <Link to="/legal/privacy" className="link">Privacy Policy</Link>.</span>
           </>

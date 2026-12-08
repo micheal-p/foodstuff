@@ -373,7 +373,7 @@ function OrderPanel({ id, onChange, onClose }) {
               ))}
               <Field label="Dispatch number" icon={Ticket} value={dispatch} onChange={(e) => setDispatch(e.target.value)} />
               <button className="btn primary block" disabled={busy || !rider} onClick={() => act('assign', { rider_id: rider, dispatch_no: dispatch })}>{busy && <Spinner />}Assign rider &amp; notify customer</button>
-              <span className="t12 muted lh">The customer gets an SMS, an email and a phone notification with the rider’s name, phone, WhatsApp, bike number and dispatch number. The rider gets the delivery in the rider app.</span>
+              <span className="t12 muted lh">The customer gets an email and a phone notification with the rider’s name, phone, WhatsApp, bike number and dispatch number. The rider gets an email and the delivery in the rider app.</span>
             </>
           )}
           {o.status === 'on_the_way' && (

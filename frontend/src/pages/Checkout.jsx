@@ -32,9 +32,9 @@ export default function Checkout() {
 
   const L = useLocationPick();
   const [addr, setAddr] = useState({ ...emptyAddr, state: L.served ? L.state : 'Lagos', area: L.served ? L.area : '', ...draftAddress(draft.address) });
-  // Chowdeck-style: the order can be for someone else, at their place; they get the code and tracking link by SMS.
+  // Chowdeck-style: the order can be for someone else, at their place; they get the code and tracking link by email, or you share it on WhatsApp.
   const [forOther, setForOther] = useState(!!draft.recipient?.for_other);
-  const [other, setOther] = useState({ name: '', phone: '', whatsapp: '', wa_same: true, notify: true, ...(draft.recipient || {}) });
+  const [other, setOther] = useState({ name: '', phone: '', email: '', whatsapp: '', wa_same: true, notify: true, ...(draft.recipient || {}) });
   const [addresses, setAddresses] = useState(null);
   const [addressId, setAddressId] = useState(draft.address_id || null);
   const [newAddr, setNewAddr] = useState(false);
@@ -82,6 +82,7 @@ export default function Checkout() {
       if (other.name.trim().length < 2) e.other_name = 'Who is receiving it?';
       if (!/^\+?[0-9 ]{10,16}$/.test(other.phone.trim())) e.other_phone = 'Enter their phone number.';
       if (!other.wa_same && !/^\+?[0-9 ]{10,16}$/.test((other.whatsapp || '').trim())) e.other_whatsapp = 'Enter their WhatsApp number, or tick “same number”.';
+      if ((other.email || '').trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(other.email.trim())) e.other_email = 'Enter a valid email, or leave it empty.';
     }
     setErrors(e);
     return !Object.keys(e).length;
@@ -101,7 +102,7 @@ export default function Checkout() {
         body: {
           items: cart.payload, promo_code: promo || null, delivery_slot: slot, substitution: sub, payment_method: method,
           ...(usingSaved ? { address_id: addressId } : { address: addr, save_address: !forOther }),
-          recipient: forOther ? { for_other: true, name: other.name, phone: other.phone, whatsapp: other.wa_same ? '' : other.whatsapp, notify: other.notify } : null,
+          recipient: forOther ? { for_other: true, name: other.name, phone: other.phone, whatsapp: other.wa_same ? '' : other.whatsapp, email: (other.email || '').trim(), notify: other.notify } : null,
           expected_delivery_fee: quote?.delivery_fee,
         },
       });
@@ -110,6 +111,8 @@ export default function Checkout() {
       window.location.assign(r.authorization_url);
     } catch (e) {
       setError(e);
+      const fromServer = Object.fromEntries(Object.entries(e.errors || {}).filter(([k]) => k.startsWith('recipient.')).map(([k, v]) => [`other_${k.slice(10)}`, v]));
+      if (Object.keys(fromServer).length) setErrors((x) => ({ ...x, ...fromServer }));
       if (e.errors?.code === 'phone_unverified') nav('/verify', { state: { next: '/checkout' } });
       if (e.errors?.code === 'delivery_changed') refreshQuote();
       setPaying(false);
@@ -157,7 +160,9 @@ export default function Checkout() {
           </div>
           <Checkbox checked={other.wa_same} onChange={(v) => setOther((o) => ({ ...o, wa_same: v }))}>Their number is on WhatsApp</Checkbox>
           {!other.wa_same && <Field label="Their WhatsApp number" name="other_whatsapp" type="tel" value={other.whatsapp} onChange={setO('whatsapp')} error={errors.other_whatsapp} placeholder="0803 000 0000" />}
-          <Checkbox checked={other.notify} onChange={(v) => setOther((o) => ({ ...o, notify: v }))}>Text them the delivery code and tracking link</Checkbox>
+          <Field label="Their email (optional)" name="other_email" type="email" autoComplete="off" value={other.email || ''} onChange={setO('email')} error={errors.other_email} placeholder="So we can email them the code" />
+          <Checkbox checked={other.notify} onChange={(v) => setOther((o) => ({ ...o, notify: v }))}>Email them the delivery code and tracking link</Checkbox>
+          <span className="t12 muted lh">After you pay, you can also send them the code on WhatsApp from your order page.</span>
         </div>
       )}
     </div>

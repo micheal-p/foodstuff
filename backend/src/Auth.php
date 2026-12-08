@@ -121,6 +121,7 @@ final class Auth
             'city' => $u['city'],
             'state' => $u['state'] ?? null,
             'phone_verified' => (bool) $u['phone_verified_at'],
+            'verify_via' => self::codeChannel(),
             'google' => !empty($u['google_id']),
             'whatsapp' => $u['whatsapp'] ?? null,
             'marketing_email' => (bool) ($u['marketing_email'] ?? false),
@@ -131,9 +132,16 @@ final class Auth
         ];
     }
 
-    /** Create and send a 6-digit OTP. Returns the code only in local mode (for testing). */
-    public static function sendOtp(array $user): ?string
+    /** Where codes go: SMS when it's switched on, otherwise email. */
+    public static function codeChannel(): string
     {
+        return Notify::smsOn() ? 'sms' : 'email';
+    }
+
+    /** Create and send a 6-digit code (SMS or email). Returns the code only in local mode (for testing). */
+    public static function sendOtp(array $user, string $purpose = 'verify'): ?string
+    {
+        if (self::codeChannel() === 'email' && !$user['email']) abort(422, 'Add your email address so we can send you a code.', ['email' => 'Required']);
         $recent = one('SELECT created_at FROM otp_codes WHERE user_id = ? ORDER BY id DESC LIMIT 1', [$user['id']]);
         if ($recent && strtotime($recent['created_at']) > time() - 30) {
             abort(429, 'Please wait a few seconds before requesting another code.');
@@ -146,7 +154,12 @@ final class Auth
             'expires_at' => date('Y-m-d H:i:s', strtotime('+10 minutes')),
             'created_at' => now(),
         ]);
-        Notify::sms($user['phone'], "Your Foodstuff code is $code. It expires in 10 minutes.");
+        if (self::codeChannel() === 'sms') Notify::sms($user['phone'], "Your Foodstuff code is $code. It expires in 10 minutes.");
+        else {
+            // Codes can't wait for the queue: send now, and fall back to the queue if the mail server is slow.
+            $mail = Emails::code($user, $code, $purpose) + ['to' => $user['email']];
+            try { Mailer::send($mail); } catch (Throwable $e) { log_line('mail', 'code: ' . $e->getMessage()); Notify::email($user['email'], $mail); }
+        }
         return is_local() ? $code : null;
     }
 

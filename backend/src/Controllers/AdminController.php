@@ -425,6 +425,7 @@ final class AdminController
         }
         // The rider: in the rider app, and by SMS (with the customer's WhatsApp link).
         $custWa = Notify::wa($a['whatsapp'] ?? $a['phone'] ?? $u['phone'], "Hi, I'm {$r['name']}, your Foodstuff rider with order #{$o['ref']}.");
+        if ($r['user_id']) Notify::email((int) $r['user_id'], Emails::riderJob($o, $a, $dispatch));
         if ($r['user_id']) Notify::user((int) $r['user_id'], 'order', "New delivery #{$o['ref']}", "To {$a['recipient']}, " . trim(($a['area'] ?? '') . ', ' . $a['city'], ', ') . ". Dispatch no. $dispatch.", '/rider');
         Notify::sms($r['phone'], "Foodstuff delivery #{$o['ref']} ($dispatch): {$a['recipient']}, {$a['phone']}, {$a['line']}, " . trim(($a['area'] ?? '') . ' ' . $a['city']) . ". WhatsApp: $custWa. Open the rider app: " . Emails::site('/rider'));
         Privacy::audit($staff, 'assign_rider', "order #{$o['ref']}", $r['name']);
@@ -445,6 +446,10 @@ final class AdminController
         $stage = ['packing' => 'packing', 'awaiting_rider' => 'packed', 'cancelled' => 'cancelled'][$d['status']] ?? null;
         if ($d['status'] === 'cancelled' && $o['payment_status'] === 'paid') self::refundToWallet($o, (int) $o['total'], "Refund for cancelled #{$o['ref']}");
         if ($stage && $d['status'] !== $o['status']) Orders::stage($o, $stage);
+        if ($d['status'] === 'cancelled' && $d['status'] !== $o['status']) {
+            $cu = one('SELECT phone FROM users WHERE id = ?', [$o['user_id']]);
+            if ($cu) Notify::sms($cu['phone'], "Foodstuff: order #{$o['ref']} was cancelled." . ($o['payment_status'] === 'paid' ? ' Your payment was refunded to your Foodstuff wallet.' : '') . ' Questions? Open the app → Help.');
+        }
         Privacy::audit($staff, 'order_status', "order #{$o['ref']}", $d['status']);
         return self::order($id);
     }
@@ -540,7 +545,7 @@ final class AdminController
     public static function riders(): array
     {
         Auth::requirePerm('riders.view');
-        return ['riders' => all("SELECT r.*, (SELECT COUNT(*) FROM orders o WHERE o.rider_id = r.id AND o.status = 'delivered') deliveries,
+        return ['riders' => all("SELECT r.*, (SELECT email FROM users WHERE id = r.user_id) email, (SELECT COUNT(*) FROM orders o WHERE o.rider_id = r.id AND o.status = 'delivered') deliveries,
             (SELECT COUNT(*) FROM orders o WHERE o.rider_id = r.id AND o.status = 'on_the_way') active_orders FROM riders r ORDER BY r.name")];
     }
 }

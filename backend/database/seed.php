@@ -116,7 +116,7 @@ tx(function () use ($t, $img) {
         'password_hash' => password_hash($adminPass, PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
     // Rider app sign-in for the first Lagos rider (phone + "rider12345").
     $first = one("SELECT * FROM riders WHERE city = 'Lagos' ORDER BY id LIMIT 1");
-    $rid = insert('users', ['name' => $first['name'], 'phone' => normalize_phone($first['phone']), 'role' => 'rider', 'whatsapp' => normalize_phone($first['phone']),
+    $rid = insert('users', ['name' => $first['name'], 'phone' => normalize_phone($first['phone']), 'email' => 'rider@foodstuff.ng', 'role' => 'rider', 'whatsapp' => normalize_phone($first['phone']),
         'password_hash' => password_hash('rider12345', PASSWORD_DEFAULT), 'phone_verified_at' => $t, 'created_at' => $t]);
     update('riders', ['user_id' => $rid, 'whatsapp' => normalize_phone($first['phone'])], 'id = :id', ['id' => $first['id']]);
     $demo = insert('users', ['name' => 'Adaeze Okafor', 'phone' => '+2348034127788', 'email' => 'demo@foodstuff.ng', 'state' => 'Lagos', 'city' => 'Lekki', 'whatsapp' => '+2348034127788', 'marketing_email' => 1,
@@ -135,4 +135,4 @@ echo "Seeded demo data.\n";
 echo "  Admin:    admin@foodstuff.ng / " . env('ADMIN_PASSWORD', 'admin12345') . "\n";
 echo "  Customer: 0803 412 7788 (or demo@foodstuff.ng) / password123\n";
 echo "  Staff:    dispatch@foodstuff.ng, products@foodstuff.ng, support@foodstuff.ng / " . env('ADMIN_PASSWORD', 'admin12345') . "\n";
-echo "  Rider:    " . one("SELECT phone FROM users WHERE role = 'rider'")['phone'] . " / rider12345 (opens /rider)\n";
+echo "  Rider:    " . one("SELECT phone FROM users WHERE role = 'rider'")['phone'] . " or rider@foodstuff.ng / rider12345 (opens /rider)\n";

@@ -80,6 +80,49 @@ final class Emails
         ], ['Visit Foodstuff', self::site('/')], null, 'Thank you for shopping with us. You’re always welcome back.');
     }
 
+    /** The 6-digit code to confirm an account or reset a password. */
+    public static function code(array $u, string $code, string $purpose): array
+    {
+        $first = strtok($u['name'], ' ');
+        [$subject, $heading, $why] = $purpose === 'reset'
+            ? ["$code is your Foodstuff reset code", 'Reset your password', 'Use this code to choose a new password.']
+            : ["$code is your Foodstuff code", 'Confirm your account', 'Enter this code in Foodstuff to confirm your account.'];
+        $box = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 18px"><tr><td style="background:#E6F2E7;border-radius:14px;padding:16px;text-align:center">'
+            . '<div style="font-size:34px;font-weight:800;letter-spacing:10px;color:' . self::LEAF . '">' . self::e($code) . '</div>'
+            . '<div style="font-size:12px;color:' . self::MUTED . ';margin-top:4px">Expires in 10 minutes</div></td></tr></table>';
+        return self::make($subject, $heading, ["Hi $first, $why"], null, null,
+            'Didn’t ask for this? Ignore this email: nobody can get in without your password. Foodstuff will never ask you for this code.', $box, "Your code: $code (expires in 10 minutes)");
+    }
+
+    /** Staff or rider invite: set your own password. */
+    public static function invite(string $name, string $job, bool $rider): array
+    {
+        return self::make("You’ve been added to Foodstuff as $job", "Welcome to the team, " . strtok($name, ' '), [
+            "You’ve been added to Foodstuff as $job.",
+            'Set your own password with the button below (use this email address), then sign in.' . ($rider ? ' Your deliveries are in the rider app: ' . self::site('/rider') : ''),
+        ], ['Set my password', self::site('/forgot-password')]);
+    }
+
+    /** A new delivery for a rider. */
+    public static function riderJob(array $o, array $a, string $dispatch): array
+    {
+        return self::make("New delivery #{$o['ref']} ($dispatch)", "New delivery #{$o['ref']}", [
+            "Deliver to: {$a['recipient']}, " . trim("{$a['line']}, " . ($a['area'] ?? '') . ", {$a['city']}", ', ') . '.',
+            ($a['landmark'] ?? '') ? "Landmark: {$a['landmark']}." : 'Open the rider app for the pickup stores, the customer’s phone, WhatsApp and directions.',
+            "Dispatch no. $dispatch.",
+        ], ['Open the rider app', self::site('/rider')]);
+    }
+
+    /** The person receiving a gift order: their code and tracking link. */
+    public static function giftCode(array $o, string $from, string $recipient): array
+    {
+        return self::make("$from sent you a food order", "Food is coming your way, " . strtok($recipient, ' ') . '!', [
+            "$from ordered food for you on Foodstuff (order #{$o['ref']}). Delivery: {$o['delivery_slot']}.",
+            "When the rider arrives, give them this delivery code: {$o['delivery_code']}. Only share it once the food is in your hands.",
+            'Take a screenshot of this email in case you have no network when the rider arrives.',
+        ], ['Track the order', self::site("/track/{$o['ref']}")]);
+    }
+
     public static function passwordChanged(array $u): array
     {
         return self::make('Your Foodstuff password was changed', 'Your password was changed', [

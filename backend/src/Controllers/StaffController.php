@@ -21,6 +21,7 @@ final class StaffController
         $phone = normalize_phone($d['phone']);
         $email = isset($d['email']) ? strtolower($d['email']) : null;
         $u = one('SELECT * FROM users WHERE phone = ?', [$phone]);
+        if (!$email && !($u['email'] ?? null) && !Notify::smsOn()) abort(422, 'Add their email: the link to set their password is sent there.', ['email' => 'Required']);
         if ($u && (int) $u['id'] === (int) $admin['id']) abort(422, 'You can’t change your own job. Ask another admin.');
         if ($email && one('SELECT id FROM users WHERE email = ? AND phone <> ?', [$email, $phone])) abort(422, 'That email belongs to another account.', ['email' => 'In use']);
         if ($u) {
@@ -32,11 +33,9 @@ final class StaffController
                 'password_hash' => password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT), 'created_at' => now()]);
         }
         $job = Auth::ROLES[$d['role']];
-        $link = Emails::site('/forgot-password');
-        Notify::sms($phone, "Foodstuff: you've been added to the team as $job. Set your password here: $link (use this phone number), then sign in.");
-        if ($email) Notify::email($email, Emails::make("You’ve joined the Foodstuff team", "Welcome to the team, " . strtok($d['name'], ' '), [
-            "You've been added to Foodstuff as: $job.", 'Set your password with the button below (use your phone number), then sign in.',
-        ], ['Set my password', $link]));
+        $to = $email ?: ($u['email'] ?? null);
+        Notify::sms($phone, "Foodstuff: you've been added to the team as $job. Set your password at " . Emails::site('/forgot-password') . ' (use this phone number), then sign in.');
+        if ($to) Notify::email($to, Emails::invite($d['name'], $job, $d['role'] === 'rider'));
         Privacy::audit($admin, 'staff_role', "user #$id {$d['name']}", $d['role']);
         return self::staff();
     }
@@ -59,19 +58,24 @@ final class StaffController
     public static function saveRider(?string $id = null): array
     {
         $staff = Auth::requirePerm('riders.manage');
-        $d = validate(['name' => 'required,min:2,max:120', 'phone' => 'required,phone', 'whatsapp' => 'max:20', 'bike_plate' => 'required,max:40', 'city' => 'required,max:80']);
+        $d = validate(['name' => 'required,min:2,max:120', 'phone' => 'required,phone', 'email' => 'email,max:191', 'whatsapp' => 'max:20', 'bike_plate' => 'required,max:40', 'city' => 'required,max:80']);
         $phone = normalize_phone($d['phone']);
+        $email = isset($d['email']) ? strtolower($d['email']) : null;
         $wa = trim((string) ($d['whatsapp'] ?? '')) !== '' ? normalize_phone($d['whatsapp']) : $phone;
         // The rider's sign-in for the rider app.
         $u = one('SELECT * FROM users WHERE phone = ?', [$phone]);
         if ($u && !in_array($u['role'], ['customer', 'rider'], true)) abort(422, 'That phone number belongs to a staff account.');
+        if ($email && one('SELECT id FROM users WHERE email = ? AND phone <> ?', [$email, $phone])) abort(422, 'That email belongs to another account.', ['email' => 'In use']);
+        if (!$u && !$email && !Notify::smsOn()) abort(422, 'Add the rider’s email: their sign-in link and new deliveries are sent there.', ['email' => 'Required']);
         if (!$u) {
-            $uid = insert('users', ['name' => $d['name'], 'phone' => $phone, 'role' => 'rider', 'whatsapp' => $wa,
+            $uid = insert('users', ['name' => $d['name'], 'phone' => $phone, 'email' => $email, 'role' => 'rider', 'whatsapp' => $wa,
                 'password_hash' => password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT), 'created_at' => now()]);
             Notify::sms($phone, "Foodstuff: you're set up as a rider. Set your password at " . Emails::site('/forgot-password') . ' with this phone number, then open ' . Emails::site('/rider'));
+            if ($email) Notify::email($email, Emails::invite($d['name'], 'a rider', true));
         } else {
             $uid = (int) $u['id'];
-            update('users', ['role' => 'rider'], 'id = :id', ['id' => $uid]);
+            update('users', ['role' => 'rider'] + ($email && !$u['email'] ? ['email' => $email] : []), 'id = :id', ['id' => $uid]);
+            if ($u['role'] !== 'rider' && ($email ?: $u['email'])) Notify::email($email ?: $u['email'], Emails::invite($d['name'], 'a rider', true));
         }
         $data = ['name' => $d['name'], 'phone' => $phone, 'whatsapp' => $wa, 'bike_plate' => strtoupper($d['bike_plate']), 'city' => $d['city'], 'user_id' => $uid];
         if ($id) { one('SELECT id FROM riders WHERE id = ?', [(int) $id]) ?? abort(404, 'Rider not found.'); update('riders', $data + ['active' => input('active', true) ? 1 : 0], 'id = :id', ['id' => (int) $id]); }
@@ -120,7 +124,7 @@ final class StaffController
         }
         $states = array_values(array_filter((array) input('states', []), 'is_string'));
         return ['broadcasts' => $list, 'reach' => self::reach($states), 'queue' => self::queueStats(),
-            'mail_ready' => env('MAIL_DRIVER', 'log') === 'smtp', 'sms_ready' => (bool) env('TERMII_API_KEY')];
+            'mail_ready' => env('MAIL_DRIVER', 'log') === 'smtp', 'sms_ready' => Notify::smsOn() && (bool) env('TERMII_API_KEY'), 'sms_on' => Notify::smsOn()];
     }
 
     public static function queueStats(): array
@@ -138,6 +142,7 @@ final class StaffController
         $link = trim((string) ($d['link'] ?? '')) ?: null;
         if ($link && !Notify::safeLink($link)) abort(422, 'The link must start with / (a page on Foodstuff) or https://.', ['link' => 'Invalid link']);
         $channels = array_values(array_intersect(['inapp', 'email', 'push', 'sms'], (array) input('channels', [])));
+        if (!Notify::smsOn()) $channels = array_values(array_diff($channels, ['sms']));
         if (!$channels) abort(422, 'Choose at least one way to send it.', ['channels' => 'Required']);
         [$states, $in] = self::audienceSql((array) input('states', []));
         $short = mb_substr(preg_replace('/\s+/', ' ', $d['body']), 0, 180);

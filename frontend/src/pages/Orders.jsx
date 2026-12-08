@@ -210,9 +210,9 @@ export function OrderTrack() {
               </div>
               </div>
             ) : o.payment_status === 'paid' && (
-              <div className="notice"><Bike size={20} className="coffee" /><span className="t13 coffee lh">A rider will be assigned when your order is packed. You’ll get an SMS with their name, phone and dispatch number.</span></div>
+              <div className="notice"><Bike size={20} className="coffee" /><span className="t13 coffee lh">A rider will be assigned when your order is packed. You’ll get an email and a notification with their name, phone and dispatch number.</span></div>
             )}
-            {o.status !== 'delivered' && o.status !== 'cancelled' && <DeliveryCode code={o.delivery_code} forOther={o.address.for_other && o.address.notify_recipient} recipient={o.address.recipient} />}
+            {o.status !== 'delivered' && o.status !== 'cancelled' && <DeliveryCode code={o.delivery_code} forOther={!!o.address.for_other} recipient={o.address.recipient} whatsapp={o.address.whatsapp || o.address.phone} orderRef={o.ref} />}
             {['paid', 'packing', 'awaiting_rider', 'on_the_way'].includes(o.status) && <PushPrompt />}
             <Timeline o={o} />
             <Link to="/support/new" state={{ order_ref: o.ref }} className="btn soft block"><Headset size={18} />Get help with this order</Link>
@@ -236,7 +236,7 @@ export function OrderTrack() {
             {o.discount > 0 && <div className="summary-row"><span>{o.promo_code}</span><span className="leaf">−{naira(o.discount)}</span></div>}
             <div className="row between"><b>Total paid</b><b className="t20 brown">{naira(o.total)}</b></div>
             <div className="divider" />
-            <span className="t13 muted lh"><b className="coffee">Deliver to:</b> {o.address.recipient}, {o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}{o.address.landmark ? ` (${o.address.landmark})` : ''} · {o.delivery_slot}{o.address.for_other ? <><br /><b className="coffee">For:</b> {o.address.recipient} · {o.address.phone}{o.address.notify_recipient ? ' (we text them the code)' : ''}</> : null}{o.address.instructions ? <><br /><b className="coffee">Rider note:</b> {o.address.instructions}</> : null}</span>
+            <span className="t13 muted lh"><b className="coffee">Deliver to:</b> {o.address.recipient}, {o.address.line}{o.address.area ? `, ${o.address.area}` : ''}, {o.address.city}{o.address.state ? `, ${o.address.state}` : ''}{o.address.landmark ? ` (${o.address.landmark})` : ''} · {o.delivery_slot}{o.address.for_other ? <><br /><b className="coffee">For:</b> {o.address.recipient} · {o.address.phone}{o.address.notify_recipient && o.address.email ? ' (we email them the code)' : ''}</> : null}{o.address.instructions ? <><br /><b className="coffee">Rider note:</b> {o.address.instructions}</> : null}</span>
             {o.payment_status === 'paid' && <Link to={`/orders/${o.ref}/receipt`} className="btn primary block"><Receipt size={18} />View & download receipt</Link>}
             <button className="btn soft block" onClick={() => again.run(o.ref)} disabled={again.busy === o.ref}>{again.busy ? <Spinner dark /> : <RotateCcw size={18} />}Buy these again</button>
           </div>

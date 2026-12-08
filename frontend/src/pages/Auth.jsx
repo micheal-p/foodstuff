@@ -4,6 +4,7 @@ import { Eye, EyeOff, Leaf, Lock, Mail, MapPin, MessageCircle, Phone, ShieldChec
 import { BackButton, Checkbox, Field, Logo, Spinner } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
+import { useConfig } from '../lib/config';
 import { AreaList, StateSelect, useLocationPick } from '../context/LocationContext';
 import GoogleButton, { OrLine } from '../components/GoogleButton';
 
@@ -25,12 +26,13 @@ const nextOf = (state, user) => state?.next || (user?.role === 'rider' ? '/rider
 
 /** "This number is on WhatsApp" (ticked by default) + unticked opt-ins for deals. Nobody types a number twice. */
 function ContactPrefs({ v, set, errors, hasEmail = true }) {
+  const { sms } = useConfig();
   return (
     <div className="col g10">
       <Checkbox checked={v.whatsapp_same} onChange={(c) => set({ whatsapp_same: c })}>This phone number is on WhatsApp</Checkbox>
       {!v.whatsapp_same && <Field label="WhatsApp number" name="whatsapp" icon={MessageCircle} type="tel" placeholder="0803 000 0000" value={v.whatsapp} onChange={(e) => set({ whatsapp: e.target.value })} error={errors.whatsapp} />}
       {hasEmail && <Checkbox checked={v.marketing} onChange={(c) => set({ marketing: c })}>Email me deals, new stores and holiday greetings (unsubscribe any time)</Checkbox>}
-      <Checkbox checked={v.marketing_sms} onChange={(c) => set({ marketing_sms: c })}>Text me the big deals by SMS (reply STOP any time)</Checkbox>
+      {sms && <Checkbox checked={v.marketing_sms} onChange={(c) => set({ marketing_sms: c })}>Text me the big deals by SMS (reply STOP any time)</Checkbox>}
     </div>
   );
 }
@@ -138,6 +140,7 @@ export function SignUp() {
   const nav = useNavigate();
   const pre = state?.prefill || {};
   const L = useLocationPick();
+  const { codes_by: codesBy } = useConfig();
   const [form, setForm] = useState({ name: pre.name || '', phone: pre.phone || '', email: '', password: '', city: pre.city || '', state: pre.state || L.state });
   const [terms, setTerms] = useState(false);
   const [prefs, setPrefs] = useState(PREFS);
@@ -170,7 +173,8 @@ export function SignUp() {
       <form className="col g14" onSubmit={submit} noValidate>
         <Field label="Full name" name="name" icon={User} autoComplete="name" value={form.name} onChange={set('name')} error={errors.name} />
         <Field label="Phone number" name="phone" icon={Phone} type="tel" autoComplete="tel" placeholder="0803 000 0000" value={form.phone} onChange={set('phone')} error={errors.phone} />
-        <Field label="Email address (optional)" name="email" icon={Mail} type="email" autoComplete="email" value={form.email} onChange={set('email')} error={errors.email} />
+        <Field label={codesBy === 'email' ? 'Email address' : 'Email address (optional)'} name="email" icon={Mail} type="email" autoComplete="email" value={form.email} onChange={set('email')} error={errors.email} />
+        {codesBy === 'email' && <span className="t12 muted lh" style={{ marginTop: -6 }}>We’ll email you a 6-digit code to confirm your account.</span>}
         <Field label="Password (8+ characters)" name="password" icon={Lock} type="password" autoComplete="new-password" value={form.password} onChange={set('password')} error={errors.password} />
         <Field label="State" icon={MapPin} error={errors.state}>
           <StateSelect value={form.state} onChange={set('state')} aria-label="State" />
@@ -183,14 +187,14 @@ export function SignUp() {
         </Checkbox>
         {errors.accept_terms && <span className="ferr">{errors.accept_terms}</span>}
         {error && <div className="form-error">{error}</div>}
-        <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Continue — verify phone</button>
+        <button className="btn primary block" disabled={busy}>{busy && <Spinner />}{codesBy === 'email' ? 'Continue — confirm email' : 'Continue — verify phone'}</button>
       </form>
       <p className="t14 muted" style={{ textAlign: 'center' }}>Already have an account? <Link to="/signin" state={state} className="link">Sign in</Link></p>
     </AuthFrame>
   );
 }
 
-/** New customer from Google: we have their name and email; riders need a phone number (verified by SMS). */
+/** New customer from Google: we have their name and (already confirmed) email; riders need a phone number. */
 function GoogleFinish({ state }) {
   const { signIn } = useAuth();
   const nav = useNavigate();
@@ -220,7 +224,7 @@ function GoogleFinish({ state }) {
       <div className="steps"><i className="on" /><i /></div>
       <div className="col g6">
         <span className="t28 w7">Almost there, {g.name.split(' ')[0]}</span>
-        <span className="t15 muted lh">Add your phone number. Riders call it on delivery, and we’ll text you a code to confirm it.</span>
+        <span className="t15 muted lh">Add your phone number. Riders call or WhatsApp it on delivery.</span>
       </div>
       <div className="box row g10 pad t14" style={{ alignItems: 'center' }}><Mail size={18} className="leaf" /><span className="grow" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{g.email}</span><span className="pill green">Google</span></div>
       <form className="col g14" onSubmit={submit} noValidate>
@@ -234,7 +238,7 @@ function GoogleFinish({ state }) {
         </Checkbox>
         {errors.accept_terms && <span className="ferr">{errors.accept_terms}</span>}
         {error && <div className="form-error">{error}</div>}
-        <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Continue — verify phone</button>
+        <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Continue</button>
       </form>
       <p className="t14 muted" style={{ textAlign: 'center' }}>Not you? <Link to="/signin" state={{ next: state.next }} className="link">Use another account</Link></p>
     </AuthFrame>
@@ -265,7 +269,7 @@ function OtpInputs({ value, onChange }) {
   );
 }
 
-/** M04 verify phone. Required before paying. */
+/** Confirm the account with a 6-digit code (by email, or by SMS when SMS is on). Required before paying. */
 export function Verify() {
   const { user, setUser, ready } = useAuth();
   const { state } = useLocation();
@@ -275,10 +279,14 @@ export function Verify() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(state?.devOtp ? 45 : 0);
+  const [changing, setChanging] = useState(false);
+  const [email, setEmail] = useState('');
   useEffect(() => { if (wait <= 0) return undefined; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
 
   if (ready && !user) return <Navigate to="/signin" replace state={state} />;
-  if (user?.phone_verified) return <Navigate to={nextOf(state)} replace />;
+  if (user?.phone_verified) return <Navigate to={nextOf(state, user)} replace />;
+  const byEmail = user?.verify_via === 'email';
+  const needEmail = byEmail && (!user?.email || changing);
 
   const submit = async (e) => {
     e?.preventDefault(); if (code.length !== 6) return;
@@ -286,25 +294,44 @@ export function Verify() {
     try { const r = await api('/auth/otp/verify', { method: 'POST', body: { code } }); setUser(r.user); nav(nextOf(state, r.user), { replace: true }); }
     catch (err) { setError(err.message); setBusy(false); setCode(''); }
   };
-  const resend = async () => {
-    setError(null);
-    try { const r = await api('/auth/otp/send', { method: 'POST' }); setDevOtp(r.dev_otp); setWait(45); }
-    catch (err) { setError(err.message); }
+  const resend = async (newEmail) => {
+    setError(null); setBusy(true);
+    try {
+      const r = await api('/auth/otp/send', { method: 'POST', body: newEmail ? { email: newEmail } : {} });
+      setDevOtp(r.dev_otp); setWait(45); if (r.user) setUser(r.user); setChanging(false);
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
 
   return (
     <AuthFrame>
       <div className="steps"><i className="on" /><i className="on" /></div>
-      <span className="ibtn" style={{ width: 64, height: 64, borderRadius: 20, background: 'var(--leafsoft)', border: 0, color: 'var(--leaf)' }}><ShieldCheck size={32} /></span>
-      <div className="col g6"><span className="t28 w7">Enter the 6-digit code</span><span className="t15 muted lh">We sent it by SMS to <b className="coffee">{user?.phone}</b>.</span></div>
-      {devOtp && <div className="form-note">Test mode: your code is <b>{devOtp}</b> (SMS is not set up yet).</div>}
-      <form className="col g16" onSubmit={submit}>
-        <OtpInputs value={code} onChange={setCode} />
-        {error && <div className="form-error">{error}</div>}
-        <span className="t14 muted">Didn’t get it? {wait > 0 ? <b className="brown">Resend in 0:{String(wait).padStart(2, '0')}</b> : <button type="button" className="link" onClick={resend}>Resend code</button>}</span>
-        <button className="btn primary block" disabled={busy || code.length !== 6}>{busy && <Spinner />}{state?.next === '/checkout' ? 'Verify & go to payment' : 'Verify & continue'}</button>
-      </form>
-      <span className="row g8 t13 muted center"><MessageCircle size={16} />Wrong number? <Link to="/account/profile" className="link">Edit your account</Link></span>
+      <span className="ibtn" style={{ width: 64, height: 64, borderRadius: 20, background: 'var(--leafsoft)', border: 0, color: 'var(--leaf)' }}>{byEmail ? <Mail size={32} /> : <ShieldCheck size={32} />}</span>
+      {needEmail ? (
+        <form className="col g16" onSubmit={(e) => { e.preventDefault(); resend(email); }}>
+          <div className="col g6"><span className="t28 w7">Where should we send your code?</span><span className="t15 muted lh">We email you a 6-digit code to confirm your account. Order updates go there too.</span></div>
+          <Field label="Email address" name="verify-email" icon={Mail} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
+          {error && <div className="form-error">{error}</div>}
+          <button className="btn primary block" disabled={busy || !email.includes('@')}>{busy && <Spinner />}Send my code</button>
+          {user?.email && <button type="button" className="link t14" onClick={() => setChanging(false)}>Keep {user.email}</button>}
+        </form>
+      ) : (
+        <>
+          <div className="col g6"><span className="t28 w7">Enter the 6-digit code</span>
+            <span className="t15 muted lh">{byEmail
+              ? <>We emailed it to <b className="coffee" style={{ overflowWrap: 'anywhere' }}>{user?.email}</b>. Check your inbox, and your spam or promotions folder.</>
+              : <>We sent it by SMS to <b className="coffee">{user?.phone}</b>.</>}</span></div>
+          {devOtp && <div className="form-note">Test mode: your code is <b>{devOtp}</b>.</div>}
+          <form className="col g16" onSubmit={submit}>
+            <OtpInputs value={code} onChange={setCode} />
+            {error && <div className="form-error">{error}</div>}
+            <span className="t14 muted">Didn’t get it? {wait > 0 ? <b className="brown">Resend in 0:{String(wait).padStart(2, '0')}</b> : <button type="button" className="link" onClick={() => resend()}>Send a new code</button>}</span>
+            <button className="btn primary block" disabled={busy || code.length !== 6}>{busy && <Spinner />}{state?.next === '/checkout' ? 'Confirm & go to payment' : 'Confirm & continue'}</button>
+          </form>
+          {byEmail
+            ? <button className="row g8 t13 muted center" onClick={() => { setChanging(true); setEmail(user?.email || ''); setError(null); }}><Mail size={16} />Wrong email? <span className="link">Change it</span></button>
+            : <span className="row g8 t13 muted center"><MessageCircle size={16} />Wrong number? <Link to="/account/profile" className="link">Edit your account</Link></span>}
+        </>
+      )}
     </AuthFrame>
   );
 }
@@ -313,7 +340,8 @@ export function ForgotPassword() {
   const { signIn } = useAuth();
   const nav = useNavigate();
   const [step, setStep] = useState(1);
-  const [phone, setPhone] = useState('');
+  const [identifier, setIdentifier] = useState('');
+  const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [devOtp, setDevOtp] = useState(null);
@@ -322,21 +350,21 @@ export function ForgotPassword() {
 
   const send = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
-    try { const r = await api('/auth/password/forgot', { method: 'POST', body: { phone } }); setDevOtp(r.dev_otp); setStep(2); }
+    try { const r = await api('/auth/password/forgot', { method: 'POST', body: { identifier } }); setDevOtp(r.dev_otp); setSentTo(r.message || ''); setStep(2); }
     catch (err) { setError(err.message); } finally { setBusy(false); }
   };
   const reset = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
-    try { const r = await api('/auth/password/reset', { method: 'POST', body: { phone, code, password } }); signIn(r.token, r.user); nav(nextOf(null, r.user), { replace: true }); }
+    try { const r = await api('/auth/password/reset', { method: 'POST', body: { identifier, code, password } }); signIn(r.token, r.user); nav(nextOf(null, r.user), { replace: true }); }
     catch (err) { setError(err.message); setBusy(false); }
   };
 
   return (
     <AuthFrame>
-      <div className="col g6"><span className="t28 w7">Reset your password</span><span className="t15 muted lh">{step === 1 ? 'Enter your phone number and we’ll text you a code.' : `Enter the code we sent to ${phone} and choose a new password.`}</span></div>
+      <div className="col g6"><span className="t28 w7">Reset your password</span><span className="t15 muted lh">{step === 1 ? 'Enter the email or phone number on your account and we’ll email you a code.' : (sentTo || 'Enter the code we emailed you and choose a new password.')}</span></div>
       {step === 1 ? (
         <form className="col g16" onSubmit={send}>
-          <Field label="Phone number" name="phone" icon={Phone} type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+          <Field label="Email or phone number" name="identifier" icon={Mail} autoComplete="username" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
           {error && <div className="form-error">{error}</div>}
           <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Send code</button>
         </form>

@@ -20,8 +20,8 @@ const DOCS = {
   ]],
   privacy: ['Privacy Policy', [
     ['What we collect', 'Your name, phone number, email (optional), delivery addresses, order history and support messages. Payment details are handled by Paystack, not stored by us.'],
-    ['Why we use it', 'To take and deliver your orders, send order updates by SMS and in the app, provide support, prevent fraud and improve the service. We only send offers if you agree.'],
-    ['Who we share it with', 'Paystack (payments), our dispatch riders (name, phone, address for your delivery only) and our SMS provider. We never sell your data.'],
+    ['Why we use it', 'To take and deliver your orders, send order updates by email, phone notifications and in the app, provide support, prevent fraud and improve the service. We only send offers if you agree.'],
+    ['Who we share it with', 'Paystack (payments), our dispatch riders (name, phone, address for your delivery only) and our email provider. We never sell your data.'],
     ['Your rights', 'Under the Nigeria Data Protection Act 2023 you can ask to see, correct or delete your data. You can delete your account at any time from Account → Delete account.'],
     ['How long we keep it', 'Account data is kept while your account is open. Order records are kept for 6 years for tax and accounting, with your personal details removed if you delete your account.'],
   ]],
@@ -35,7 +35,7 @@ const DOCS = {
     ['Where we deliver', 'Lagos, Ibadan, Abuja, Enugu and Port Harcourt. More cities soon.'],
     ['How long it takes', 'Each product shows its delivery time. Same or next-day delivery is available from Ibadan stores; other stores take 1–3 days.'],
     ['Fees', 'Delivery is charged per store in your basket. We currently deliver in Lagos, Ogun, Oyo, the FCT (Abuja), Enugu and Rivers. Your first order has free delivery with code WELCOME0.'],
-    ['Tracking', 'Once a rider is assigned you get their name, phone, bike number and dispatch number by SMS and in the app.'],
+    ['Tracking', 'Once a rider is assigned you get their name, phone, bike number and dispatch number by email and in the app.'],
   ]],
 };
 

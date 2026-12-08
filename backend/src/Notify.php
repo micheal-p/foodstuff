@@ -63,6 +63,12 @@ final class Notify
         return "https://wa.me/$d" . ($text !== '' ? '?text=' . rawurlencode($text) : '');
     }
 
+    /** SMS is off unless SMS_ENABLED=1 (each SMS costs money). When off, email + app + phone notifications carry everything. */
+    public static function smsOn(): bool
+    {
+        return env('SMS_ENABLED', '0') === '1';
+    }
+
     public static function sms(string $phone, string $message): void
     {
         self::smsNow($phone, $message);
@@ -70,6 +76,7 @@ final class Notify
 
     public static function smsNow(string $phone, string $message): void
     {
+        if (!self::smsOn()) { log_line('sms-off', "$phone: $message"); return; }
         $key = env('TERMII_API_KEY');
         if (!$key) { log_line('sms', "$phone: $message"); return; }
         $ch = curl_init('https://api.ng.termii.com/api/sms/send');

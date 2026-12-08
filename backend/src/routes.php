@@ -19,6 +19,8 @@ $r->post('/api/auth/delete-account', [AuthController::class, 'deleteAccount']);
 // Catalogue (public)
 $r->get('/api/home', [CatalogController::class, 'home']);
 // Seasonal design (Christmas cap on the logo, Ramadan, Easter...). ?preview=key lets admins preview one.
+// What the site can do right now (the sign-up form asks for email when codes go by email, etc.).
+$r->get('/api/config', fn() => ['sms' => Notify::smsOn(), 'codes_by' => Auth::codeChannel()]);
 $r->get('/api/theme', function () {
     $p = (string) input('preview', '');
     if ($p && isset(Seasons::LIST[$p]) && ($u = Auth::user()) && Auth::can($u, 'dashboard')) {

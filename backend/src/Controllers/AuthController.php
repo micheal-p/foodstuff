@@ -15,6 +15,7 @@ final class AuthController
         ]);
         if (!empty($d['state']) && !Locations::isState($d['state'])) abort(422, 'Choose a valid state.', ['state' => 'Invalid']);
         if (!input('accept_terms')) abort(422, 'Please accept the Terms & Conditions.', ['accept_terms' => 'Required']);
+        if (Auth::codeChannel() === 'email' && empty($d['email'])) abort(422, 'Enter your email. We’ll send your code there.', ['email' => 'Required']);
         $phone = normalize_phone($d['phone']);
         if (one('SELECT id FROM users WHERE phone = ?', [$phone])) abort(422, 'This phone number already has an account. Sign in instead.', ['phone' => 'Already registered']);
         $email = isset($d['email']) ? strtolower($d['email']) : null;
@@ -24,7 +25,7 @@ final class AuthController
             'name' => $d['name'], 'phone' => $phone, 'email' => $email, 'whatsapp' => self::whatsapp($phone),
             'password_hash' => password_hash($d['password'], PASSWORD_DEFAULT),
             'city' => $d['city'] ?? null, 'state' => $d['state'] ?? null, 'created_at' => now(),
-            'marketing_email' => $email && input('marketing') ? 1 : 0, 'marketing_sms' => input('marketing_sms') ? 1 : 0,
+            'marketing_email' => $email && input('marketing') ? 1 : 0, 'marketing_sms' => input('marketing_sms') && Notify::smsOn() ? 1 : 0,
         ]);
         $user = one('SELECT * FROM users WHERE id = ?', [$id]);
         self::welcome($user);
@@ -109,7 +110,9 @@ final class AuthController
 
         $id = insert('users', [
             'name' => mb_substr($g['name'], 0, 120), 'phone' => $phone, 'email' => $g['email'], 'google_id' => $g['sub'], 'whatsapp' => self::whatsapp($phone),
-            'marketing_email' => input('marketing') ? 1 : 0, 'marketing_sms' => input('marketing_sms') ? 1 : 0,
+            'marketing_email' => input('marketing') ? 1 : 0, 'marketing_sms' => input('marketing_sms') && Notify::smsOn() ? 1 : 0,
+            // Codes go by email and Google has already confirmed this email: no code needed.
+            'phone_verified_at' => Auth::codeChannel() === 'email' ? now() : null,
             // No password yet: they sign in with Google, or set one any time with "Forgot password".
             'password_hash' => password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT),
             'state' => $d['state'] ?? null, 'created_at' => now(),
@@ -153,7 +156,16 @@ final class AuthController
     {
         $u = Auth::require();
         if ($u['phone_verified_at']) return ['ok' => true, 'already_verified' => true];
-        return ['ok' => true, 'dev_otp' => Auth::sendOtp($u)];
+        // Codes by email: someone without an email (or with a typo) can set it here before confirming.
+        $email = strtolower(trim((string) input('email', '')));
+        if ($email !== '' && $email !== (string) $u['email']) {
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) abort(422, 'Enter a valid email address.', ['email' => 'Invalid']);
+            if (one('SELECT id FROM users WHERE email = ? AND id <> ?', [$email, $u['id']])) abort(422, 'This email already has an account. Sign in with it instead.', ['email' => 'Taken']);
+            update('users', ['email' => $email], 'id = :id', ['id' => $u['id']]);
+            $u = one('SELECT * FROM users WHERE id = ?', [$u['id']]);
+        }
+        rate_limit('otp-send:' . $u['id'], 6, 3600, 'Too many codes. Try again in an hour.');
+        return ['ok' => true, 'dev_otp' => Auth::sendOtp($u), 'user' => Auth::publicUser($u)];
     }
 
     public static function verifyOtp(): array
@@ -164,19 +176,33 @@ final class AuthController
         return ['user' => Auth::publicUser(one('SELECT * FROM users WHERE id = ?', [$u['id']]))];
     }
 
+    /** Find an account by phone or email (forgot password). */
+    private static function byIdentifier(string $id): ?array
+    {
+        $id = trim($id);
+        if ($id === '') return null;
+        return str_contains($id, '@')
+            ? one('SELECT * FROM users WHERE email = ?', [strtolower($id)])
+            : one('SELECT * FROM users WHERE phone = ?', [normalize_phone($id)]);
+    }
+
     public static function forgot(): array
     {
-        $d = validate(['phone' => 'required,phone']);
-        $user = one('SELECT * FROM users WHERE phone = ?', [normalize_phone($d['phone'])]);
-        $dev = $user ? Auth::sendOtp($user) : null;
+        $id = (string) (input('identifier') ?? input('phone') ?? '');
+        if (trim($id) === '') abort(422, 'Enter your phone number or email.', ['identifier' => 'Required']);
+        rate_limit('forgot:' . client_ip(), 10, 3600, 'Too many requests. Try again later.');
+        $user = self::byIdentifier($id);
+        $dev = null;
+        if ($user && !(Auth::codeChannel() === 'email' && !$user['email'])) $dev = Auth::sendOtp($user, 'reset');
+        $where = Auth::codeChannel() === 'email' ? 'to the email on this account' : 'by SMS';
         // Same answer whether or not the account exists.
-        return ['ok' => true, 'message' => 'If this number has an account, we sent a reset code.', 'dev_otp' => $dev];
+        return ['ok' => true, 'message' => "If this account exists, we sent a reset code $where.", 'via' => Auth::codeChannel(), 'dev_otp' => $dev];
     }
 
     public static function reset(): array
     {
-        $d = validate(['phone' => 'required,phone', 'code' => 'required,min:6,max:6', 'password' => 'required,min:8,max:200']);
-        $user = one('SELECT * FROM users WHERE phone = ?', [normalize_phone($d['phone'])]) ?? abort(422, 'That code is not correct.');
+        $d = validate(['code' => 'required,min:6,max:6', 'password' => 'required,min:8,max:200']);
+        $user = self::byIdentifier((string) (input('identifier') ?? input('phone') ?? '')) ?? abort(422, 'That code is not correct.');
         Auth::verifyOtp($user, $d['code']);
         update('users', ['password_hash' => password_hash($d['password'], PASSWORD_DEFAULT)], 'id = :id', ['id' => $user['id']]);
         q('DELETE FROM tokens WHERE user_id = ?', [$user['id']]);

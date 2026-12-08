@@ -42,7 +42,7 @@ export default function Track() {
     <>
       <MHead title="Track an order" />
       <div className="page col g16" style={{ maxWidth: 640, paddingBottom: 40 }}>
-        <WHead title="Track an order" sub="Use the order ID from your SMS or receipt" />
+        <WHead title="Track an order" sub="Use the order ID from your email or receipt" />
         <form className="box col g14 pad" onSubmit={lookup} noValidate>
           <div className="row g10"><span className="ibtn" style={{ background: 'var(--leafsoft)', border: 0, color: 'var(--leaf)' }}><PackageSearch size={20} /></span>
             <span className="t14 coffee lh">Enter your order ID and the phone number you ordered with{user ? ' (not needed for your own orders)' : ''}. No sign-in needed.</span></div>

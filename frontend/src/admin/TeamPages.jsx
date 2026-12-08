@@ -29,7 +29,7 @@ export function AdminRiders() {
   const [errors, setErrors] = useState({});
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
-  const open = (r) => { setErrors({}); setErr(null); setEdit(r ? { ...r, same: !r.whatsapp || r.whatsapp === r.phone, active: !!Number(r.active) } : { name: '', phone: '', whatsapp: '', same: true, bike_plate: '', city: 'Lagos', active: true }); };
+  const open = (r) => { setErrors({}); setErr(null); setEdit(r ? { ...r, same: !r.whatsapp || r.whatsapp === r.phone, active: !!Number(r.active) } : { name: '', phone: '', email: '', whatsapp: '', same: true, bike_plate: '', city: 'Lagos', active: true }); };
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setErr(null);
     try {
@@ -63,12 +63,13 @@ export function AdminRiders() {
             <Field label="Full name" name="r-name" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} error={errors.name} />
             <PhoneWithWhatsApp prefix="r" phone={edit.phone} whatsapp={edit.whatsapp} same={edit.same} errors={errors}
               onChange={(p) => setEdit({ ...edit, ...p })} />
+            <Field label="Email address" name="r-email" type="email" autoComplete="off" value={edit.email || ''} onChange={(e) => setEdit({ ...edit, email: e.target.value })} error={errors.email} hint="Their sign-in link and new deliveries are sent here." />
             <div className="grid-2">
               <Field label="Bike number" name="r-plate" value={edit.bike_plate} onChange={(e) => setEdit({ ...edit, bike_plate: e.target.value })} error={errors.bike_plate} placeholder="LND-482-KJ" />
               <Field label="City" name="r-city" value={edit.city} onChange={(e) => setEdit({ ...edit, city: e.target.value })} error={errors.city} />
             </div>
             {edit.id && <Checkbox checked={edit.active} onChange={(v) => setEdit({ ...edit, active: v })}>Active (can be given deliveries)</Checkbox>}
-            {!edit.id && <span className="t12 muted lh">They get an SMS with a link to set their password, then they open the rider app.</span>}
+            {!edit.id && <span className="t12 muted lh">They get an email with a link to set their password, then they open the rider app.</span>}
             {err && <div className="form-error">{err}</div>}
             <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Save rider</button>
           </form>
@@ -171,14 +172,14 @@ export function AdminStaff() {
             <b className="t20">Add or change staff</b>
             <Field label="Full name" name="s-name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} error={errors.name} />
             <Field label="Phone number" name="s-phone" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} error={errors.phone} />
-            <Field label="Email (optional)" name="s-email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} error={errors.email} />
+            <Field label="Email address" name="s-email" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} error={errors.email} />
             <b className="t14">Job</b>
             {Object.entries(data.roles).map(([k, label]) => (
               <button type="button" key={k} className={`option ${f.role === k ? 'on' : ''}`} onClick={() => setF({ ...f, role: k })}>
                 <span className={`radio ${f.role === k ? 'on' : ''}`} /><span className="col grow"><b className="t14">{label}</b><span className="t12 muted">{JOB_HELP[k]}</span></span>
               </button>
             ))}
-            <span className="t12 muted lh">They get an SMS (and email) with a link to set their own password. You never see or send passwords.</span>
+            <span className="t12 muted lh">They get an email with a link to set their own password. You never see or send passwords.</span>
             {err && <div className="form-error">{err}</div>}
             <button className="btn primary block" disabled={busy}>{busy && <Spinner />}Save</button>
           </form>
@@ -214,6 +215,7 @@ export function AdminAudit() {
 /* ================= Messages to customers ================= */
 const CHANNELS = [['inapp', 'In the app', 'Their notifications inbox (every customer)'], ['push', 'Phone notification', 'Customers who turned on notifications'],
   ['email', 'Email', 'Customers and subscribers who agreed to deals by email'], ['sms', 'SMS', 'Customers who agreed to SMS deals (costs per message)']];
+const channelsFor = (data) => CHANNELS.filter(([k]) => k !== 'sms' || data?.sms_on);
 
 export function AdminMessages() {
   const { servedStates = [] } = useLocationPick() || {};
@@ -238,7 +240,7 @@ export function AdminMessages() {
   const total = f.channels.reduce((n, c) => n + (reach[c] || 0), 0);
   return (
     <>
-      <Head title="Messages to customers" sub="Deals, news and greetings. Only people who agreed get email or SMS, and every email has an unsubscribe link." />
+      <Head title="Messages to customers" sub="Deals, news and greetings. Only people who agreed get these, and every email has an unsubscribe link." />
       <ErrorBox error={error} retry={reload} />
       <div className="split">
         <form className="kpi g14" onSubmit={(e) => { e.preventDefault(); if (window.confirm(`Send “${f.title}” to about ${total} people now?`)) send(false); }} noValidate>
@@ -249,7 +251,7 @@ export function AdminMessages() {
           </Field>
           <Field label="Button goes to" name="b-link" value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} error={errors.link} placeholder="/market?category=grains" />
           <b className="t14">Send by</b>
-          {CHANNELS.map(([k, label, help]) => (
+          {channelsFor(data).map(([k, label, help]) => (
             <Checkbox key={k} checked={f.channels.includes(k)} onChange={() => toggle(k)}>
               <b>{label}</b> · {reach[k] ?? '…'} people<br /><span className="muted">{help}{k === 'email' && data && !data.mail_ready ? ' (email isn’t set up yet: saved to the server, not sent)' : ''}{k === 'sms' && data && !data.sms_ready ? ' (SMS isn’t set up yet)' : ''}</span>
             </Checkbox>

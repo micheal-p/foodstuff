@@ -40,12 +40,12 @@ Admin is at **/admin**.
 1. Anyone can browse, add to basket and fill in the whole checkout (address, landmark, delivery time,
    "if sold out" choice, promo code). The basket and checkout details are kept in the browser.
 2. **Pressing Pay requires an account.** Guests see "One quick step before you pay", create an account,
-   verify their phone with a 6-digit SMS code, and land back on checkout with everything still filled in.
+   confirm their account with a 6-digit code sent by email, and land back on checkout with everything still filled in.
 3. The server re-prices the basket (prices from the browser are never trusted), creates the order and
    starts a Paystack transaction. The customer pays on Paystack and returns to `/payment/callback`.
 4. The server verifies the payment with Paystack. The **webhook** (`POST /api/payments/webhook`) also
    confirms it, so the order is marked paid even if the customer closes the browser.
-5. Paid orders: stock goes down, the customer gets in-app and SMS updates and a 4-digit delivery code.
+5. Paid orders: stock goes down, the customer gets in-app, phone-notification and email updates and a 4-digit delivery code.
    Admin packs the order, assigns a rider and dispatch number, and marks it delivered.
 
 **Test mode:** with no `PAYSTACK_SECRET_KEY`, payments go to a clearly-labelled test page and the OTP
@@ -55,7 +55,7 @@ code is shown on screen (and written to `backend/storage/app.log`). Set `APP_ENV
 
 1. **Paystack:** put your secret and public keys in `backend/.env`. In the Paystack dashboard set the
    webhook URL to `https://YOUR-API-DOMAIN/api/payments/webhook`.
-2. **SMS:** add a Termii API key (`TERMII_API_KEY`), or replace `Notify::sms()` with your provider.
+2. **SMS (off for now):** everything goes by email instead. To turn SMS on later, set `SMS_ENABLED=1` and add a Termii API key (`TERMII_API_KEY`), or replace `Notify::sms()` with your provider.
 3. **Database:** for MySQL set `DB_DRIVER=mysql` and the `DB_*` values, then run
    `php database/migrate.php` (add `--seed` for the demo data). Run it again after every update: it upgrades an
    existing database in place (new tables and columns, old city delivery zones become states) without losing data.
@@ -82,7 +82,7 @@ with "N stores sell X" and best price · categories · store pages · product pa
 derica, paint bucket, bags), bulk price, "sold out → Rukky's Pantry has it", restock alerts · basket
 grouped by store · checkout with state, city/town, landmark, delivery slot, substitution choice, promo
 codes (WELCOME0, GRAINS10), Paystack or wallet ·
-**track by order ID** (`/track`, no sign-in: order ID + phone; the payment SMS links to it) · **recent orders & Buy again** on Home and Account · **purchase history** (spend summary, search, filters, grouped by month, Buy again) · **receipts** (print / save as PDF / share) · order tracking with rider, dispatch number, delivery code and timeline · notifications · support
+**track by order ID** (`/track`, no sign-in: order ID + phone; the order emails link to it) · **recent orders & Buy again** on Home and Account · **purchase history** (spend summary, search, filters, grouped by month, Buy again) · **receipts** (print / save as PDF / share) · order tracking with rider, dispatch number, delivery code and timeline · notifications · support
 tickets with photo upload · wallet and points · saved addresses · delete account · legal pages.
 
 **Admin:** dashboard (revenue, orders, low stock, weekly chart, top stores) · products with photo upload,
@@ -123,14 +123,15 @@ swapped in later inside `Geo.php` (it has a free monthly allowance, then bills p
 - **Price is locked:** the customer pays exactly what checkout showed. If a surge starts while they're paying,
   they're shown the new price and tap Pay again; nobody is charged more without seeing it.
 - **Order for someone else:** "Who is receiving this order? Me / Someone else". The rider calls the receiver,
-  and they get the delivery code and tracking link by SMS.
+  and they get the delivery code and tracking link by email (if the customer adds their email), and the
+  customer can send it on WhatsApp with one tap from the order page.
 - **Map tiles:** OpenStreetMap's public tiles are fine to start. For heavy traffic set `VITE_MAP_TILES` to a
   tile provider (MapTiler, Stadia Maps, or your own) — e.g. `https://tiles.example.com/{z}/{x}/{y}.png`.
 
 ## Sign in with Google
 
 Customers can tap **Continue with Google** on the sign-in and sign-up screens. New customers then add their
-phone number (riders call it, and it's confirmed by SMS code like every account). Someone who already has an
+phone number (riders call it). Google has already confirmed their email, so there's no code to type. Someone who already has an
 account connects Google once in **My account → Edit profile**, after signing in with their password: we never
 join accounts just because the email matches, since emails on old accounts were never checked.
 
@@ -202,21 +203,26 @@ Everything goes through one queue (`outbox` table). It is retried with back-off 
 
 Every stage of an order is announced in the app, as a phone notification and by email (with a progress
 tracker and the delivery code). The order page also refreshes itself every 20 seconds while the order is moving.
-SMS is kept for the moments that matter, because each one costs money.
+**SMS is switched off for now** (`SMS_ENABLED=0`, the default), so email carries everything SMS used to:
+sign-up codes, password reset codes, staff and rider invites, new deliveries for riders and the gift code.
+Because of that, **an email address is required** to sign up, and for new staff and riders. Customers who signed
+up before without an email are asked for one on the confirm screen. The SMS column below is what goes out once
+you set `SMS_ENABLED=1` (every SMS is ready, including the cancellation one); while it's off, those are only logged.
 
-| Event | In app + phone notification | Email | SMS |
+| Event | In app + phone notification | Email | SMS (when switched on) |
 | --- | --- | --- | --- |
-| Sign-up | ✓ welcome | ✓ welcome | 6-digit code to confirm the phone |
-| Paid: order confirmed | ✓ | ✓ tracker + delivery code | ✓ delivery code + tracking link (and to the receiver if it's a gift) |
+| Sign-up | ✓ welcome | ✓ 6-digit confirm code + welcome | 6-digit code (replaces the email code) |
+| Forgot password | | ✓ 6-digit reset code (sign in with email or phone) | 6-digit code (replaces the email code) |
+| Paid: order confirmed | ✓ | ✓ tracker + delivery code | ✓ delivery code + tracking link (and to the receiver if it's a gift; the receiver also gets an email if you add theirs) |
 | Packing | ✓ | ✓ | |
 | Packed, waiting for a rider | ✓ | ✓ | |
-| Rider assigned | ✓ | ✓ rider name, phone, bike, dispatch no. | ✓ same + rider's WhatsApp link (rider gets the address + customer's WhatsApp) |
+| Rider assigned | ✓ | ✓ rider name, phone, bike, dispatch no. (rider gets an email with the job) | ✓ same + rider's WhatsApp link (rider gets the address + customer's WhatsApp) |
 | Rider picked up | ✓ | ✓ | |
 | Rider is outside | ✓ | ✓ | ✓ "rider is outside, give code …" |
 | Delivered (rider enters the code, or dispatch marks it) | ✓ customer + admin + dispatch | ✓ | |
-| Cancelled | ✓ | ✓ (refund to wallet) | |
+| Cancelled | ✓ | ✓ (refund to wallet) | ✓ order cancelled + refund note |
 | Password changed / account deleted | | ✓ | ✓ (deleted) |
-| New staff / new rider | | ✓ set-password link | ✓ set-password link |
+| New staff / new rider | | ✓ set-password link (email required) | ✓ set-password link |
 | Holiday greeting (Seasonal design → switch on) | ✓ if they allowed deals | ✓ subscribers | |
 | Admin message (Messages to customers) | ✓ | ✓ subscribers | ✓ opted-in only |
 
@@ -246,7 +252,7 @@ SMS is kept for the moments that matter, because each one costs money.
 
 ## Staff, riders and privacy
 
-Only an **admin** (the owner) adds staff and chooses their job in **Staff & access**. They get an SMS/email link to
+Only an **admin** (the owner) adds staff and chooses their job in **Staff & access**. They get an email link to
 set their own password; nobody sends passwords.
 
 | Job | Can |

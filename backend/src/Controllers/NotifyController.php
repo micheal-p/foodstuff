@@ -53,7 +53,7 @@ final class NotifyController
                     } else Subs::unsubscribe($u['email']);
                 }
             }
-            if (input('marketing_sms') !== null) $data['marketing_sms'] = input('marketing_sms') ? 1 : 0;
+            if (input('marketing_sms') !== null) $data['marketing_sms'] = input('marketing_sms') && Notify::smsOn() ? 1 : 0;
             if ($data) update('users', $data, 'id = :id', ['id' => $u['id']]);
             if (($ep = (string) input('push_endpoint', '')) !== '' && input('push_marketing') !== null) {
                 q('UPDATE push_subscriptions SET marketing = ? WHERE endpoint = ? AND user_id = ?', [input('push_marketing') ? 1 : 0, $ep, $u['id']]);
@@ -62,7 +62,7 @@ final class NotifyController
         }
         $ep = (string) input('push_endpoint', '');
         $dev = $ep !== '' ? one('SELECT marketing FROM push_subscriptions WHERE endpoint = ?', [$ep]) : null;
-        return ['marketing_email' => (bool) $u['marketing_email'], 'marketing_sms' => (bool) $u['marketing_sms'], 'has_email' => (bool) $u['email'],
+        return ['marketing_email' => (bool) $u['marketing_email'], 'marketing_sms' => (bool) $u['marketing_sms'], 'has_email' => (bool) $u['email'], 'sms_on' => Notify::smsOn(),
             'push_on_this_device' => (bool) $dev, 'push_marketing' => $dev ? (bool) $dev['marketing'] : true];
     }
 

@@ -44,7 +44,7 @@ export default function Rider() {
             {done && <div className="form-note row g8"><CheckCircle2 size={18} />Order #{done} delivered. The customer and dispatch have been told.</div>}
             {err && !codeFor && <div className="form-error">{err}</div>}
             <b className="t16">To deliver ({data.open.length})</b>
-            {!data.open.length && <Empty icon={Package} title="No deliveries right now" text="New ones show up here, and dispatch also sends you an SMS." />}
+            {!data.open.length && <Empty icon={Package} title="No deliveries right now" text="New ones show up here, and dispatch also emails you." />}
             {data.open.map((o) => (
               <article key={o.id} className="box col g12 pad">
                 <div className="row between g8"><b className="t18">#{o.ref}</b><span className={`pill ${o.arrived ? 'warn' : o.picked_up ? 'green' : 'latte'}`}>{o.arrived ? 'At the door' : o.picked_up ? 'On the road' : 'Pick up'}</span></div>
@@ -89,7 +89,7 @@ export default function Rider() {
         {codeFor && (
           <form className="col g14" onSubmit={deliver}>
             <b className="t20">Delivery code for #{codeFor.ref}</b>
-            <span className="t14 muted lh">Ask {codeFor.to.name} for the 4-digit code in their SMS or app. This proves the right person got the food.</span>
+            <span className="t14 muted lh">Ask {codeFor.to.name} for the 4-digit code in their email or order page. This proves the right person got the food.</span>
             <input className="codein" inputMode="numeric" autoComplete="one-time-code" maxLength={4} aria-label="Delivery code" autoFocus
               value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="••••" />
             {err && <div className="form-error">{err}</div>}

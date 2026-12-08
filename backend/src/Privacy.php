@@ -28,6 +28,7 @@ final class Privacy
         foreach (['line', 'landmark', 'instructions'] as $k) if (!empty($a[$k])) $a[$k] = '••• hidden •••';
         foreach (['lat', 'lng'] as $k) unset($a[$k]);
         foreach (['phone', 'whatsapp', 'ordered_by_phone'] as $k) if (!empty($a[$k])) $a[$k] = self::phone($a[$k]);
+        if (!empty($a['email'])) $a['email'] = self::email($a['email']);
         $a['hidden'] = true;
         return $a;
     }
