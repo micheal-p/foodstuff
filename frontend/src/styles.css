@@ -561,3 +561,17 @@ tr.changed td { background: #FFF8EC; }
 .dcode .digits { display: flex; gap: 8px; justify-content: center; }
 .dcode .digits span { width: 52px; height: 60px; border-radius: 14px; background: var(--leafsoft); color: var(--leaf); font-size: 30px; font-weight: 800; display: flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
 .dcode .shot { background: var(--latte); border-radius: 12px; padding: 10px 12px; align-items: flex-start; }
+
+/* Error pages */
+.errpage { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 48px 22px; max-width: 520px; margin: 0 auto; }
+.errpage .ico { width: 84px; height: 84px; border-radius: 28px; background: var(--latte); color: var(--brown); display: flex; align-items: center; justify-content: center; }
+.errpage .code { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--leaf); background: var(--leafsoft); padding: 5px 12px; border-radius: 999px; }
+.errpage h1 { margin: 4px 0 0; }
+.errpage p { margin: 0 0 8px; max-width: 400px; }
+.offbar { position: fixed; left: 0; right: 0; top: 0; z-index: 90; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; background: var(--brown); color: #fff; font-size: 13px; font-weight: 500; }
+
+/* Install the app */
+.steps-ios { list-style: none; margin: 0; padding: 14px; border-radius: 16px; background: var(--latte); display: flex; flex-direction: column; gap: 12px; }
+.steps-ios li { display: flex; gap: 12px; align-items: center; font-size: 14px; line-height: 1.5; }
+.steps-ios .n { width: 26px; height: 26px; border-radius: 50%; background: var(--brown); color: #fff; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.steps-ios .inl { display: inline-flex; vertical-align: middle; align-items: center; }

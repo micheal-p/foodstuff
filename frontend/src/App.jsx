@@ -1,7 +1,9 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Layout from './components/Layout';
-import { PageLoader, Empty } from './components/ui';
+import { PageLoader } from './components/ui';
+import ErrorPage, { ErrorBoundary, OfflineBar } from './components/ErrorPage';
+import InstallPrompt from './components/InstallPrompt';
 import { useAuth } from './context/AuthContext';
 import Home from './pages/Home';
 import Market from './pages/Market';
@@ -61,7 +63,6 @@ function WarmUp() {
   return null;
 }
 
-import { SearchX } from 'lucide-react';
 
 function RequireAuth({ children }) {
   const { user, ready } = useAuth();
@@ -76,7 +77,7 @@ function RequireStaff({ children }) {
   const loc = useLocation();
   if (!ready) return <PageLoader />;
   if (!user) return <Navigate to="/signin" replace state={{ next: loc.pathname }} />;
-  if (!isStaff) return <Navigate to="/" replace />;
+  if (!isStaff) return <ErrorPage kind={403} />;
   return children;
 }
 
@@ -96,17 +97,34 @@ function RequireRider({ children }) {
   const { user, ready, isRider } = useAuth();
   if (!ready) return <PageLoader />;
   if (!user) return <Navigate to="/signin" replace state={{ next: '/rider' }} />;
-  if (!isRider) return <Navigate to="/" replace />;
+  if (!isRider) return <ErrorPage kind={403} />;
   return children;
 }
 
 const authed = (el) => <RequireAuth>{el}</RequireAuth>;
 
+/** When the API says we're in maintenance (503), customers see the maintenance page; staff keep working. */
+function useMaintenance() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const f = () => setOn(true);
+    window.addEventListener('fs:maintenance', f);
+    return () => window.removeEventListener('fs:maintenance', f);
+  }, []);
+  return [on, () => { setOn(false); window.location.reload(); }];
+}
+
 export default function App() {
+  const loc = useLocation();
+  const [maintenance, retry] = useMaintenance();
+  if (maintenance && !loc.pathname.startsWith('/admin') && !loc.pathname.startsWith('/signin')) return <ErrorPage kind={503} retry={retry} />;
   return (
     <>
       <FirstVisit />
       <WarmUp />
+      <OfflineBar />
+      <InstallPrompt />
+      <ErrorBoundary resetKey={loc.pathname}>
       <Suspense fallback={<PageLoader />}>
       <Routes>
         <Route path="/welcome" element={<Onboarding />} />
@@ -140,7 +158,7 @@ export default function App() {
           <Route path="account/delete" element={authed(<DeleteAccount />)} />
           <Route path="support" element={authed(<SupportList />)} />
           <Route path="support/new" element={authed(<NewTicket />)} />
-          <Route path="*" element={<Empty icon={SearchX} title="Page not found" text="This page doesn’t exist. Let’s get you back to the market." />} />
+          <Route path="*" element={<ErrorPage kind={404} />} />
         </Route>
 
         {/* Focused screens: no mobile tab bar */}
@@ -169,9 +187,11 @@ export default function App() {
           <Route path="staff" element={<AdminStaff />} />
           <Route path="messages" element={<AdminMessages />} />
           <Route path="audit" element={<AdminAudit />} />
+          <Route path="*" element={<ErrorPage kind={404} />} />
         </Route>
       </Routes>
       </Suspense>
+      </ErrorBoundary>
     </>
   );
 }

@@ -1,3 +1,4 @@
+import ErrorPage from '../components/ErrorPage';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { BadgeCheck, Clock, MapPin, MessageCircle, Package, Repeat, Search, Star, Store, Truck } from 'lucide-react';
@@ -13,7 +14,7 @@ export default function Stall() {
   const L = useLocationPick();
   const { data, error, reload, setData } = useApi(`/stalls/${slug}?state=${encodeURIComponent(L.state)}`, [user?.id]);
   const [cat, setCat] = useState('');
-  if (error) return <div className="page" style={{ paddingTop: 24 }}><ErrorBox error={error} retry={reload} /></div>;
+  if (error) return <ErrorPage error={error} retry={reload} />;
   if (!data) return <PageLoader />;
   const s = data.stall;
   const setStar = (v) => setData((d) => ({ ...d, stall: { ...d.stall, starred: v } }));

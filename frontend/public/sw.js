@@ -1,6 +1,23 @@
-/* Foodstuff service worker: shows phone notifications and opens the right page when tapped. Nothing is cached here. */
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+/*
+ * Foodstuff service worker.
+ * - Shows phone notifications and opens the right page when tapped.
+ * - If a page can't load because the phone is offline, shows a friendly offline page.
+ * Pages and data are always fetched fresh from the network (no stale prices).
+ */
+const CACHE = 'fs-shell-v1';
+const OFFLINE = '/offline.html';
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll([OFFLINE, '/favicon.svg'])).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  if (e.request.mode !== 'navigate') return; // everything else goes straight to the network
+  e.respondWith(fetch(e.request).catch(() => caches.match(OFFLINE)));
+});
 
 self.addEventListener('push', (e) => {
   let d = {};

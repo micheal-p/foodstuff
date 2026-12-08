@@ -418,8 +418,7 @@ final class AdminController
         Orders::event((int) $o['id'], 'on_the_way', "Rider {$r['name']} · $dispatch");
         $u = one('SELECT * FROM users WHERE id = ?', [$o['user_id']]);
         $riderWa = Notify::wa($r['whatsapp'] ?: $r['phone']);
-        $line = "{$r['name']} (bike {$r['bike_plate']}) is bringing order #{$o['ref']}. Dispatch no. $dispatch. Call {$r['phone']} or WhatsApp $riderWa. Keep code {$o['delivery_code']} ready.";
-        Notify::user((int) $o['user_id'], 'order', 'Your rider is on the way', $line, "/orders/{$o['ref']}", null, Emails::orderUpdate($u, 'Your rider is on the way', $line, $o['ref']));
+        Orders::stage($o, 'rider');
         Notify::sms($u['phone'], "Foodstuff: {$r['name']} ({$r['phone']}, bike {$r['bike_plate']}) is delivering #{$o['ref']}. Dispatch no. $dispatch. Your code: {$o['delivery_code']}. WhatsApp: $riderWa");
         if (!empty($a['for_other']) && !empty($a['phone']) && normalize_phone($a['phone']) !== $u['phone']) {
             Notify::sms(normalize_phone($a['phone']), "Foodstuff: {$r['name']} ({$r['phone']}) is on the way with your order #{$o['ref']}. Code for the rider: {$o['delivery_code']}. WhatsApp: $riderWa");
@@ -443,13 +442,10 @@ final class AdminController
         $extra = $d['status'] === 'delivered' ? ['delivered_at' => now()] : [];
         update('orders', ['status' => $d['status']] + $extra, 'id = :id', ['id' => $o['id']]);
         Orders::event((int) $o['id'], $d['status'], input('note'));
-        $msg = ['packing' => ['Your order is being packed', 'Your basket is being packed and quality checked.'],
-            'delivered' => ['Order delivered', "Order #{$o['ref']} was delivered. Enjoy your food!"],
-            'cancelled' => ['Order cancelled', "Order #{$o['ref']} was cancelled. Any payment will be refunded to your wallet."]][$d['status']] ?? null;
-        if ($msg) Notify::user((int) $o['user_id'], 'order', $msg[0], $msg[1], "/orders/{$o['ref']}", null,
-            $d['status'] === 'cancelled' ? Emails::orderUpdate(one('SELECT * FROM users WHERE id = ?', [$o['user_id']]), $msg[0], $msg[1], $o['ref']) : null);
-        Privacy::audit($staff, 'order_status', "order #{$o['ref']}", $d['status']);
+        $stage = ['packing' => 'packing', 'awaiting_rider' => 'packed', 'cancelled' => 'cancelled'][$d['status']] ?? null;
         if ($d['status'] === 'cancelled' && $o['payment_status'] === 'paid') self::refundToWallet($o, (int) $o['total'], "Refund for cancelled #{$o['ref']}");
+        if ($stage && $d['status'] !== $o['status']) Orders::stage($o, $stage);
+        Privacy::audit($staff, 'order_status', "order #{$o['ref']}", $d['status']);
         return self::order($id);
     }
 

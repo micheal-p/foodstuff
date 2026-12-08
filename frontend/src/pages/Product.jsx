@@ -1,3 +1,4 @@
+import ErrorPage from '../components/ErrorPage';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BadgeCheck, Bell, ChevronRight, Heart, Info, MapPin, Package, ShieldCheck, ShoppingCart, Star, Truck } from 'lucide-react';
@@ -26,7 +27,7 @@ export default function Product() {
     setVariantId(v?.id); setQty(1);
   }, [data?.product.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error) return <div className="page" style={{ paddingTop: 24 }}><ErrorBox error={error} retry={reload} /></div>;
+  if (error) return <ErrorPage error={error} retry={reload} />;
   if (!data) return <PageLoader />;
   const { product: p, stall, also_sold_by: others, related } = data;
   const variant = p.variants.find((v) => v.id === variantId) || p.variants[0];

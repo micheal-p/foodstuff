@@ -241,11 +241,49 @@ final class Orders
             if (!$n) return; // already done (double tap)
             self::event((int) $o['id'], 'delivered', $note);
         });
-        $u = one('SELECT * FROM users WHERE id = ?', [$o['user_id']]);
-        $body = "Order #{$o['ref']} was delivered. Enjoy your food! Something not right? Report it within 24 hours from the order page.";
-        Notify::user((int) $o['user_id'], 'order', 'Order delivered', $body, "/orders/{$o['ref']}", null, Emails::orderUpdate($u, 'Your order was delivered', $body, $o['ref']));
+        self::stage($o, 'delivered');
         $rider = $o['rider_id'] ? one('SELECT name FROM riders WHERE id = ?', [$o['rider_id']]) : null;
         Notify::staff(['admin', 'dispatch'], "Delivered #{$o['ref']}", ($rider ? "{$rider['name']} delivered it. " : '') . $note, '/admin/orders?open=' . $o['id']);
+    }
+
+    /** Customer-friendly wording for rider steps (staff notes stay internal). */
+    private static function stepLabel(string $note): string
+    {
+        return ['Picked up from the stores' => 'Rider picked up your order', 'Rider has arrived' => 'Rider is outside'][$note] ?? 'Update from your rider';
+    }
+
+    /**
+     * Tell the customer the order moved on: in the app, a phone notification and an email (with the progress
+     * tracker). One place, so every stage is announced the same way.
+     * @param string $stage confirmed|packing|packed|rider|picked_up|arrived|delivered|cancelled
+     */
+    public static function stage(array $o, string $stage, array $x = []): void
+    {
+        $o = one('SELECT * FROM orders WHERE id = ?', [$o['id']]) ?? $o;
+        $u = one('SELECT * FROM users WHERE id = ?', [$o['user_id']]);
+        if (!$u) return;
+        $ref = $o['ref'];
+        $r = $o['rider_id'] ? one('SELECT * FROM riders WHERE id = ?', [$o['rider_id']]) : null;
+        $riderLine = $r ? "{$r['name']} · bike {$r['bike_plate']} · {$r['phone']}" . ($o['dispatch_no'] ? " · dispatch no. {$o['dispatch_no']}" : '') : '';
+        [$title, $paras, $step, $short] = match ($stage) {
+            'confirmed' => ['Order confirmed', ["We received " . ($x['total'] ?? '₦' . number_format((int) $o['total'])) . " for order #$ref. The stores are packing it now.",
+                "Delivery: {$o['delivery_slot']}."], 0, "Payment received for #$ref. The stores are packing it now."],
+            'packing' => ['Your order is being packed', ["The stores are picking and quality checking the items in order #$ref."], 1,
+                "The stores are packing order #$ref."],
+            'packed' => ['Packed and waiting for a rider', ["Order #$ref is packed. We’re assigning a rider now, and you’ll get their name, phone and dispatch number in a moment."], 2,
+                "Order #$ref is packed. A rider is being assigned."],
+            'rider' => ['Your rider is on the way', ["$riderLine.", 'You can call or WhatsApp them from your order page.'], 3,
+                $r ? "{$r['name']} (bike {$r['bike_plate']}) is bringing order #$ref. Dispatch no. {$o['dispatch_no']}." : "A rider is bringing order #$ref."],
+            'picked_up' => ['Your order is on the road', [($r['name'] ?? 'Your rider') . " has picked up everything for order #$ref from the stores and is heading to you."], 3,
+                ($r['name'] ?? 'Your rider') . " picked up order #$ref and is heading to you."],
+            'arrived' => ['Your rider is outside', [($r['name'] ?? 'Your rider') . " is at your address with order #$ref. Please meet them and give them your delivery code."], 3,
+                ($r['name'] ?? 'Your rider') . " is outside with order #$ref. Have code {$o['delivery_code']} ready."],
+            'delivered' => ['Your order was delivered', ["Order #$ref was delivered. Enjoy your food!", 'Something not right? Report it within 24 hours from your order page.'], 4,
+                "Order #$ref was delivered. Enjoy your food!"],
+            'cancelled' => ['Your order was cancelled', ["Order #$ref was cancelled." . ($o['payment_status'] === 'paid' ? ' Your payment has been refunded to your Foodstuff wallet.' : '')], -1,
+                "Order #$ref was cancelled." . ($o['payment_status'] === 'paid' ? ' Payment refunded to your wallet.' : '')],
+        };
+        Notify::user((int) $o['user_id'], 'order', $title, $short, "/orders/$ref", null, Emails::orderStage($u, $o, $title, $paras, $step));
     }
 
     public static function event(int $orderId, string $status, ?string $note = null): void
@@ -269,9 +307,7 @@ final class Orders
             self::event((int) $order['id'], 'paid', "Paid with $via");
 
             $total = '₦' . number_format((int) $fresh['total']);
-            $buyer = one('SELECT * FROM users WHERE id = ?', [$fresh['user_id']]);
-            Notify::user((int) $fresh['user_id'], 'payment', 'Payment confirmed', "$total received via $via for #{$fresh['ref']}.", "/orders/{$fresh['ref']}", null,
-                Emails::orderUpdate($buyer, 'Order confirmed', "We received $total for order #{$fresh['ref']}. The stores are packing it now. Your delivery code is {$fresh['delivery_code']}. Give it to the rider only when your food is in your hands. Take a screenshot of this email in case you have no network when the rider arrives.", $fresh['ref']));
+            self::stage($fresh, 'confirmed', ['total' => "$total via $via"]);
             Notify::staff(['admin', 'dispatch'], "New order #{$fresh['ref']}", "$total paid. Ready to pack.", '/admin/orders?open=' . $fresh['id']);
             foreach (all('SELECT DISTINCT s.short_name, s.image FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$order['id']]) as $s) {
                 Notify::user((int) $fresh['user_id'], 'store', "{$s['short_name']} is packing your order",
@@ -330,9 +366,15 @@ final class Orders
                 'whatsapp_link' => Notify::wa($r['whatsapp'] ?: $r['phone'], "Hi {$r['name']}, it's about Foodstuff order #{$o['ref']}."),
                 'rating' => (float) $r['rating'], 'photo' => asset_url($r['photo'])];
         }
-        $done = array_column($out['events'], 'at', 'status');
         $reached = array_search($o['status'], self::FLOW, true);
-        $out['timeline'] = array_map(fn($s, $i) => ['status' => $s, 'label' => self::STATUS_LABELS[$s], 'at' => $done[$s] ?? null,
+        // The first time each stage was reached, plus the steps inside it (rider picked up, rider outside...).
+        $first = []; $steps = [];
+        foreach ($out['events'] as $e) {
+            if (!isset($first[$e['status']])) { $first[$e['status']] = $e['at']; continue; }
+            if ($e['note'] && in_array($e['status'], ['on_the_way'], true)) $steps[$e['status']][] = ['label' => self::stepLabel($e['note']), 'at' => $e['at']];
+        }
+        $out['timeline'] = array_map(fn($s, $i) => ['status' => $s, 'label' => self::STATUS_LABELS[$s], 'at' => $first[$s] ?? null,
+            'steps' => $steps[$s] ?? [],
             'done' => $reached !== false && $i <= $reached, 'current' => $reached === $i], self::FLOW, array_keys(self::FLOW));
         return $out;
     }

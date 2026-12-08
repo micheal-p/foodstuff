@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, BellRing, Heart, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, PackageSearch, Pencil, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
+import { Smartphone, Bell, BellRing, Heart, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, PackageSearch, Pencil, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, Field, Spinner, Sheet, Avatar, Checkbox } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, naira, timeAgo, initials } from '../lib/api';
 import { AreaList, StateSelect, stateLabel } from '../context/LocationContext';
 import { AddressForm, addressErrors, emptyAddress } from '../components/AddressForm';
 import { RecentOrderCard } from './Orders';
+import { isStandalone } from '../lib/install';
 import GoogleButton, { GOOGLE_CLIENT_ID } from '../components/GoogleButton';
 
 /** M16 account. */
@@ -53,6 +54,7 @@ export function Account() {
         </div>
         <div className="box" style={{ padding: '4px 16px' }}>
           {rows.map(([Icon, l, to]) => <Link key={to} to={to} className="list-row"><Icon size={18} className="coffee" /><span className="t14 w5 grow">{l}</span><ChevronRight size={16} className="muted" /></Link>)}
+          {!isStandalone() && <button className="list-row" style={{ width: '100%', textAlign: 'left' }} onClick={() => window.dispatchEvent(new Event('fs:install-open'))}><Smartphone size={18} className="coffee" /><span className="t14 w5 grow">Get the Foodstuff app on your phone</span><ChevronRight size={16} className="muted" /></button>}
         </div>
         <div className="box" style={{ padding: '4px 16px' }}>
           {legal.map(([l, to]) => <Link key={to} to={to} className="list-row"><Info size={18} className="coffee" /><span className="t14 w5 grow">{l}</span><ChevronRight size={16} className="muted" /></Link>)}

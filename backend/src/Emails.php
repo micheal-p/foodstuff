@@ -25,9 +25,9 @@ final class Emails
      * @param ?string $unsubscribe set for marketing mail: adds the "unsubscribe" footer
      * @return array{subject:string, html:string, text:string, unsubscribe:?string}
      */
-    public static function make(string $subject, string $heading, array $paras, ?array $button = null, ?string $unsubscribe = null, ?string $note = null): array
+    public static function make(string $subject, string $heading, array $paras, ?array $button = null, ?string $unsubscribe = null, ?string $note = null, string $blockHtml = '', string $blockText = ''): array
     {
-        $p = '';
+        $p = $blockHtml;
         foreach ($paras as $para) {
             $html = nl2br(self::e($para));
             // Make web links clickable (only http/https, already escaped).
@@ -54,7 +54,7 @@ final class Emails
             . '</td></tr><tr><td style="padding:18px 6px;font-size:12px;line-height:1.6;color:' . self::MUTED . '">' . $foot
             . '<br>Foodstuff · Fresh from Nigerian markets</td></tr></table></td></tr></table></body></html>';
 
-        $text = $heading . "\n\n" . implode("\n\n", $paras)
+        $text = $heading . "\n\n" . ($blockText ? $blockText . "\n\n" : '') . implode("\n\n", $paras)
             . ($button ? "\n\n{$button[0]}: {$button[1]}" : '') . ($note ? "\n\n$note" : '')
             . "\n\n--\nFoodstuff" . ($unsubscribe ? "\nUnsubscribe: $unsubscribe" : '');
         return ['subject' => $subject, 'html' => $html, 'text' => $text, 'unsubscribe' => $unsubscribe];
@@ -91,6 +91,43 @@ final class Emails
     public static function orderUpdate(array $u, string $title, string $body, string $ref): array
     {
         return self::make("$title (#$ref)", $title, ['Hi ' . strtok($u['name'], ' ') . ',', $body], ['View your order', self::site("/orders/$ref")]);
+    }
+
+    /**
+     * Order progress email: a 5-step tracker (Confirmed → Packing → Packed → On the way → Delivered),
+     * what changed, and the delivery code until it's delivered.
+     * @param int $step 0..4 for the tracker, -1 to hide it (cancelled)
+     */
+    public static function orderStage(array $u, array $o, string $title, array $paras, int $step): array
+    {
+        $steps = ['Confirmed', 'Packing', 'Packed', 'On the way', 'Delivered'];
+        $html = ''; $txt = [];
+        if ($step >= 0) {
+            $cells = '';
+            foreach ($steps as $i => $label) {
+                $done = $i <= $step;
+                $cells .= '<td align="center" style="padding:0 2px;width:20%;vertical-align:top">'
+                    . '<div style="height:6px;border-radius:3px;background:' . ($done ? self::LEAF : '#E8DED6') . '"></div>'
+                    . '<div style="margin-top:6px;font-size:11px;line-height:1.3;color:' . ($i === $step ? self::LEAF : ($done ? '#2A170E' : self::MUTED)) . ';font-weight:' . ($i === $step ? '700' : '400') . '">' . self::e($label) . '</div></td>';
+                $txt[] = ($done ? '[x] ' : '[ ] ') . $label;
+            }
+            $html = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px"><tr>' . $cells . '</tr></table>';
+        }
+        $code = '';
+        if ($step >= 0 && $step < 4 && !empty($o['delivery_code'])) {
+            $code = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 18px"><tr><td style="border:1.5px dashed ' . self::LEAF . ';border-radius:14px;padding:14px;text-align:center">'
+                . '<div style="font-size:13px;color:' . self::MUTED . '">Your delivery code</div>'
+                . '<div style="font-size:30px;font-weight:800;letter-spacing:8px;color:' . self::LEAF . ';margin:4px 0">' . self::e((string) $o['delivery_code']) . '</div>'
+                . '<div style="font-size:12px;color:' . self::MUTED . '">Give it to the rider only when your food is in your hands. Screenshot this email in case you have no network.</div></td></tr></table>';
+        }
+        $first = strtok($u['name'], ' ');
+        $m = self::make("$title (#{$o['ref']})", $title, array_merge(["Hi $first,"], $paras), ['Track your order', self::site("/orders/{$o['ref']}")], null, null, $html);
+        // put the code box after the text, before the button
+        if ($code) $m['html'] = preg_replace('#(<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 18px">)#', $code . '$1', $m['html'], 1);
+        $m['text'] = $title . "\n\n" . ($txt ? implode('  ', $txt) . "\n\n" : '') . "Hi $first,\n\n" . implode("\n\n", $paras)
+            . ($code ? "\n\nYour delivery code: {$o['delivery_code']} (screenshot this email)" : '')
+            . "\n\nTrack your order: " . self::site("/orders/{$o['ref']}") . "\n\n--\nFoodstuff";
+        return $m;
     }
 
     public static function confirmSubscribe(string $confirmUrl): array

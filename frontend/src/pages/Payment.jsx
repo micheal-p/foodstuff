@@ -1,3 +1,4 @@
+import ErrorPage from '../components/ErrorPage';
 import DeliveryCode from '../components/DeliveryCode';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -106,7 +107,7 @@ export function PaymentDone() {
   const [order, setOrder] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => { api(`/orders/${ref}`).then((d) => setOrder(d.order)).catch(setError); }, [ref]);
-  if (error) return <div className="page" style={{ paddingTop: 30 }}><ErrorBox error={error} /></div>;
+  if (error) return <ErrorPage error={error} />;
   if (!order) return <PageLoader />;
   const first = order.groups[0]?.stall;
   return (

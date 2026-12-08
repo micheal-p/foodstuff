@@ -1,3 +1,4 @@
+import ErrorPage from '../components/ErrorPage';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Headset, ImagePlus, MessageCircle, Paperclip, Send, Ticket, X } from 'lucide-react';
@@ -87,7 +88,7 @@ export function TicketChat() {
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [data?.ticket.messages.length]);
   useEffect(() => { const t = setInterval(() => api(`/tickets/${ref}`).then((d) => setData(d)).catch(() => {}), 10000); return () => clearInterval(t); }, [ref]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error) return <div className="page" style={{ paddingTop: 24 }}><ErrorBox error={error} retry={reload} /></div>;
+  if (error) return <ErrorPage error={error} retry={reload} />;
   if (!data) return <PageLoader />;
   const t = data.ticket;
   const send = async (e) => {

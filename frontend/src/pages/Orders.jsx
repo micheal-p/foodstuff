@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import ErrorPage from '../components/ErrorPage';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Bike, Check, Clock, Headset, House, MessageCircle, Package, Phone, Printer, Receipt, RotateCcw, Search, Share2 } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, BackButton, Spinner } from '../components/ui';
@@ -21,7 +22,9 @@ export function Timeline({ o }) {
         return (
           <div key={t.status} className="tl">
             <div className="rail"><span className={`node ${cls}`}><Icon size={14} /></span>{i < arr.length - 1 && <span className={`bar ${arr[i + 1].done ? '' : 'idle'}`} />}</div>
-            <div className="txt"><b className={`t14 ${t.done ? '' : 'muted'}`}>{t.label}</b><span className="t12 muted">{t.at ? `${clock(t.at)} · ${dateLabel(t.at)}` : t.status === 'delivered' && o.delivery_code ? `Show code ${o.delivery_code} to the rider` : ''}</span></div>
+            <div className="txt"><b className={`t14 ${t.done ? '' : 'muted'}`}>{t.label}</b><span className="t12 muted">{t.at ? `${clock(t.at)} · ${dateLabel(t.at)}` : t.status === 'delivered' && o.delivery_code ? `Show code ${o.delivery_code} to the rider` : ''}</span>
+              {(t.steps || []).map((st, k) => <span key={k} className="row g6 t12 coffee" style={{ marginTop: 4 }}><Check size={12} className="leaf" />{st.label} · {clock(st.at)}</span>)}
+            </div>
           </div>
         );
       })}
@@ -144,7 +147,16 @@ export function OrderTrack() {
   const { ref } = useParams();
   const { data, error, reload } = useApi(`/orders/${ref}`);
   const again = useBuyAgain();
-  if (error) return <div className="page" style={{ paddingTop: 24 }}><ErrorBox error={error} retry={reload} /></div>;
+  const active = ['paid', 'packing', 'awaiting_rider', 'on_the_way'].includes(data?.order.status);
+  // Live: while the order is moving, refresh every 20 seconds (and when the customer comes back to the tab).
+  useEffect(() => {
+    if (!active) return undefined;
+    const t = setInterval(() => { if (!document.hidden) reload(); }, 20000);
+    const onShow = () => { if (!document.hidden) reload(); };
+    document.addEventListener('visibilitychange', onShow);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onShow); };
+  }, [active, ref]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (error) return <ErrorPage error={error} retry={reload} />;
   if (!data) return <PageLoader />;
   const o = data.order;
   const moving = o.status === 'on_the_way';
@@ -184,6 +196,8 @@ export function OrderTrack() {
               <div className="form-error">This order hasn’t been paid yet. <Link to="/cart" className="w6">Go back to your basket</Link> to try again.</div>
             )}
             {o.rider ? (
+              <div className="col g8">
+              <b className="t14">Your rider</b>
               <div className="box row g12" style={{ padding: 12 }}>
                 {o.rider.photo ? <img decoding="async" loading="lazy" className="av" src={o.rider.photo} alt="" style={{ width: 52, height: 52, objectPosition: '45% 20%' }} /> : <span className="initials" style={{ width: 52, height: 52, background: 'var(--latte)', color: 'var(--brown)' }}><Bike size={22} /></span>}
                 <div className="col g4 grow">
@@ -193,6 +207,7 @@ export function OrderTrack() {
                 </div>
                 <a href={`tel:${o.rider.phone}`} className="ibtn" style={{ background: 'var(--leaf)', border: 0, color: '#fff' }} aria-label={`Call ${o.rider.name} on ${o.rider.phone}`}><Phone size={18} /></a>
                 {o.rider.whatsapp_link && <a href={o.rider.whatsapp_link} target="_blank" rel="noreferrer" className="ibtn" style={{ background: '#E7F8EE', border: 0, color: '#128C4A' }} aria-label={`WhatsApp ${o.rider.name}`}><MessageCircle size={18} /></a>}
+              </div>
               </div>
             ) : o.payment_status === 'paid' && (
               <div className="notice"><Bike size={20} className="coffee" /><span className="t13 coffee lh">A rider will be assigned when your order is packed. You’ll get an SMS with their name, phone and dispatch number.</span></div>
@@ -237,7 +252,7 @@ export function OrderReceipt() {
   const { user } = useAuth();
   const { data, error, reload } = useApi(`/orders/${ref}`);
   const cart = useCart();
-  if (error) return <div className="page" style={{ paddingTop: 24 }}><ErrorBox error={error} retry={reload} /></div>;
+  if (error) return <ErrorPage error={error} retry={reload} />;
   if (!data) return <PageLoader />;
   const o = data.order;
   const paid = o.payment_status === 'paid';

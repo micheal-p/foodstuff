@@ -37,6 +37,13 @@ try {
     $r = new Router();
     require __DIR__ . '/../src/routes.php';
     $method = $_SERVER['REQUEST_METHOD'];
+    // Maintenance mode (MAINTENANCE_MODE=1): customers see the "we're updating" page; staff can still sign in and work.
+    if (env('MAINTENANCE_MODE') === '1') {
+        $path = (string) parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+        $u = Auth::user();
+        $open = preg_match('#^/api/(auth/|admin/|rider/|theme$|payments/webhook$)#', $path) || ($u && Auth::can($u, 'dashboard')) || ($u && $u['role'] === 'rider');
+        if (!$open) { header('Retry-After: 600'); json(['message' => 'Foodstuff is being updated. Please check back in a few minutes.', 'maintenance' => true], 503); }
+    }
     // PUT/DELETE with multipart forms can't be sent by some clients: allow _method override.
     if ($method === 'POST' && in_array($_POST['_method'] ?? '', ['PUT', 'DELETE'], true)) $method = $_POST['_method'];
     $r->dispatch($method, parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));

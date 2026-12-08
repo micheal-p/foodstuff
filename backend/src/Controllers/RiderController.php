@@ -65,10 +65,10 @@ final class RiderController
         $a = json_decode($o['address_json'], true);
         if ($d['step'] === 'picked_up') {
             Orders::event((int) $o['id'], 'on_the_way', 'Picked up from the stores');
-            Notify::user((int) $o['user_id'], 'order', 'Your order is on the road', "{$r['name']} has picked up order #{$o['ref']} and is heading to you.", "/orders/{$o['ref']}");
+            Orders::stage($o, 'picked_up');
         } else {
             Orders::event((int) $o['id'], 'on_the_way', 'Rider has arrived');
-            Notify::user((int) $o['user_id'], 'order', 'Your rider is outside', "{$r['name']} is at your address with order #{$o['ref']}. Have code {$o['delivery_code']} ready.", "/orders/{$o['ref']}");
+            Orders::stage($o, 'arrived');
             Notify::sms(normalize_phone($a['phone']), "Foodstuff: {$r['name']} is outside with order #{$o['ref']}. Give them code {$o['delivery_code']}.");
         }
         return self::deliveries();

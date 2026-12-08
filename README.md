@@ -200,16 +200,25 @@ when the moon is sighted a day early), then **Back to automatic**. Receipts alwa
 Everything goes through one queue (`outbox` table). It is retried with back-off if a server is down, and sent by
 `bin/worker.php` (cron, every minute) plus a few right after each request.
 
-| Event | In app | Phone notification | Email | SMS |
-| --- | --- | --- | --- | --- |
-| Sign-up | ✓ welcome | | ✓ welcome | code |
-| Order paid | ✓ | ✓ | ✓ confirmation | |
-| Rider assigned | ✓ | ✓ | ✓ rider name, phone, WhatsApp, bike, dispatch no. | ✓ |
-| Rider picked up / outside | ✓ | ✓ | | outside only |
-| Delivered (rider enters the code, or dispatch marks it) | ✓ customer + admin + dispatch | ✓ | ✓ | |
-| Password changed / account deleted | | | ✓ | ✓ (deleted) |
-| Holiday greeting (Seasonal design → switch on) | ✓ | ✓ if they allowed deals | ✓ subscribers | |
-| Admin message (Messages to customers) | ✓ | ✓ if allowed | ✓ subscribers | ✓ opted-in |
+Every stage of an order is announced in the app, as a phone notification and by email (with a progress
+tracker and the delivery code). The order page also refreshes itself every 20 seconds while the order is moving.
+SMS is kept for the moments that matter, because each one costs money.
+
+| Event | In app + phone notification | Email | SMS |
+| --- | --- | --- | --- |
+| Sign-up | ✓ welcome | ✓ welcome | 6-digit code to confirm the phone |
+| Paid: order confirmed | ✓ | ✓ tracker + delivery code | ✓ delivery code + tracking link (and to the receiver if it's a gift) |
+| Packing | ✓ | ✓ | |
+| Packed, waiting for a rider | ✓ | ✓ | |
+| Rider assigned | ✓ | ✓ rider name, phone, bike, dispatch no. | ✓ same + rider's WhatsApp link (rider gets the address + customer's WhatsApp) |
+| Rider picked up | ✓ | ✓ | |
+| Rider is outside | ✓ | ✓ | ✓ "rider is outside, give code …" |
+| Delivered (rider enters the code, or dispatch marks it) | ✓ customer + admin + dispatch | ✓ | |
+| Cancelled | ✓ | ✓ (refund to wallet) | |
+| Password changed / account deleted | | ✓ | ✓ (deleted) |
+| New staff / new rider | | ✓ set-password link | ✓ set-password link |
+| Holiday greeting (Seasonal design → switch on) | ✓ if they allowed deals | ✓ subscribers | |
+| Admin message (Messages to customers) | ✓ | ✓ subscribers | ✓ opted-in only |
 
 - **Email** uses our own SMTP client (`src/Mailer.php`), TLS only, with escaped templates (`src/Emails.php`).
   Every marketing email has an unsubscribe link and the one-click `List-Unsubscribe` header Gmail and Yahoo require.
@@ -220,6 +229,20 @@ Everything goes through one queue (`outbox` table). It is retried with back-off 
   and per-channel switches in Notification settings. Order updates are always sent.
 - **WhatsApp:** free chat buttons (wa.me) for customers, riders and staff. Sign-up asks once, with “this number is on
   WhatsApp” ticked by default. Automatic WhatsApp messages need the paid WhatsApp Business API and aren't used.
+
+## App on phones (PWA) and error pages
+
+- **Install as an app:** on a phone or tablet's first visit (after the welcome screen and the location question)
+  customers are offered *Get the Foodstuff app*. Android/Chrome: one tap, *Install the app*. iPhone/iPad: the
+  Share → Add to Home Screen steps (Apple doesn't allow a button). *Keep using the website* is remembered and we
+  never ask again; *Not now* asks again in a week. Anyone can install later from **Account → Get the Foodstuff app**.
+  It opens full screen with its own icon (`manifest.webmanifest`, `icon-192.png`, `icon-maskable-512.png`).
+- **Error pages:** page not found (404), no access (403), signed out (401), too many tries (429), server problem (500),
+  maintenance (503), offline, and a crash screen that reloads to the latest version after an update. If the phone is
+  offline, a bar says so and new pages show a friendly offline page instead of the browser's error.
+  Apache also serves `404.html`, `500.html` and `503.html` if PHP itself is down.
+- **Maintenance:** set `MAINTENANCE_MODE=1` in `backend/.env`. Customers see "We're making Foodstuff better";
+  staff and riders can still sign in and work, and Paystack payments are still recorded.
 
 ## Staff, riders and privacy
 

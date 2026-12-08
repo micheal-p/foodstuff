@@ -37,6 +37,7 @@ export async function api(path, { method = 'GET', body, form, signal } = {}) {
   }
   if (!res.ok) {
     if (res.status === 401 && token) onUnauthorized();
+    if (res.status === 503 && data.maintenance) window.dispatchEvent(new Event('fs:maintenance'));
     throw new ApiError(res.status, data.message || 'Something went wrong.', data.errors || {});
   }
   return data;

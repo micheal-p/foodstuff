@@ -31,6 +31,12 @@ RewriteEngine On
   AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml application/manifest+json
 </IfModule>
 
+# Friendly pages when the server itself has a problem (the app shows its own pages for everything else).
+ErrorDocument 500 /500.html
+ErrorDocument 502 /500.html
+ErrorDocument 503 /503.html
+ErrorDocument 404 /404.html
+
 # Every page of the app is served by index.html (React handles the route).
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
