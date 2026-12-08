@@ -1,5 +1,17 @@
-# Deploys foodstuffng.com to Beak hosting over SSH on every push to main (and from Actions → Run workflow).
-# Needs the repository secrets SSH_HOST, SSH_USER, SSH_PORT and SSH_KEY (Settings → Secrets and variables → Actions).
+# Deploys foodstuffng.com to Beak hosting over FTP on every push to main (and from Actions → Run workflow).
+#
+# Server layout (as set up on Beak):
+#   ~/                 the backend (src/, database/, bin/, .env, storage/)  ← BACKEND_DIR
+#   ~/public_html/     the built website + index.php for /api + uploads/   ← WEB_DIR
+#
+# Needs these repository secrets (Settings → Secrets and variables → Actions):
+#   FTP_SERVER    ftp.foodstuffng.com
+#   FTP_USERNAME  the FTP username from the Beak panel
+#   FTP_PASSWORD  the FTP password from the Beak panel
+#   CRON_KEY      optional: the same value as CRON_KEY in the server's .env (applies database updates after a deploy)
+#
+# Only changed files are sent (the first run sends everything). It never touches the server's .env, storage/
+# (database files, logs, mail) or photos uploaded through the admin.
 name: Deploy to Beak
 
 on:
@@ -12,87 +24,110 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Folders on the server, relative to the SSH home folder. While empty, the run only shows the server's
-  # folders (see the "Look at the server" step) and deploys nothing.
-  SITE_DIR: ""   # the folder foodstuffng.com serves (the built React site goes here)
-  API_DIR: ""    # the backend folder; api.foodstuffng.com must serve its public/ subfolder
+  BACKEND_DIR: ./            # the FTP login lands in the home folder
+  WEB_DIR: ./public_html/    # the folder foodstuffng.com serves
+  SITE: https://foodstuffng.com
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
+      - name: Check the FTP secrets are there
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          if [ -z "$FTP_SERVER" ] || [ -z "$FTP_PASSWORD" ]; then
+            echo "::error::Add the FTP_SERVER, FTP_USERNAME and FTP_PASSWORD secrets first (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+
+      - name: Look at the server first
+        # Stops before uploading anything if the FTP login doesn't land where we expect
+        # (the backend must never end up inside the public website folder).
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          list=$(curl -sS --ssl-reqd --insecure --list-only --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/" 2>&1) \
+            || list=$(curl -sS --list-only --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/" 2>&1) \
+            || { echo "::error::Could not log in over FTP: $list"; exit 1; }
+          echo "Folders and files where FTP logs in:"; echo "$list"
+          echo "$list" | grep -qx 'public_html' || { echo "::error::No public_html here. Set BACKEND_DIR and WEB_DIR at the top of deploy.yml to match the list above."; exit 1; }
+
       - uses: actions/checkout@v4
 
-      - name: Connect to the server
-        env:
-          SSH_KEY: ${{ secrets.SSH_KEY }}
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-        run: |
-          if [ -z "$SSH_KEY" ] || [ -z "$SSH_HOST" ]; then echo "::error::Add the SSH_HOST, SSH_USER, SSH_PORT and SSH_KEY secrets first."; exit 1; fi
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          ssh-keyscan -p "${SSH_PORT:-22}" "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
-          cat >> ~/.ssh/config <<CFG
-          Host server
-            HostName $SSH_HOST
-            User ${{ secrets.SSH_USER }}
-            Port ${SSH_PORT:-22}
-            IdentityFile ~/.ssh/deploy
-            IdentitiesOnly yes
-            ServerAliveInterval 20
-          CFG
-
-      - name: Look at the server
-        run: |
-          ssh server 'echo "home is $(pwd)"; ls -la; echo; for d in */; do echo "== $d"; ls -la "$d" | head -15; done; echo; php -v 2>/dev/null | head -1 || echo "no php on the command line"; which tar rsync || true'
-
-      - name: Stop here until the folders are set
-        if: env.SITE_DIR == '' || env.API_DIR == ''
-        run: |
-          echo "::notice::Connected. Set SITE_DIR and API_DIR at the top of .github/workflows/deploy.yml to start deploying."
-
       - uses: actions/setup-node@v4
-        if: env.SITE_DIR != '' && env.API_DIR != ''
         with:
           node-version: 20
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Build the website
-        if: env.SITE_DIR != '' && env.API_DIR != ''
         working-directory: frontend
+        # Same domain: the site calls /api on foodstuffng.com itself.
         run: |
-          npm ci && npm run build
+          npm ci
+          VITE_API_URL= npm run build
+
+      - name: Put the website folder together
+        # public_html = the built site + PHP's index.php (answers /api) + the sample photos.
+        run: |
+          mkdir -p deploy-web
+          cp -a frontend/dist/. deploy-web/
+          cp backend/public/index.php backend/public/setup.php deploy-web/
+          mkdir -p deploy-web/uploads
+          cp -a backend/public/uploads/. deploy-web/uploads/
+          rm -rf deploy-web/uploads/products deploy-web/uploads/tickets
+          ls -la deploy-web | head -30
 
       - name: Upload the backend
-        if: env.SITE_DIR != '' && env.API_DIR != ''
-        # Never overwrite the server's own settings, database, logs or uploaded photos.
-        run: |
-          tar -C backend -czf - \
-            --exclude='./.env' --exclude='./.env.bak' --exclude='./storage' \
-            --exclude='./public/uploads/products' --exclude='./public/uploads/tickets' . \
-          | ssh server "mkdir -p '$API_DIR' && tar -xzf - -C '$API_DIR' && mkdir -p '$API_DIR/storage' && chmod 755 '$API_DIR/storage'"
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps           # encrypted; if Beak refuses it, change to: ftp
+          security: loose
+          local-dir: ./backend/
+          server-dir: ${{ env.BACKEND_DIR }}
+          state-name: .ftp-deploy-backend.json
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .env
+            .env.bak
+            storage/**
+            public/**
+            **/*.sqlite*
 
       - name: Upload the website
-        if: env.SITE_DIR != '' && env.API_DIR != ''
-        run: |
-          tar -C frontend/dist -czf - . | ssh server "mkdir -p '$SITE_DIR' && tar -xzf - -C '$SITE_DIR'"
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          security: loose
+          local-dir: ./deploy-web/
+          server-dir: ${{ env.WEB_DIR }}
+          state-name: .ftp-deploy-web.json
+          exclude: |
+            **/.git*
+            **/.git*/**
 
-      - name: Update the database
-        if: env.SITE_DIR != '' && env.API_DIR != ''
+      - name: Apply database updates
+        env:
+          CRON_KEY: ${{ secrets.CRON_KEY }}
         run: |
-          ssh server "cd '$API_DIR' && if [ -f .env ]; then php database/migrate.php; else echo '::warning::No .env on the server yet: copy .env.production.example to .env and fill it in.'; fi"
+          if [ -z "$CRON_KEY" ]; then echo "::notice::No CRON_KEY secret: skipping database updates."; exit 0; fi
+          curl -fsS -X POST -H "X-Deploy-Key: $CRON_KEY" "$SITE/api/deploy/migrate" && echo \
+            || echo "::warning::Database update did not answer. Check CRON_KEY matches backend/.env."
 
       - name: Check the live site
-        if: env.SITE_DIR != '' && env.API_DIR != ''
         run: |
           sleep 3
-          curl -fsS -o /dev/null -w "foodstuffng.com: %{http_code}\n" https://foodstuffng.com/ || echo "::warning::foodstuffng.com did not answer yet"
-          curl -fsS https://api.foodstuffng.com/api/config && echo || echo "::warning::api.foodstuffng.com did not answer yet"
-
-      - name: Remove the key from the runner
-        if: always()
-        run: |
-          rm -f ~/.ssh/deploy
+          curl -fsS -o /dev/null -w "foodstuffng.com: %{http_code}\n" "$SITE/" || echo "::warning::foodstuffng.com did not answer"
+          curl -fsS "$SITE/api/config" && echo || echo "::warning::$SITE/api/config did not answer"

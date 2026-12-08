@@ -1,5 +1,11 @@
-# Apache / cPanel hosting for the built React app (frontend/dist).
+# Apache / LiteSpeed hosting: the built React site (frontend/dist) and the PHP API share one folder (public_html):
+# /api/... and /sitemap.xml go to index.php, real files are served as they are, every other path is the React app.
+DirectoryIndex index.html
 RewriteEngine On
+
+# Let PHP see the sign-in token (Authorization header).
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 
 # Always HTTPS, and one address: www.foodstuffng.com → foodstuffng.com (better for Google and for sign-in).
 RewriteCond %{HTTPS} off
@@ -9,8 +15,8 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
 RewriteRule ^ https://%1%{REQUEST_URI} [L,R=301]
 
-# Search engines: the sitemap is built by the API from the live products.
-RewriteRule ^sitemap\.xml$ index.php [L]
+# The API, and the sitemap (built from the live products), are answered by PHP.
+RewriteRule ^(api/|sitemap\.xml$) index.php [L]
 
 # Built files have a content hash in their name, so browsers can keep them for a year.
 <IfModule mod_headers.c>

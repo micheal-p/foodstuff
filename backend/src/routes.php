@@ -43,6 +43,19 @@ $r->get('/api/cron', function () {
     if (strlen($key) < 20 || !hash_equals($key, (string) ($_GET['key'] ?? ''))) abort(404, 'Not found.');
     return ['ok' => true] + Worker::run(25.0);
 });
+// After each deploy: apply database updates (new tables/columns). Never deletes data, never seeds. Same key as cron.
+$r->post('/api/deploy/migrate', function () {
+    $key = (string) env('CRON_KEY', '');
+    if (strlen($key) < 20 || !hash_equals($key, (string) ($_SERVER['HTTP_X_DEPLOY_KEY'] ?? ''))) abort(404, 'Not found.');
+    ob_start();
+    try {
+        (function () { $argv = ['migrate.php']; require BASE_PATH . '/database/migrate.php'; })();
+    } finally {
+        $log = trim((string) ob_get_clean());
+    }
+    log_line('deploy', 'migrate: ' . str_replace("\n", ' | ', $log));
+    return ['ok' => true, 'log' => $log];
+});
 $r->get('/sitemap.xml', [SeoController::class, 'sitemap']);
 $r->get('/api/categories', [CatalogController::class, 'categories']);
 $r->get('/api/stalls', [CatalogController::class, 'stalls']);
