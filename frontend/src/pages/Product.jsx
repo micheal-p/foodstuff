@@ -1,13 +1,14 @@
 import ErrorPage from '../components/ErrorPage';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { BadgeCheck, Bell, ChevronRight, Heart, Info, MapPin, Package, ShieldCheck, ShoppingCart, Star, Truck } from 'lucide-react';
+import { BadgeCheck, Bell, Boxes, ChevronRight, Heart, Info, MapPin, MessageCircle, Package, ShieldCheck, ShoppingCart, Star, Truck } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, BackButton, Qty } from '../components/ui';
 import { ProductCard, StarButton } from '../components/cards';
 import Gallery from '../components/Gallery';
 import { lineFrom, useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { api, naira } from '../lib/api';
+import { api, naira, priceText } from '../lib/api';
+import { useConfig } from '../lib/config';
 import { stateLabel, useLocationPick } from '../context/LocationContext';
 import { Seo, SITE_URL, breadcrumbs } from '../lib/seo';
 
@@ -20,6 +21,7 @@ export default function Product() {
   const { data, error, reload, setData } = useApi(`/products/${slug}?state=${encodeURIComponent(L.state)}`, [user?.id]);
   const [variantId, setVariantId] = useState(null);
   const [qty, setQty] = useState(1);
+  const { whatsapp } = useConfig();
 
   useEffect(() => {
     if (!data) return;
@@ -35,6 +37,22 @@ export default function Product() {
   const alt = others.find((o) => o.in_stock);
   const bulk = variant?.bulk_price && qty >= 10;
   const unit = bulk ? variant.bulk_price : variant?.price;
+
+  const range = !bulk && variant?.price_min && variant.price_min < variant.price;
+  const shown = range ? priceText(variant) : naira(unit);
+  const wa = (text) => `https://wa.me/${String(whatsapp || '').replace(/\D/g, '').replace(/^0/, '234')}?text=${encodeURIComponent(text)}`;
+  const link = `${window.location.origin}/product/${p.slug}`;
+  const waOrder = wa(`Hi Foodstuff! Forwarding my order details here, to skip the queue:\n• ${qty} × ${p.name} (${variant?.measure}) from ${stall.name}, ${shown}\n${link}\n\nName:\nDelivery address:\nDelivery time (today if before 2pm / tomorrow morning):`);
+  const waBulk = wa(`Hi Foodstuff! I want to buy ${p.name} in bulk.\nUnit: ${variant?.measure}\nQuantity:\nDeliver to:\n${link}`);
+  const RangeNote = range && (
+    <span className="t12 muted lh row g6" style={{ alignItems: 'flex-start' }}><Info size={14} style={{ flex: 'none', marginTop: 2 }} />Market price changes daily. You pay {naira(variant.price)} now; if it’s cheaper on the day, we refund the difference.</span>
+  );
+  const WhatsAppButtons = whatsapp && (
+    <div className="row g8 wrap">
+      <a className="btn soft sm grow" href={waOrder} target="_blank" rel="noreferrer" title="Forward order details here, to skip the queue"><MessageCircle size={16} />WhatsApp</a>
+      <a className="btn outline sm grow" href={waBulk} target="_blank" rel="noreferrer"><Boxes size={16} />Bulk</a>
+    </div>
+  );
 
   const addToCart = () => cart.add(lineFrom(p, { ...variant, price: variant.price }), qty);
   const buyAlt = () => { cart.add(lineFrom(alt), qty); nav('/cart'); };
@@ -71,11 +89,11 @@ export default function Product() {
 
   const Variants = (
     <div className="col g10">
-      <b className="t14">Size / measure</b>
+      <b className="t14">Unit</b>
       <div className="chips wrap">
         {p.variants.map((v) => (
           <button key={v.id} className={`chip ${v.id === variant?.id ? 'on' : ''}`} disabled={!v.in_stock} style={{ opacity: v.in_stock ? 1 : .45 }} onClick={() => setVariantId(v.id)}>
-            {v.measure} · {naira(v.price)}
+            {v.measure} · {priceText(v)}
           </button>
         ))}
       </div>
@@ -130,8 +148,9 @@ export default function Product() {
           </Link>
           <div className="row between g12" style={{ alignItems: 'flex-start' }}>
             <div className="col g4"><h1 className="t24 w7">{p.name}</h1><span className="t14 muted">{variant?.measure}{p.origin ? ` · from ${p.origin}` : ''}</span></div>
-            {soldOut ? <span className="t20 w7 danger nowrap">Sold out</span> : <span className="t20 w7 brown nowrap">{naira(unit)}</span>}
+            {soldOut ? <span className="t20 w7 danger nowrap">Sold out</span> : <span className="t20 w7 brown nowrap">{shown}</span>}
           </div>
+          {!soldOut && RangeNote}
           <div className="row g8 wrap">
             <span className="pill green"><Truck size={14} />Delivery: {p.delivery_label}</span>
             <span className="pill green"><ShieldCheck size={14} />Quality checked</span>
@@ -140,6 +159,7 @@ export default function Product() {
           {p.description && <p className="t14 coffee lh">{p.description}</p>}
           {SoldOutBox}
           {!soldOut && Variants}
+          {WhatsAppButtons}
           {OthersList}
         </div>
         <div className="sticky-bar m-sticky">
@@ -167,7 +187,8 @@ export default function Product() {
             </div>
             <h1 style={{ fontSize: 44, lineHeight: 1.1, letterSpacing: '-.01em' }}>{p.name}</h1>
             <span className="t16 muted">{variant?.measure}{p.origin ? ` · from ${p.origin}` : ''}</span>
-            {soldOut ? <span className="danger w7" style={{ fontSize: 30 }}>Sold out at {p.stall.short_name}</span> : <span className="brown w7" style={{ fontSize: 34 }}>{naira(unit)}</span>}
+            {soldOut ? <span className="danger w7" style={{ fontSize: 30 }}>Sold out at {p.stall.short_name}</span> : <span className="brown w7" style={{ fontSize: 34 }}>{shown}</span>}
+            {!soldOut && RangeNote}
             <div className="row g8 wrap">
               <span className="pill green"><Truck size={14} />Delivery: {p.delivery_label}</span>
               <span className="pill green"><ShieldCheck size={14} />Quality checked</span>
@@ -184,6 +205,7 @@ export default function Product() {
                 <Link to="/saved" className="ibtn" style={{ width: 52, height: 52 }} aria-label="Saved stores"><Heart size={20} /></Link>
               </div>
             )}
+            {WhatsAppButtons}
             {soldOut && alt && <button className="btn primary" onClick={buyAlt}>Buy from {alt.stall.short_name} · {naira(alt.price)}</button>}
             {OthersList}
             <div className="row g8 t14 muted"><Star size={16} className="warn" fill="currentColor" /><b className="coffee">{p.rating}</b> from {p.reviews_count.toLocaleString()} reviews</div>

@@ -13,6 +13,12 @@ final class Orders
         'cancelled' => 'Cancelled',
     ];
 
+    /** What the client's team calls each stage in the back office. */
+    public const ADMIN_LABELS = [
+        'pending_payment' => 'Unpaid', 'paid' => 'New', 'packing' => 'Buying', 'awaiting_rider' => 'Bought · needs rider',
+        'on_the_way' => 'On Delivery', 'delivered' => 'Delivered', 'cancelled' => 'Cancelled',
+    ];
+
     public const FLOW = ['paid', 'packing', 'awaiting_rider', 'on_the_way', 'delivered'];
 
     public static function deliveryFeePerStall(): int { return (int) env('DELIVERY_FEE_PER_STALL', '1500'); }
@@ -42,7 +48,7 @@ final class Orders
         if (!$qtys) abort(422, 'Your basket is empty.');
 
         $in = implode(',', array_fill(0, count($qtys), '?'));
-        $rows = all("SELECT v.id variant_id, v.measure, v.price, v.stock, p.id product_id, p.name, p.slug, p.image,
+        $rows = all("SELECT v.id variant_id, v.measure, COALESCE(NULLIF(v.price_max, 0), v.price) price, v.price price_min, v.stock, p.id product_id, p.name, p.slug, p.image,
                 p.status, p.delivery_min, p.delivery_max, p.delivery_zones, s.id stall_id, s.name stall_name, s.short_name, s.image stall_image, s.slug stall_slug, s.active, s.lat stall_lat, s.lng stall_lng, s.city stall_city
             FROM product_variants v JOIN products p ON p.id = v.product_id JOIN stalls s ON s.id = p.stall_id
             WHERE v.id IN ($in)", array_keys($qtys));
@@ -59,7 +65,7 @@ final class Orders
             $line = [
                 'variant_id' => (int) $r['variant_id'], 'product_id' => (int) $r['product_id'],
                 'name' => $r['name'], 'slug' => $r['slug'], 'measure' => $r['measure'],
-                'image' => img_url($r['image']), 'price' => (int) $r['price'], 'qty' => $qty,
+                'image' => img_url($r['image']), 'price' => (int) $r['price'], 'price_min' => (int) $r['price_min'], 'qty' => $qty,
                 'line_total' => (int) $r['price'] * $qty, 'stock' => (int) $r['stock'], 'available' => $available, 'delivers' => $delivers,
             ];
             $sid = (int) $r['stall_id'];
@@ -81,6 +87,7 @@ final class Orders
             $g['delivery_fee'] = Delivery::withSurge($d['fee'], $surge);
             $g['distance_km'] = $d['km']; $g['intercity'] = $d['intercity']; $g['delivery_area'] = $d['area'];
             $g['delivery_source'] = $d['source'];
+            $g['delivery_fee'] = self::clampFee($g['delivery_fee']);
             $deliveryFee += $g['delivery_fee'];
             unset($g['point']);
         }
@@ -139,12 +146,17 @@ final class Orders
         $method = ($input['payment_method'] ?? 'paystack') === 'wallet' ? 'wallet' : 'paystack';
         if ($method === 'wallet' && $user['wallet_balance'] < $quote['total']) abort(422, 'Your wallet balance is not enough for this order.');
 
-        return tx(function () use ($user, $input, $quote, $address, $method, $saveAddress) {
+        $slot = (string) ($input['delivery_slot'] ?? '');
+        if (!in_array($slot, self::slots(), true)) {
+            $slot = self::slots()[0];
+            if (str_starts_with((string) ($input['delivery_slot'] ?? ''), 'Today')) abort(422, 'Same-day delivery closes at 2pm. Choose tomorrow morning.', ['code' => 'slot_closed', 'slots' => self::slots()]);
+        }
+        return tx(function () use ($user, $input, $quote, $address, $method, $saveAddress, $slot) {
             if ($saveAddress) self::saveAddress($user, $address);
             do { $ref = 'FS-' . random_int(10000, 99999); } while (one('SELECT id FROM orders WHERE ref = ?', [$ref]));
             $orderId = insert('orders', [
                 'ref' => $ref, 'user_id' => $user['id'], 'address_json' => json_encode($address),
-                'delivery_slot' => mb_substr((string) ($input['delivery_slot'] ?? 'Any time'), 0, 80),
+                'delivery_slot' => $slot,
                 'substitution' => in_array($input['substitution'] ?? '', ['swap', 'refund', 'call'], true) ? $input['substitution'] : 'swap',
                 'subtotal' => $quote['subtotal'], 'delivery_fee' => $quote['delivery_fee'], 'service_fee' => $quote['service_fee'],
                 'discount' => $quote['discount'], 'total' => $quote['total'],
@@ -161,6 +173,23 @@ final class Orders
             self::event($orderId, 'pending_payment', 'Order created');
             return one('SELECT * FROM orders WHERE id = ?', [$orderId]);
         });
+    }
+
+    /** The client's rule: delivery is always between DELIVERY_FEE_FLOOR and DELIVERY_FEE_CAP (₦1,500 – ₦2,500). 0 in .env turns a limit off. */
+    public static function clampFee(int $fee): int
+    {
+        $lo = (int) env('DELIVERY_FEE_FLOOR', '1500'); $hi = (int) env('DELIVERY_FEE_CAP', '2500');
+        if ($lo > 0) $fee = max($lo, $fee);
+        if ($hi > 0) $fee = min($hi, $fee);
+        return $fee;
+    }
+
+    /** Delivery times. Order before 2pm (Lagos time): same day. After that: tomorrow morning. */
+    public static function slots(?int $hour = null): array
+    {
+        $hour ??= (int) (new DateTime('now', new DateTimeZone('Africa/Lagos')))->format('G');
+        $cut = (int) env('SAME_DAY_CUTOFF', '14');
+        return $hour < $cut ? ['Today (same day)', 'Tomorrow morning'] : ['Tomorrow morning'];
     }
 
     /** Save a checkout address to the account, unless the same one is already saved. */
@@ -264,6 +293,7 @@ final class Orders
         $o = one('SELECT * FROM orders WHERE id = ?', [$o['id']]) ?? $o;
         $u = one('SELECT * FROM users WHERE id = ?', [$o['user_id']]);
         if (!$u) return;
+        $guestOrder = !empty($u['is_guest']);
         $ref = $o['ref'];
         $r = $o['rider_id'] ? one('SELECT * FROM riders WHERE id = ?', [$o['rider_id']]) : null;
         $riderLine = $r ? "{$r['name']} · bike {$r['bike_plate']} · {$r['phone']}" . ($o['dispatch_no'] ? " · dispatch no. {$o['dispatch_no']}" : '') : '';
@@ -282,8 +312,8 @@ final class Orders
                 ($r['name'] ?? 'Your rider') . " is outside with order #$ref. Have code {$o['delivery_code']} ready."],
             'delivered' => ['Your order was delivered', ["Order #$ref was delivered. Enjoy your food!", 'Something not right? Report it within 24 hours from your order page.'], 4,
                 "Order #$ref was delivered. Enjoy your food!"],
-            'cancelled' => ['Your order was cancelled', ["Order #$ref was cancelled." . ($o['payment_status'] === 'paid' ? ' Your payment has been refunded to your Foodstuff wallet.' : '')], -1,
-                "Order #$ref was cancelled." . ($o['payment_status'] === 'paid' ? ' Payment refunded to your wallet.' : '')],
+            'cancelled' => ['Your order was cancelled', ["Order #$ref was cancelled." . (in_array($o['payment_status'], ['paid', 'refunded'], true) ? ($guestOrder ? ' Your payment is being refunded to your card or bank account (usually 3–10 working days).' : ' Your payment has been refunded to your Foodstuff wallet.') : '')], -1,
+                "Order #$ref was cancelled." . (in_array($o['payment_status'], ['paid', 'refunded'], true) ? ($guestOrder ? ' Payment refunded to your card or bank.' : ' Payment refunded to your wallet.') : '')],
         };
         Notify::user((int) $o['user_id'], 'order', $title, $short, "/orders/$ref", null, Emails::orderStage($u, $o, $title, $paras, $step));
     }

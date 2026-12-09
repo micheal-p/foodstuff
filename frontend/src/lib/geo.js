@@ -24,7 +24,8 @@ export function currentPlace() {
     if (!navigator.geolocation) { reject(fail('unsupported', 'Your browser can’t share your location. Please search instead.')); return; }
     navigator.geolocation.getCurrentPosition(
       (pos) => api(`/geo/reverse?lat=${pos.coords.latitude}&lng=${pos.coords.longitude}`)
-        .then((d) => (d.place?.state ? resolve(d.place) : reject(fail('lookup', 'We couldn’t work out your address. Please search instead.'))))
+        .then((d) => (d.place?.state ? resolve(d.place)
+          : reject(fail('lookup', 'We found you, but you look outside our delivery areas. Search your area to check.'))))
         .catch(() => reject(fail('lookup', 'We couldn’t look up your location. Please search instead.'))),
       (err) => reject(err.code === 1 ? fail('denied', 'Location is blocked for Foodstuff.')
         : fail('off', err.code === 2 ? 'Your device’s location seems to be off.' : 'Finding you took too long.')),

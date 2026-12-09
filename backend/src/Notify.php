@@ -76,6 +76,7 @@ final class Notify
 
     public static function smsNow(string $phone, string $message): void
     {
+        if (!str_starts_with($phone, '+')) return; // guest checkouts have no phone login, only WhatsApp
         if (!self::smsOn()) { log_line('sms-off', "$phone: $message"); return; }
         $key = env('TERMII_API_KEY');
         if (!$key) { log_line('sms', "$phone: $message"); return; }

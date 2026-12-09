@@ -16,8 +16,9 @@ final class AdminController
         $week = [];
         for ($i = 6; $i >= 0; $i--) {
             $d = date('Y-m-d', strtotime("-$i day"));
-            $week[] = ['day' => date('D', strtotime($d)), 'date' => $d, 'total' => (int) one("SELECT COALESCE(SUM(total),0) s FROM orders
-                WHERE payment_status = 'paid' AND paid_at >= ? AND paid_at < ?", [$d, date('Y-m-d', strtotime("$d +1 day"))])['s']];
+            $row = one("SELECT COALESCE(SUM(total),0) s, COUNT(*) c FROM orders
+                WHERE payment_status IN ('paid','refunded') AND status <> 'cancelled' AND paid_at >= ? AND paid_at < ?", [$d, date('Y-m-d', strtotime("$d +1 day"))]);
+            $week[] = ['day' => date('D', strtotime($d)), 'date' => $d, 'total' => (int) $row['s'], 'orders' => (int) $row['c']];
         }
         $topStalls = all("SELECT s.id, s.name, s.short_name, s.city, s.rating, s.image, COALESCE(SUM(i.price * i.qty),0) revenue
             FROM stalls s LEFT JOIN order_items i ON i.stall_id = s.id LEFT JOIN orders o ON o.id = i.order_id AND o.payment_status = 'paid'
@@ -192,7 +193,8 @@ final class AdminController
         $rows = all('SELECT p.*, s.short_name, s.image stall_image, c.name category,
                 (SELECT SUM(stock) FROM product_variants v WHERE v.product_id = p.id) stock,
                 (SELECT MIN(price) FROM product_variants v WHERE v.product_id = p.id) price,
-                (SELECT measure FROM product_variants v WHERE v.product_id = p.id ORDER BY sort, id LIMIT 1) measure
+                (SELECT measure FROM product_variants v WHERE v.product_id = p.id ORDER BY sort, id LIMIT 1) measure,
+                (SELECT COUNT(*) FROM product_variants v WHERE v.product_id = p.id AND v.stock_before IS NOT NULL) paused
             FROM products p JOIN stalls s ON s.id = p.stall_id LEFT JOIN categories c ON c.id = p.category_id
             WHERE ' . implode(' AND ', $where) . ' ORDER BY p.id DESC', $params);
         $list = array_map(function ($p) {
@@ -201,7 +203,10 @@ final class AdminController
             return ['id' => (int) $p['id'], 'name' => $p['name'], 'slug' => $p['slug'], 'image' => img_url($p['image']),
                 'stall' => ['short_name' => $p['short_name'], 'image' => img_url($p['stall_image'])], 'category' => $p['category'],
                 'measure' => $p['measure'], 'price' => (int) $p['price'], 'stock' => $stock,
-                'delivery_label' => delivery_label((int) $p['delivery_min'], (int) $p['delivery_max']), 'state' => $state];
+                'delivery_label' => delivery_label((int) $p['delivery_min'], (int) $p['delivery_max']), 'state' => $state,
+                'variants' => array_map(fn($v) => ['id' => (int) $v['id'], 'measure' => $v['measure'], 'price' => (int) $v['price'],
+                    'price_max' => $v['price_max'] !== null ? (int) $v['price_max'] : null, 'stock' => (int) $v['stock']],
+                    all('SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort, id', [$p['id']]))];
         }, $rows);
         if ($f = input('state')) $list = array_values(array_filter($list, fn($p) => $p['state'] === $f));
         return ['products' => $list, 'stalls' => all('SELECT id, name, short_name FROM stalls ORDER BY name'),
@@ -260,6 +265,8 @@ final class AdminController
             $keep = [];
             foreach ($variants as $i => $v) {
                 $row = ['measure' => mb_substr(trim($v['measure']), 0, 80), 'price' => (int) $v['price'],
+                    'stock_before' => null,
+                    'price_max' => !empty($v['price_max']) && (int) $v['price_max'] > (int) $v['price'] ? (int) $v['price_max'] : null,
                     'bulk_price' => !empty($v['bulk_price']) ? (int) $v['bulk_price'] : null, 'stock' => max(0, (int) ($v['stock'] ?? 0)), 'sort' => $i];
                 if (!empty($v['id']) && one('SELECT id FROM product_variants WHERE id = ? AND product_id = ?', [(int) $v['id'], $pid])) {
                     $before = one('SELECT stock FROM product_variants WHERE id = ?', [(int) $v['id']]);
@@ -298,6 +305,34 @@ final class AdminController
         q('DELETE FROM restock_alerts WHERE product_id = ?', [$productId]);
     }
 
+    /** Quick price change from the products list: price (and optional top of a market range) for one unit. */
+    public static function quickPrice(string $id): array
+    {
+        $staff = Auth::requirePerm('products.edit');
+        $v = one('SELECT * FROM product_variants WHERE id = ?', [(int) $id]) ?? abort(404, 'Not found.');
+        $price = (int) input('price', 0); $max = (int) input('price_max', 0);
+        if ($price < 1) abort(422, 'Enter a price.', ['price' => 'Required']);
+        if ($max && $max <= $price) abort(422, 'The top of the range must be higher than the lowest price.', ['price_max' => 'Too low']);
+        update('product_variants', ['price' => $price, 'price_max' => $max ?: null], 'id = :id', ['id' => $v['id']]);
+        Privacy::audit($staff, 'price', "variant {$v['id']}", $max ? "₦$price – ₦$max" : "₦$price");
+        return ['ok' => true, 'price' => $price, 'price_max' => $max ?: null];
+    }
+
+    /** One click: mark a product out of stock (keeps the counts), or back in stock (restores them). */
+    public static function setStock(string $id): array
+    {
+        $staff = Auth::requirePerm('products.edit');
+        $p = one('SELECT id, name FROM products WHERE id = ?', [(int) $id]) ?? abort(404, 'Product not found.');
+        if (input('in_stock')) {
+            q('UPDATE product_variants SET stock = CASE WHEN stock_before IS NOT NULL AND stock_before > 0 THEN stock_before WHEN stock > 0 THEN stock ELSE 20 END, stock_before = NULL WHERE product_id = ?', [$p['id']]);
+            self::notifyRestock((int) $p['id']);
+        } else {
+            q('UPDATE product_variants SET stock_before = stock, stock = 0 WHERE product_id = ? AND stock > 0', [$p['id']]);
+        }
+        Privacy::audit($staff, 'stock', "product {$p['id']}", input('in_stock') ? 'back in stock' : 'out of stock');
+        return ['ok' => true, 'stock' => (int) one('SELECT COALESCE(SUM(stock),0) s FROM product_variants WHERE product_id = ?', [$p['id']])['s']];
+    }
+
     public static function deleteProduct(string $id): array
     {
         Auth::requirePerm('products.edit');
@@ -329,7 +364,7 @@ final class AdminController
         return ['id' => (int) $o['id'], 'ref' => $o['ref'], 'customer' => $user['name'] ?? '—', 'customer_phone' => Privacy::phone($user['phone'] ?? null),
             'area' => trim(($a['area'] ?? '') . ', ' . ($a['city'] ?? ''), ', '),
             'stalls' => array_map(fn($s) => ['short_name' => $s['short_name'], 'image' => img_url($s['image'])], $stalls),
-            'total' => (int) $o['total'], 'status' => $o['status'], 'status_label' => Orders::STATUS_LABELS[$o['status']] ?? $o['status'],
+            'total' => (int) $o['total'], 'status' => $o['status'], 'status_label' => Orders::ADMIN_LABELS[$o['status']] ?? $o['status'],
             'payment_status' => $o['payment_status'], 'dispatch_no' => $o['dispatch_no'], 'delivery_slot' => $o['delivery_slot'],
             'created_at' => $o['created_at']];
     }
@@ -366,6 +401,8 @@ final class AdminController
         $riders = all('SELECT r.*, (SELECT COUNT(*) FROM orders x WHERE x.rider_id = r.id AND x.status = \'on_the_way\') busy
             FROM riders r WHERE r.active = 1 ORDER BY (r.city = ?) DESC, busy, r.rating DESC', [$a['city'] ?? '']);
         $out = Orders::present($o) + ['rider_id' => $o['rider_id']];
+        $out['status_label'] = Orders::ADMIN_LABELS[$o['status']] ?? $o['status'];
+        $out['guest'] = (bool) one('SELECT is_guest FROM users WHERE id = ?', [$o['user_id']])['is_guest'];
         $full = $reveal || self::canSeeContact($staff, $o);
         if ($full) {
             $hi = "Hi {$a['recipient']}, it's Foodstuff about your order #{$o['ref']}.";
@@ -444,7 +481,15 @@ final class AdminController
         update('orders', ['status' => $d['status']] + $extra, 'id = :id', ['id' => $o['id']]);
         Orders::event((int) $o['id'], $d['status'], input('note'));
         $stage = ['packing' => 'packing', 'awaiting_rider' => 'packed', 'cancelled' => 'cancelled'][$d['status']] ?? null;
-        if ($d['status'] === 'cancelled' && $o['payment_status'] === 'paid') self::refundToWallet($o, (int) $o['total'], "Refund for cancelled #{$o['ref']}");
+        $guest = (bool) (one('SELECT is_guest FROM users WHERE id = ?', [$o['user_id']])['is_guest'] ?? false);
+        if ($d['status'] === 'cancelled' && $o['payment_status'] === 'paid' && $o['status'] !== 'cancelled') {
+            // Guests have no account to spend wallet money with: refund their card/bank through Paystack instead.
+            if ($guest && $o['payment_method'] === 'paystack' && $o['paystack_ref'] && Paystack::refund($o['paystack_ref'], (int) $o['total'])) {
+                update('orders', ['payment_status' => 'refunded'], 'id = :id', ['id' => $o['id']]);
+            } else {
+                self::refundToWallet($o, (int) $o['total'], "Refund for cancelled #{$o['ref']}");
+            }
+        }
         if ($stage && $d['status'] !== $o['status']) Orders::stage($o, $stage);
         if ($d['status'] === 'cancelled' && $d['status'] !== $o['status']) {
             $cu = one('SELECT phone FROM users WHERE id = ?', [$o['user_id']]);

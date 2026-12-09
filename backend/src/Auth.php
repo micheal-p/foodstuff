@@ -115,7 +115,8 @@ final class Auth
         return [
             'id' => (int) $u['id'],
             'name' => $u['name'],
-            'phone' => $u['phone'],
+            'phone' => !empty($u['is_guest']) ? ($u['whatsapp'] ?? '') : $u['phone'],
+            'guest' => !empty($u['is_guest']),
             'email' => $u['email'],
             'role' => $u['role'],
             'city' => $u['city'],

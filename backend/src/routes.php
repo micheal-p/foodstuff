@@ -20,7 +20,8 @@ $r->post('/api/auth/delete-account', [AuthController::class, 'deleteAccount']);
 $r->get('/api/home', [CatalogController::class, 'home']);
 // Seasonal design (Christmas cap on the logo, Ramadan, Easter...). ?preview=key lets admins preview one.
 // What the site can do right now (the sign-up form asks for email when codes go by email, etc.).
-$r->get('/api/config', fn() => ['sms' => Notify::smsOn(), 'codes_by' => Auth::codeChannel()]);
+$r->get('/api/config', fn() => ['sms' => Notify::smsOn(), 'codes_by' => Auth::codeChannel(), 'slots' => Orders::slots(),
+    'whatsapp' => env('WHATSAPP_NUMBER') ?: null, 'same_day_cutoff' => (int) env('SAME_DAY_CUTOFF', '14')]);
 $r->get('/api/theme', function () {
     $p = (string) input('preview', '');
     if ($p && isset(Seasons::LIST[$p]) && ($u = Auth::user()) && Auth::can($u, 'dashboard')) {
@@ -59,6 +60,7 @@ $r->post('/api/deploy/migrate', function () {
 $r->get('/sitemap.xml', [SeoController::class, 'sitemap']);
 $r->get('/api/categories', [CatalogController::class, 'categories']);
 $r->get('/api/stalls', [CatalogController::class, 'stalls']);
+$r->get('/api/vendors', [CatalogController::class, 'vendors']);
 $r->get('/api/stalls/{slug}', [CatalogController::class, 'showStall']);
 $r->post('/api/stalls/{id}/star', [CatalogController::class, 'star']);
 $r->get('/api/products', [CatalogController::class, 'products']);
@@ -68,6 +70,7 @@ $r->post('/api/products/{id}/restock-alert', [CatalogController::class, 'restock
 // Cart & orders
 $r->post('/api/cart/quote', [OrderController::class, 'quote']);
 $r->post('/api/orders', [OrderController::class, 'store']);
+$r->post('/api/orders/guest', [OrderController::class, 'guest']);
 $r->get('/api/orders', [OrderController::class, 'index']);
 $r->get('/api/orders/{ref}', [OrderController::class, 'show']);
 $r->post('/api/orders/{ref}/pay', [OrderController::class, 'pay']);
@@ -106,6 +109,8 @@ $r->post('/api/admin/products', fn() => AdminController::saveProduct());
 $r->get('/api/admin/products/{id}', [AdminController::class, 'product']);
 $r->put('/api/admin/products/{id}', fn($id) => AdminController::saveProduct($id));
 $r->delete('/api/admin/products/{id}', [AdminController::class, 'deleteProduct']);
+$r->post('/api/admin/products/{id}/stock', [AdminController::class, 'setStock']);
+$r->post('/api/admin/variants/{id}/price', [AdminController::class, 'quickPrice']);
 $r->post('/api/admin/uploads', [AdminController::class, 'upload']);
 $r->get('/api/admin/orders', [AdminController::class, 'orders']);
 $r->get('/api/admin/orders/{id}', [AdminController::class, 'order']);

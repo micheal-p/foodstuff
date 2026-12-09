@@ -26,7 +26,7 @@ export function Dashboard() {
       <Head title={`Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${user.name.split(' ')[0]}`} sub={`Here’s how the market is doing today, ${dateLabel(new Date().toISOString())}`}
         right={can('products.edit') && <Link to="/admin/products/new" className="btn primary sm"><Plus size={16} />Add product</Link>} />
       <div className="kpis">
-        <div className="kpi"><span className="t13 muted">Revenue today</span><b className="big">{naira(data.revenue_today)}</b><span className={`t13 w5 ${data.revenue_change_pct >= 0 ? 'leaf' : 'danger'}`}>{data.revenue_change_pct === null ? 'First sales today' : `${data.revenue_change_pct >= 0 ? '+' : ''}${data.revenue_change_pct}% vs yesterday`}</span></div>
+        <div className="kpi"><span className="t13 muted">Sales today</span><b className="big">{naira(data.revenue_today)}</b><span className={`t13 w5 ${data.revenue_change_pct >= 0 ? 'leaf' : 'danger'}`}>{data.revenue_change_pct === null ? 'First sales today' : `${data.revenue_change_pct >= 0 ? '+' : ''}${data.revenue_change_pct}% vs yesterday`}</span></div>
         <div className="kpi"><span className="t13 muted">Paid orders today</span><b className="big">{data.orders_today}</b><Link to="/admin/orders?status=to_pack" className="t13 w5 warn">{data.awaiting_rider} need a rider</Link></div>
         <div className="kpi"><span className="t13 muted">Customers</span><b className="big">{data.customers.toLocaleString()}</b><span className="t13 w5 leaf">+{data.new_customers_week} this week</span></div>
         <div className="kpi"><span className="t13 muted">Low-stock items</span><b className="big">{data.low_stock}</b><Link to="/admin/products?state=low_stock" className="t13 w5 danger">Restock now</Link></div>
@@ -50,6 +50,15 @@ export function Dashboard() {
             <div key={s.name} className="row g12"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 38, height: 38 }} /><div className="col grow"><b className="t14">{s.name}</b><span className="t12 muted">{s.city} · ★ {s.rating}</span></div><b className="t14 nowrap">{naira(s.revenue)}</b></div>
           ))}
         </div>
+      </div>
+      <div className="tablewrap">
+        <div className="row between" style={{ padding: '16px 18px' }}><b className="t16">Daily sales</b><span className="t13 muted">Paid orders, cancelled ones left out</span></div>
+        <table className="stack">
+          <thead><tr><th>Day</th><th className="num">Orders</th><th className="num">Sales</th></tr></thead>
+          <tbody>{[...data.week].reverse().map((d, i) => (
+            <tr key={d.date}><td className="w6">{i === 0 ? 'Today' : i === 1 ? 'Yesterday' : `${d.day} ${dateLabel(d.date)}`}</td><td className="num">{d.orders}</td><td className="num w6">{naira(d.total)}</td></tr>
+          ))}</tbody>
+        </table>
       </div>
       <div className="tablewrap">
         <div className="row between" style={{ padding: '16px 18px' }}><b className="t16">Latest orders</b><Link to="/admin/orders" className="t13 w6 leaf">View all orders →</Link></div>
@@ -84,7 +93,7 @@ function OrderTable({ orders, selected, onSelect }) {
 
 /* ================= Products (A02) ================= */
 export function Products() {
-  const { user } = useAuth();
+  const { can } = useAuth();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const state = params.get('state') || '';
@@ -106,17 +115,19 @@ export function Products() {
       {!data ? <PageLoader /> : (
         <div className="tablewrap">
           <table className="stack">
-            <thead><tr><th>Product</th><th>Store</th><th>Measure</th><th className="num">Price</th><th className="num">Stock</th><th>Delivers in</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Product</th><th>Store</th><th>Unit · price (tap to change)</th><th className="num">Stock</th><th>Delivers in</th><th>Status</th><th /></tr></thead>
             <tbody>
               {data.products.map((p) => (
                 <tr key={p.id}>
                   <td><Link to={`/admin/products/${p.id}`} className="row g12"><img decoding="async" loading="lazy" className="thumb" src={p.image} alt="" style={{ width: 44, height: 44, borderRadius: 10 }} /><b className="w6">{p.name}</b></Link></td>
                   <td><span className="row g8"><img decoding="async" loading="lazy" className="av" src={p.stall.image} alt="" style={{ width: 24, height: 24 }} />{p.stall.short_name}</span></td>
-                  <td className="muted">{p.measure}</td>
-                  <td className="num w6">{naira(p.price)}</td>
+                  <td><div className="col g6">{p.variants.map((v) => <QuickPrice key={v.id} v={v} editable={can('products.edit')} />)}</div></td>
                   <td className={`num ${p.stock === 0 ? 'danger w6' : p.state === 'low_stock' ? 'warn w6' : ''}`}>{p.stock}</td>
                   <td className="muted">{p.delivery_label}</td>
-                  <td><span className={`pill ${{ live: 'green', sold_out: 'red', low_stock: 'warn', draft: 'latte' }[p.state]}`}>{{ live: 'Live', sold_out: 'Sold out', low_stock: 'Low stock', draft: 'Draft' }[p.state]}</span></td>
+                  <td><div className="col g6" style={{ alignItems: 'flex-start' }}>
+                    <span className={`pill ${{ live: 'green', sold_out: 'red', low_stock: 'warn', draft: 'latte' }[p.state]}`}>{{ live: 'Live', sold_out: 'Out of stock', low_stock: 'Low stock', draft: 'Draft' }[p.state]}</span>
+                    {can('products.edit') && p.state !== 'draft' && <StockToggle p={p} onDone={reload} />}
+                  </div></td>
                   <td><Link to={`/admin/products/${p.id}`} aria-label="Edit"><Pencil size={16} className="muted" /></Link></td>
                 </tr>
               ))}
@@ -128,11 +139,54 @@ export function Products() {
   );
 }
 
+/** Change a unit's price in place: one price, or a market range for perishables (₦5,000 – ₦7,000). */
+function QuickPrice({ v, editable }) {
+  const [edit, setEdit] = useState(false);
+  const [cur, setCur] = useState(v);
+  const [f, setF] = useState({ price: String(v.price), price_max: v.price_max ? String(v.price_max) : '' });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const label = `${cur.measure} · ${cur.price_max ? `${naira(cur.price)} – ${naira(cur.price_max)}` : naira(cur.price)}`;
+  if (!editable) return <span className="t13">{label}</span>;
+  if (!edit) return <button className="t13 w6 coffee row g6" style={{ textAlign: 'left' }} onClick={() => setEdit(true)} title="Change price">{label}<Pencil size={12} className="muted" /></button>;
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try {
+      const r = await api(`/admin/variants/${v.id}/price`, { method: 'POST', body: { price: Number(f.price), price_max: f.price_max ? Number(f.price_max) : null } });
+      setCur({ ...cur, price: r.price, price_max: r.price_max }); setEdit(false);
+    } catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  return (
+    <form className="col g4" onSubmit={save}>
+      <span className="t12 muted">{cur.measure}</span>
+      <span className="row g6">
+        <input className="qp" inputMode="numeric" aria-label="Price" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value.replace(/\D/g, '') })} autoFocus style={{ width: 84 }} />
+        <span className="muted">–</span>
+        <input className="qp" inputMode="numeric" aria-label="Top of range (optional)" placeholder="max" value={f.price_max} onChange={(e) => setF({ ...f, price_max: e.target.value.replace(/\D/g, '') })} style={{ width: 84 }} />
+        <button className="btn sm primary" disabled={busy}>{busy ? <Spinner /> : 'Save'}</button>
+        <button type="button" className="btn sm ghost" onClick={() => setEdit(false)}>×</button>
+      </span>
+      {err && <span className="t12 danger">{err}</span>}
+    </form>
+  );
+}
+
+/** One click: out of stock / back in stock. */
+function StockToggle({ p, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const out = p.stock === 0;
+  const go = async () => {
+    setBusy(true);
+    try { await api(`/admin/products/${p.id}/stock`, { method: 'POST', body: { in_stock: out } }); onDone(); } finally { setBusy(false); }
+  };
+  return <button className={`btn sm ${out ? 'soft' : 'ghost'}`} disabled={busy} onClick={go}>{busy ? <Spinner /> : out ? 'Back in stock' : 'Mark out of stock'}</button>;
+}
+
 /* ================= Add / edit product (A03) ================= */
 /** Same limit as the server (AdminController::MAX_PHOTOS). */
 const MAX_PHOTOS = 8;
 
-const blank = { name: '', stall_id: '', category_id: '', description: '', origin: '', ships_from: '', delivery_min: 1, delivery_max: 2, status: 'live', group_key: '', tags: '', low_stock_at: 10, featured: false, allow_swap: true, delivery_zones: ['Lagos', 'Ogun', 'Oyo'], variants: [{ measure: '', price: '', stock: '', bulk_price: '' }], images: [] };
+const blank = { name: '', stall_id: '', category_id: '', description: '', origin: '', ships_from: '', delivery_min: 1, delivery_max: 2, status: 'live', group_key: '', tags: '', low_stock_at: 10, featured: false, allow_swap: true, delivery_zones: ['Lagos', 'Ogun', 'Oyo'], variants: [{ measure: '', price: '', price_max: '', stock: '', bulk_price: '' }], images: [] };
 const ZONES = ['Lagos', 'Ogun', 'Oyo', 'FCT', 'Enugu', 'Rivers']; // states we deliver to (server: Locations::SERVED)
 
 export function ProductEdit() {
@@ -152,7 +206,7 @@ export function ProductEdit() {
     if (!p) return;
     setF({ ...blank, ...p, category_id: p.category_id || '', featured: !!+p.featured, allow_swap: !!+p.allow_swap,
       delivery_zones: (p.delivery_zones || '').split(',').filter(Boolean),
-      variants: p.variants.map((v) => ({ id: v.id, measure: v.measure, price: v.price, stock: v.stock, bulk_price: v.bulk_price || '' })),
+      variants: p.variants.map((v) => ({ id: v.id, measure: v.measure, price: v.price, price_max: v.price_max || '', stock: v.stock, bulk_price: v.bulk_price || '' })),
       images: p.images.map((i) => ({ path: i.path, url: i.url })) });
   }, [existing.data]);
 
@@ -259,12 +313,12 @@ export function ProductEdit() {
             {errors.variants && <span className="ferr">{errors.variants}</span>}
             <div className="tablewrap" style={{ border: 0 }}>
               <table>
-                <thead><tr><th>Measure</th><th>Price (₦)</th><th>Stock</th><th>Bulk price (10+)</th><th /></tr></thead>
+                <thead><tr><th>Unit</th><th>Price (₦)</th><th>Top of range (₦, perishables)</th><th>Stock</th><th>Bulk price (10+)</th><th /></tr></thead>
                 <tbody>
                   {f.variants.map((v, i) => (
                     <tr key={i}>
-                      {['measure', 'price', 'stock', 'bulk_price'].map((k) => (
-                        <td key={k}><div className="input" style={{ minHeight: 40 }}><input value={v[k]} onChange={(e) => setVar(i, k, e.target.value)} inputMode={k === 'measure' ? 'text' : 'numeric'} placeholder={k === 'measure' ? '1 paint bucket' : ''} style={{ minHeight: 38, fontSize: 14 }} /></div></td>
+                      {['measure', 'price', 'price_max', 'stock', 'bulk_price'].map((k) => (
+                        <td key={k}><div className="input" style={{ minHeight: 40 }}><input value={v[k]} onChange={(e) => setVar(i, k, e.target.value)} inputMode={k === 'measure' ? 'text' : 'numeric'} placeholder={k === 'measure' ? 'Paint bucket, basket, 1kg' : k === 'price_max' ? 'optional' : ''} style={{ minHeight: 38, fontSize: 14 }} /></div></td>
                       ))}
                       <td><button aria-label="Remove measure" onClick={() => setF({ ...f, variants: f.variants.filter((_, j) => j !== i) })}><X size={16} className="muted" /></button></td>
                     </tr>
@@ -272,7 +326,7 @@ export function ProductEdit() {
                 </tbody>
               </table>
             </div>
-            <button className="t14 w6 leaf" style={{ textAlign: 'left' }} onClick={() => setF({ ...f, variants: [...f.variants, { measure: '', price: '', stock: '', bulk_price: '' }] })}>+ Add measure</button>
+            <button className="t14 w6 leaf" style={{ textAlign: 'left' }} onClick={() => setF({ ...f, variants: [...f.variants, { measure: '', price: '', price_max: '', stock: '', bulk_price: '' }] })}>+ Add measure</button>
           </div>
         </div>
         <div className="col g20">
@@ -313,10 +367,10 @@ export function AdminOrders() {
   const { data, error, reload } = useApi(`/admin/orders${status ? `?status=${status}` : ''}`);
   const setOpen = (id) => { const n = new URLSearchParams(params); id ? n.set('open', id) : n.delete('open'); setParams(n, { replace: true }); };
   const c = data?.counts || {};
-  const filters = [['', 'All'], ['to_pack', `Paid · to pack (${(c.paid || 0) + (c.packing || 0)})`], ['awaiting_rider', `Awaiting rider (${c.awaiting_rider || 0})`], ['on_the_way', `On the way (${c.on_the_way || 0})`], ['delivered', `Delivered (${c.delivered || 0})`], ['pending_payment', `Unpaid (${c.pending_payment || 0})`], ['issues', 'Issues']];
+  const filters = [['', 'All'], ['paid', `New (${c.paid || 0})`], ['packing', `Buying (${c.packing || 0})`], ['awaiting_rider', `Needs rider (${c.awaiting_rider || 0})`], ['on_the_way', `On Delivery (${c.on_the_way || 0})`], ['delivered', `Delivered (${c.delivered || 0})`], ['pending_payment', `Unpaid (${c.pending_payment || 0})`], ['issues', 'Issues']];
   return (
     <>
-      <Head title="Orders & dispatch" sub="Pack, assign a rider and dispatch number, and track every delivery." />
+      <Head title="Orders & dispatch" sub="New → Buying → On Delivery → Delivered. Buy the items, assign a rider, and track every delivery." />
       <div className="chips">{filters.map(([k, l]) => <button key={k} className={`chip ${status === k ? 'on' : ''}`} onClick={() => { const n = new URLSearchParams(); if (k) n.set('status', k); setParams(n, { replace: true }); }}>{l}</button>)}</div>
       <ErrorBox error={error} retry={reload} />
       <div className="split">
@@ -358,11 +412,11 @@ function OrderPanel({ id, onChange, onClose }) {
       {data.can_dispatch && paid && o.status !== 'delivered' && o.status !== 'cancelled' && (
         <>
           <div className="divider" />
-          {['paid'].includes(o.status) && <button className="btn soft block" disabled={busy} onClick={() => act('status', { status: 'packing' })}>Mark as packing</button>}
-          {o.status === 'packing' && <button className="btn soft block" disabled={busy} onClick={() => act('status', { status: 'awaiting_rider' })}>Packed — ready for rider</button>}
+          {['paid'].includes(o.status) && <button className="btn soft block" disabled={busy} onClick={() => act('status', { status: 'packing' })}>Start buying</button>}
+          {o.status === 'packing' && <button className="btn soft block" disabled={busy} onClick={() => act('status', { status: 'awaiting_rider' })}>Bought — ready for delivery</button>}
           {o.status !== 'on_the_way' && (
             <>
-              <b className="t14">Assign dispatch rider</b>
+              <b className="t14">Assign a rider (moves it to On Delivery)</b>
               {data.riders.map((r) => (
                 <button key={r.id} className={`option ${rider === r.id ? 'on' : ''}`} onClick={() => setRider(r.id)}>
                   <span className={`radio ${rider === r.id ? 'on' : ''}`} />
@@ -383,7 +437,7 @@ function OrderPanel({ id, onChange, onClose }) {
               <button className="btn green block" disabled={busy} onClick={() => act('status', { status: 'delivered' })}>Mark as delivered</button>
             </>
           )}
-          <button className="btn ghost" disabled={busy} onClick={() => window.confirm('Cancel this order and refund the customer’s wallet?') && act('status', { status: 'cancelled' })}>Cancel &amp; refund to wallet</button>
+          <button className="btn ghost" disabled={busy} onClick={() => window.confirm(o.guest ? 'Cancel this order and refund the customer’s card through Paystack?' : 'Cancel this order and refund the customer’s wallet?') && act('status', { status: 'cancelled' })}>{o.guest ? 'Cancel & refund to card' : 'Cancel & refund to wallet'}</button>
         </>
       )}
       {err && <div className="form-error">{err}</div>}

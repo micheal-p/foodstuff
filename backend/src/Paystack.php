@@ -44,7 +44,7 @@ final class Paystack
         if (!self::enabled()) {
             return ['authorization_url' => $callback . '?reference=' . urlencode($reference) . '&test=1', 'reference' => $reference, 'test_mode' => true];
         }
-        $email = $user['email'] ?: (preg_replace('/\D/', '', $user['phone']) . '@customers.foodstuffng.com');
+        $email = $user['email'] ?: (preg_replace('/\D/', '', (string) ($user['whatsapp'] ?: $user['phone'])) . '@customers.foodstuffng.com');
         $data = self::call('POST', '/transaction/initialize', [
             'email' => $email,
             'amount' => $order['total'] * 100,          // kobo
@@ -66,6 +66,19 @@ final class Paystack
         }
         $data = self::call('GET', '/transaction/verify/' . rawurlencode($reference));
         return ['paid' => ($data['status'] ?? '') === 'success', 'amount' => intdiv((int) ($data['amount'] ?? 0), 100)];
+    }
+
+    /** Refund a paid transaction back to the customer's card or bank (guests have no wallet to refund to). */
+    public static function refund(string $reference, int $naira): bool
+    {
+        if (!self::enabled()) { log_line('paystack', "test refund $reference ₦$naira"); return true; }
+        try {
+            self::call('POST', '/refund', ['transaction' => $reference, 'amount' => $naira * 100]);
+            return true;
+        } catch (Throwable $e) {
+            log_line('paystack', "refund failed $reference: " . $e->getMessage());
+            return false;
+        }
     }
 
     public static function validWebhook(string $raw, string $signature): bool

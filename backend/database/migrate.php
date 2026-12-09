@@ -77,9 +77,12 @@ function upgrade(string $sql, bool $mysql): void
         ['addresses', 'instructions', 'VARCHAR(255)'], ['addresses', 'lat', 'DECIMAL(9,6)'], ['addresses', 'lng', 'DECIMAL(9,6)'],
         ['stalls', 'lat', 'DECIMAL(9,6)'], ['stalls', 'lng', 'DECIMAL(9,6)'], ['users', 'google_id', 'VARCHAR(64)'],
         ['users', 'whatsapp', 'VARCHAR(20)'], ['users', 'marketing_email', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'marketing_sms', 'INTEGER NOT NULL DEFAULT 0'],
-        ['riders', 'whatsapp', 'VARCHAR(20)'], ['riders', 'user_id', 'INTEGER']] as [$t, $c, $def]) {
+        ['riders', 'whatsapp', 'VARCHAR(20)'], ['riders', 'user_id', 'INTEGER'],
+        ['users', 'is_guest', 'INTEGER NOT NULL DEFAULT 0'], ['product_variants', 'price_max', 'INTEGER'], ['product_variants', 'stock_before', 'INTEGER'], ['stalls', 'code', 'VARCHAR(20)']] as [$t, $c, $def]) {
         if (!$hasColumn($t, $c)) { db()->exec("ALTER TABLE $t ADD COLUMN $c $def"); $done[] = "$t.$c"; }
     }
+    // Every vendor gets a public code (V-001...).
+    foreach (all('SELECT id FROM stalls WHERE code IS NULL OR code = \'\'') as $s) update('stalls', ['code' => sprintf('V-%03d', $s['id'])], 'id = :id', ['id' => $s['id']]);
     // Old delivery zones were cities; they are states now.
     $map = ['ibadan' => 'Oyo', 'abuja' => 'FCT', 'port harcourt' => 'Rivers', 'enugu' => 'Enugu', 'lagos' => 'Lagos', 'abeokuta' => 'Ogun'];
     $fixed = 0;

@@ -34,6 +34,7 @@ const loaders = {
 };
 const Stall = pick(loaders.stall, 'default');
 const Stalls = pick(loaders.stall, 'Stalls');
+const Vendors = pick(loaders.stall, 'Vendors');
 const SavedStores = pick(loaders.stall, 'SavedStores');
 const Product = pick(loaders.product, 'default');
 const Cart = pick(loaders.cart, 'default');
@@ -142,6 +143,7 @@ export default function App() {
           <Route path="market" element={<Market />} />
           <Route path="stores" element={<Stalls />} />
           <Route path="stalls" element={<Navigate to="/stores" replace />} />
+          <Route path="vendors" element={<Vendors />} />
           <Route path="stall/:slug" element={<Stall />} />
           <Route path="saved" element={<SavedStores />} />
           <Route path="my-mamas" element={<Navigate to="/saved" replace />} />

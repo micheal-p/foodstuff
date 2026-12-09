@@ -127,5 +127,17 @@ final class Areas
         return null;
     }
 
+    /** The delivery area closest to a GPS point, if one is within $maxKm. */
+    public static function nearest(float $lat, float $lng, float $maxKm = 60): ?array
+    {
+        $best = null; $bestD = $maxKm;
+        foreach (self::LIST as $st => $rows) foreach ($rows as [$name, $alat, $alng, $lga]) {
+            $dy = ($alat - $lat) * 111.0; $dx = ($alng - $lng) * 111.0 * cos(deg2rad($lat));
+            $d = sqrt($dx * $dx + $dy * $dy);
+            if ($d < $bestD) { $bestD = $d; $best = ['name' => $name, 'lga' => $lga, 'state' => $st, 'km' => round($d, 1)]; }
+        }
+        return $best;
+    }
+
     public static function names(string $state): array { return array_column(self::LIST[$state] ?? [], 0); }
 }

@@ -95,12 +95,11 @@ export function dateLabel(iso) {
 }
 
 /** Delivery slots for the next three days. */
+/** "₦5,000 – ₦7,000" for a market price range (perishables), else the one price. */
+export const priceText = (x) => (x?.price_min && x.price_min < x.price ? `${naira(x.price_min)} – ${naira(x.price)}` : naira(x?.price));
+
 export function deliverySlots() {
-  const day = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return d; };
-  const fmt = (d) => d.toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric' });
-  const hour = new Date().getHours();
-  const slots = [];
-  if (hour < 16) slots.push({ day: 'Today', time: '6–8pm' });
-  slots.push({ day: 'Tomorrow', time: '9am–12pm' }, { day: 'Tomorrow', time: '4–7pm' }, { day: fmt(day(2)), time: 'Any time' });
-  return slots.map((s) => ({ ...s, value: `${s.day}, ${s.time}` }));
+  // Same rule as the server (Orders::slots): before 2pm Lagos time, same day; after that, tomorrow morning.
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Africa/Lagos' }).format(new Date()));
+  return (hour < 14 ? ['Today (same day)', 'Tomorrow morning'] : ['Tomorrow morning']).map((value) => ({ value }));
 }

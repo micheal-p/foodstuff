@@ -38,6 +38,56 @@ final class OrderController
         return self::startPaystack($order, $user);
     }
 
+    /**
+     * Guest checkout: no account needed. Name, WhatsApp number and (optional) email, then straight to Paystack.
+     * Each guest order gets its own private guest login (so they can see the order page and pay again), never
+     * someone else's account. Ticking "create an account" makes a normal account with their password instead.
+     */
+    public static function guest(): array
+    {
+        rate_limit('guest-order:' . client_ip(), 12, 600, 'Too many orders from this connection. Please wait a few minutes.');
+        $in = body();
+        $g = is_array($in['guest'] ?? null) ? $in['guest'] : [];
+        $name = mb_substr(trim((string) ($g['name'] ?? '')), 0, 120);
+        $digits = preg_replace('/\D/', '', (string) ($g['whatsapp'] ?? ''));
+        $email = strtolower(trim((string) ($g['email'] ?? '')));
+        $create = !empty($g['create_account']);
+        $errors = [];
+        if (mb_strlen($name) < 2) $errors['guest.name'] = 'Enter your name.';
+        if (strlen($digits) < 10 || strlen($digits) > 14) $errors['guest.whatsapp'] = 'Enter your WhatsApp number, e.g. 0803 000 0000.';
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $errors['guest.email'] = 'Enter a valid email, or leave it empty.';
+        if ($create && strlen((string) ($g['password'] ?? '')) < 8) $errors['guest.password'] = 'Use at least 8 characters.';
+        if ($errors) abort(422, 'Please check your details.', $errors);
+        $phone = normalize_phone($digits);
+        if (($in['payment_method'] ?? 'paystack') !== 'paystack') abort(422, 'Pay with Paystack.');
+        if ($create) {
+            if (one('SELECT id FROM users WHERE phone = ?', [$phone])) abort(409, 'This number already has an account. Sign in to order, or untick “create an account”.', ['guest.whatsapp' => 'Already has an account', 'code' => 'account_exists']);
+            if ($email !== '' && one('SELECT id FROM users WHERE LOWER(email) = ?', [$email])) abort(409, 'This email already has an account. Sign in to order, or untick “create an account”.', ['guest.email' => 'Already has an account', 'code' => 'account_exists']);
+        }
+        // The address belongs to whoever receives it; default to the guest.
+        if (isset($in['address']) && is_array($in['address'])) {
+            $in['address']['recipient'] = trim((string) ($in['address']['recipient'] ?? '')) ?: $name;
+            $in['address']['phone'] = trim((string) ($in['address']['phone'] ?? '')) ?: $phone;
+        }
+        unset($in['address_id']); $in['save_address'] = $create;
+        $emailFree = $email !== '' && !one('SELECT id FROM users WHERE LOWER(email) = ?', [$email]);
+        $id = insert('users', [
+            'name' => $name, 'phone' => $create ? $phone : 'g' . bin2hex(random_bytes(8)), 'whatsapp' => $phone,
+            'email' => $emailFree ? $email : null,
+            'password_hash' => password_hash($create ? (string) $g['password'] : bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+            'role' => 'customer', 'is_guest' => $create ? 0 : 1, 'created_at' => now(),
+        ]);
+        $user = one('SELECT * FROM users WHERE id = ?', [$id]);
+        try {
+            $order = Orders::create($user, $in);
+        } catch (Throwable $e) {
+            q('DELETE FROM users WHERE id = ? AND NOT EXISTS (SELECT 1 FROM orders WHERE user_id = ?)', [$id, $id]);
+            throw $e;
+        }
+        log_line('orders', "guest order {$order['ref']} user=$id" . ($create ? ' (new account)' : ''));
+        return self::startPaystack($order, $user) + ['token' => Auth::issueToken($id), 'user' => Auth::publicUser($user)];
+    }
+
     private static function startPaystack(array $order, array $user): array
     {
         $init = Paystack::initialize($order, $user);
@@ -49,7 +99,7 @@ final class OrderController
     /** Retry payment for an unpaid order. */
     public static function pay(string $ref): array
     {
-        $user = Auth::requireVerified();
+        $user = Auth::require(); // the order exists already: paying for it needs no extra checks
         $order = one('SELECT * FROM orders WHERE ref = ? AND user_id = ?', [$ref, $user['id']]) ?? abort(404, 'Order not found.');
         if ($order['payment_status'] === 'paid') abort(422, 'This order is already paid.');
         return self::startPaystack($order, $user);

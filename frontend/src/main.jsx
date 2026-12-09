@@ -9,6 +9,9 @@ import { CartProvider } from './context/CartContext';
 import { LocationProvider } from './context/LocationContext';
 import { SeasonProvider } from './context/SeasonContext';
 import { registerWorker } from './lib/push';
+import { installKeyboardHelper } from './lib/keyboard';
+
+installKeyboardHelper();
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

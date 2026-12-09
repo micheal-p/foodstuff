@@ -123,6 +123,44 @@ export function Stalls() {
   );
 }
 
+/** Vendors by code and quality rating (phase 1: a public list, no vendor logins). */
+export function Vendors() {
+  const { data, error, reload } = useApi('/vendors');
+  useSeo({ title: 'Our vendors and their quality ratings', path: '/vendors', description: 'Every Foodstuff vendor by code, with their quality rating, on-time delivery and number of reviews.' });
+  const grade = (r) => (r >= 4.7 ? ['Excellent', 'green'] : r >= 4.3 ? ['Very good', 'green'] : r >= 3.8 ? ['Good', 'latte'] : ['Under review', 'warn']);
+  return (
+    <>
+      <MHead title="Vendors" sub="Codes and quality ratings" />
+      <div className="page col g16">
+        <div className="w-only" style={{ padding: '32px 0 4px' }}><h1 style={{ fontSize: 34 }}>Our vendors</h1><p className="muted">Every vendor has a code. Ratings come from customer reviews and our own quality checks.</p></div>
+        <ErrorBox error={error} retry={reload} />
+        {!data ? <PageLoader /> : (
+          <div className="tablewrap">
+            <table className="stack">
+              <thead><tr><th>Code</th><th>Vendor</th><th>Market</th><th>Quality rating</th><th className="num">On time</th><th className="num">Products</th></tr></thead>
+              <tbody>
+                {data.vendors.map((v) => {
+                  const [g, tone] = grade(v.rating);
+                  return (
+                    <tr key={v.code}>
+                      <td className="w7 nowrap">{v.code}</td>
+                      <td><Link to={`/stall/${v.slug}`} className="w6 coffee">{v.name}</Link>{v.specialties && <span className="t12 muted" style={{ display: 'block' }}>{v.specialties}</span>}</td>
+                      <td className="muted">{v.market}, {v.city}</td>
+                      <td><span className="row g8 nowrap"><Star size={14} className="warn" fill="currentColor" /><b>{v.rating.toFixed(1)}</b><span className={`pill ${tone}`}>{g}</span><span className="t12 muted">{v.reviews.toLocaleString()} reviews</span></span></td>
+                      <td className="num">{v.on_time_pct}%</td>
+                      <td className="num">{v.products}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
 /** Saved stores: they always show first on Home. */
 export function SavedStores() {
   const { user } = useAuth();

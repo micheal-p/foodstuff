@@ -9,7 +9,9 @@
   --font: 'Inter Variable', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding: 76px 0 110px; }
+/* Typing on a phone: bottom bars would sit on top of the keyboard and hide the field (see lib/keyboard.js). */
+@media (max-width: 899px) { html.typing .sticky-bar, html.typing .tabbar { display: none !important; } }
 body { font-family: var(--font); font-feature-settings: 'cv11', 'ss01'; background: var(--cream); color: var(--esp); -webkit-font-smoothing: antialiased; font-size: 15px; line-height: 1.45; overflow-x: clip; letter-spacing: -.005em; }
 h1, h2, h3, .t24, .t28, .t20 { letter-spacing: -.02em; }
 h1, h2, h3 { font-weight: 600; }
@@ -464,7 +466,7 @@ tr.click:hover td, tr.sel td { background: #FDF8F2; }
 .picker-first { padding: 16px; border-radius: 18px; background: var(--leafsoft); display: flex; flex-direction: column; gap: 12px; }
 
 /* ---------- map pin (address) ---------- */
-.pinmap { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: #EDE6DC; }
+.pinmap { isolation: isolate; position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: #EDE6DC; }
 .pinmap-map { position: absolute; inset: 0; z-index: 0; }
 .pinmap-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -100%); color: var(--brown); z-index: 500; pointer-events: none;
   filter: drop-shadow(0 3px 3px rgba(0,0,0,.3)); transition: transform .15s; }

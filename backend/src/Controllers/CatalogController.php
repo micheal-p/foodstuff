@@ -77,7 +77,10 @@ final class CatalogController
         return [
             'id' => (int) $p['id'], 'slug' => $p['slug'], 'name' => $p['name'], 'image' => img_url($p['image']),
             'group_key' => $p['group_key'],
-            'price' => (int) ($variant['price'] ?? $p['min_price']), 'measure' => $variant['measure'] ?? '',
+            // Perishables can have a market price range: "price" is what's charged (the top), "price_min" the bottom.
+            'price' => (int) ($variant ? max((int) $variant['price'], (int) $variant['price_max']) : $p['min_price']),
+            'price_min' => $variant && (int) $variant['price_max'] > (int) $variant['price'] ? (int) $variant['price'] : null,
+            'measure' => $variant['measure'] ?? '',
             'variant_id' => $variant ? (int) $variant['id'] : null,
             'in_stock' => $inStock, 'stock' => (int) $p['total_stock'],
             'delivery_label' => delivery_label((int) $p['delivery_min'], (int) $p['delivery_max']),
@@ -146,6 +149,17 @@ final class CatalogController
     {
         $starred = self::starredIds();
         return ['stalls' => array_map(fn($s) => self::stall($s, $starred), all('SELECT * FROM stalls WHERE active = 1 ORDER BY customers_count DESC'))];
+    }
+
+    /** Public vendor list: code and quality rating (no vendor logins in phase 1). */
+    public static function vendors(): array
+    {
+        $rows = all("SELECT s.id, s.code, s.slug, s.name, s.market, s.city, s.rating, s.reviews_count, s.on_time_pct, s.specialties,
+                (SELECT COUNT(*) FROM products p WHERE p.stall_id = s.id AND p.status = 'live') products
+            FROM stalls s WHERE s.active = 1 ORDER BY s.rating DESC, s.reviews_count DESC");
+        return ['vendors' => array_map(fn($s) => ['code' => $s['code'] ?: sprintf('V-%03d', $s['id']), 'slug' => $s['slug'], 'name' => $s['name'],
+            'market' => $s['market'], 'city' => $s['city'], 'rating' => (float) $s['rating'], 'reviews' => (int) $s['reviews_count'],
+            'on_time_pct' => (int) $s['on_time_pct'], 'specialties' => $s['specialties'], 'products' => (int) $s['products']], $rows)];
     }
 
     public static function showStall(string $slug): array
@@ -221,7 +235,8 @@ final class CatalogController
     public static function showProduct(string $slug): array
     {
         $p = one(self::PRODUCT_SELECT . " WHERE p.slug = ? AND p.status = 'live'", [$slug]) ?? abort(404, 'Product not found.');
-        $variants = array_map(fn($v) => ['id' => (int) $v['id'], 'measure' => $v['measure'], 'price' => (int) $v['price'],
+        $variants = array_map(fn($v) => ['id' => (int) $v['id'], 'measure' => $v['measure'], 'price' => max((int) $v['price'], (int) $v['price_max']),
+            'price_min' => (int) $v['price_max'] > (int) $v['price'] ? (int) $v['price'] : null,
             'bulk_price' => $v['bulk_price'] !== null ? (int) $v['bulk_price'] : null, 'stock' => (int) $v['stock'], 'in_stock' => $v['stock'] > 0],
             all('SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort, id', [$p['id']]));
         $paths = array_column(all('SELECT path FROM product_images WHERE product_id = ? ORDER BY sort, id', [$p['id']]), 'path') ?: [$p['image']];
@@ -234,7 +249,7 @@ final class CatalogController
             $c = self::card($o);
             // Compare like for like: show the same measure (e.g. 5 litres) when the other store sells it.
             $same = $measure ? one('SELECT * FROM product_variants WHERE product_id = ? AND measure = ? AND stock > 0', [$o['id'], $measure]) : null;
-            if ($same) $c = ['price' => (int) $same['price'], 'measure' => $same['measure'], 'variant_id' => (int) $same['id']] + $c;
+            if ($same) $c = ['price' => max((int) $same['price'], (int) $same['price_max']), 'price_min' => (int) $same['price_max'] > (int) $same['price'] ? (int) $same['price'] : null, 'measure' => $same['measure'], 'variant_id' => (int) $same['id']] + $c;
             return $c;
         }, $others);
         usort($alsoSold, fn($a, $b) => [$b['in_stock'], $a['price']] <=> [$a['in_stock'], $b['price']]);

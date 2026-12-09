@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { Lock, MapPin, Plus, ShieldCheck, Tag, UserPlus, UserRound, Wallet } from 'lucide-react';
-import { MHead, WHead, Field, ErrorBox, Sheet, Spinner, Checkbox, Logo } from '../components/ui';
+import { Lock, MapPin, ShieldCheck, Tag, UserRound, Wallet } from 'lucide-react';
+import { MHead, WHead, Field, ErrorBox, Spinner, Checkbox } from '../components/ui';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api, deliverySlots, naira } from '../lib/api';
+import { useConfig } from '../lib/config';
 import { Summary, useQuote } from './Cart';
 import { stateLabel, useLocationPick } from '../context/LocationContext';
 import { AddressForm, addressErrors, emptyAddress } from '../components/AddressForm';
@@ -20,15 +21,16 @@ function draftAddress(a) {
 const emptyAddr = emptyAddress;
 
 /**
- * Checkout (M10 / W04). Anyone can fill it in. Pressing Pay is the only step that needs
- * an account: guests are sent to sign up (their basket and checkout are kept) and come back here.
+ * Checkout (M10 / W04). No account needed: guests give their name, WhatsApp number and (optionally) email
+ * and pay with Paystack. Creating an account is optional and changes nothing about the order.
  */
 export default function Checkout() {
   const cart = useCart();
-  const { user, ready } = useAuth();
+  const { user, ready, signIn } = useAuth();
+  const config = useConfig();
   const nav = useNavigate();
   const draft = useMemo(() => cart.draft() || {}, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const slots = useMemo(deliverySlots, []);
+  const slots = useMemo(() => (config.slots ? config.slots.map((v) => ({ value: v })) : deliverySlots()), [config.slots]);
 
   const L = useLocationPick();
   const [addr, setAddr] = useState({ ...emptyAddr, state: L.served ? L.state : 'Lagos', area: L.served ? L.area : '', ...draftAddress(draft.address) });
@@ -38,7 +40,9 @@ export default function Checkout() {
   const [addresses, setAddresses] = useState(null);
   const [addressId, setAddressId] = useState(draft.address_id || null);
   const [newAddr, setNewAddr] = useState(false);
-  const [slot, setSlot] = useState(draft.slot && slots.some((s) => s.value === draft.slot) ? draft.slot : slots[0].value);
+  const [slotPick, setSlot] = useState(draft.slot || null);
+  const slot = slots.some((s) => s.value === slotPick) ? slotPick : slots[0].value;
+  const [guest, setGuest] = useState({ name: '', whatsapp: '', email: '', create_account: false, password: '', ...(draft.guest || {}), password: '' });
   const [sub, setSub] = useState(draft.substitution || 'swap');
   const [method, setMethod] = useState('paystack');
   const [promo, setPromo] = useState(draft.promo || '');
@@ -46,7 +50,6 @@ export default function Checkout() {
   const [errors, setErrors] = useState({});
   const [error, setError] = useState(null);
   const [paying, setPaying] = useState(false);
-  const [gate, setGate] = useState(false);
   const savedAddr = addresses?.find((a) => a.id === addressId);
   const usingSaved = !!(user && addresses?.length && !newAddr && addressId);
   const deliverState = usingSaved ? savedAddr?.state : addr.state;
@@ -55,8 +58,8 @@ export default function Checkout() {
 
   // Keep everything the customer typed, so nothing is lost while they sign up.
   useEffect(() => {
-    cart.saveDraft({ address: addr, address_id: addressId, slot, substitution: sub, promo, recipient: { ...other, for_other: forOther } });
-  }, [addr, addressId, slot, sub, promo, other, forOther]); // eslint-disable-line react-hooks/exhaustive-deps
+    cart.saveDraft({ address: addr, address_id: addressId, slot, substitution: sub, promo, recipient: { ...other, for_other: forOther }, guest: { ...guest, password: '' } });
+  }, [addr, addressId, slot, sub, promo, other, forOther, guest]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!user) { setAddresses(null); return; }
@@ -78,6 +81,12 @@ export default function Checkout() {
 
   const validateAddress = () => {
     const e = usingSaved ? {} : addressErrors(addr);
+    if (!user) {
+      if (guest.name.trim().length < 2) e.guest_name = 'Enter your name.';
+      if (!/^\+?[0-9 ]{10,16}$/.test(guest.whatsapp.trim())) e.guest_whatsapp = 'Enter your WhatsApp number, e.g. 0803 000 0000.';
+      if (guest.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guest.email.trim())) e.guest_email = 'Enter a valid email, or leave it empty.';
+      if (guest.create_account && guest.password.length < 8) e.guest_password = 'Use at least 8 characters.';
+    }
     if (forOther) {
       if (other.name.trim().length < 2) e.other_name = 'Who is receiving it?';
       if (!/^\+?[0-9 ]{10,16}$/.test(other.phone.trim())) e.other_phone = 'Enter their phone number.';
@@ -90,31 +99,35 @@ export default function Checkout() {
 
   const pay = async () => {
     setError(null);
-    if (!validateAddress()) { document.getElementById('address')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    if (!validateAddress()) { document.getElementById(!user && !document.querySelector('#address .ferr') ? 'details' : 'address')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (quote?.problems.length) { setError(new Error(quote.problems.some((p) => p.message.includes('deliver')) ? `Some items can’t be delivered to ${stateLabel(deliverState)}. Remove them in your basket or choose another store.` : 'Some items are sold out. Go back to your basket to change them.')); return; }
-    if (!user) { setGate(true); return; }
-    if (!user.phone_verified) { nav('/verify', { state: { next: '/checkout' } }); return; }
+    if (user && !user.guest && !user.phone_verified) { nav('/verify', { state: { next: '/checkout' } }); return; }
 
     setPaying(true);
     try {
-      const r = await api('/orders', {
+      const asGuest = !user || user.guest;
+      const r = await api(asGuest ? '/orders/guest' : '/orders', {
         method: 'POST',
         body: {
-          items: cart.payload, promo_code: promo || null, delivery_slot: slot, substitution: sub, payment_method: method,
-          ...(usingSaved ? { address_id: addressId } : { address: addr, save_address: !forOther }),
+          items: cart.payload, promo_code: promo || null, delivery_slot: slot, substitution: sub, payment_method: asGuest ? 'paystack' : method,
+          ...(usingSaved && !asGuest ? { address_id: addressId } : { address: asGuest && !forOther ? { ...addr, recipient: guest.name || user?.name, phone: guest.whatsapp || user?.phone } : addr, save_address: !forOther }),
+          ...(asGuest ? { guest: { name: guest.name || user?.name, whatsapp: guest.whatsapp || user?.phone, email: guest.email.trim(), create_account: guest.create_account, password: guest.password } } : {}),
           recipient: forOther ? { for_other: true, name: other.name, phone: other.phone, whatsapp: other.wa_same ? '' : other.whatsapp, email: (other.email || '').trim(), notify: other.notify } : null,
           expected_delivery_fee: quote?.delivery_fee,
         },
       });
+      if (r.token) signIn(r.token, r.user);
       if (r.paid) { cart.clear(); nav(`/payment/done?ref=${r.order.ref}`, { replace: true }); return; }
       if (r.test_mode) { nav(`/payment/test?reference=${encodeURIComponent(r.reference)}`, { state: { order: r.order }, replace: true }); return; }
       window.location.assign(r.authorization_url);
     } catch (e) {
       setError(e);
-      const fromServer = Object.fromEntries(Object.entries(e.errors || {}).filter(([k]) => k.startsWith('recipient.')).map(([k, v]) => [`other_${k.slice(10)}`, v]));
+      const fromServer = Object.fromEntries(Object.entries(e.errors || {}).filter(([k]) => /^(recipient|guest)\./.test(k))
+        .map(([k, v]) => (k.startsWith('guest.') ? [`guest_${k.slice(6)}`, v] : [`other_${k.slice(10)}`, v])));
       if (Object.keys(fromServer).length) setErrors((x) => ({ ...x, ...fromServer }));
       if (e.errors?.code === 'phone_unverified') nav('/verify', { state: { next: '/checkout' } });
       if (e.errors?.code === 'delivery_changed') refreshQuote();
+      if (e.errors?.code === 'slot_closed') setSlot(null);
       setPaying(false);
     }
   };
@@ -150,7 +163,7 @@ export default function Checkout() {
         <button type="button" className={forOther ? 'on' : ''} onClick={() => setForOther(true)}>Someone else</button>
       </div>
       {!forOther ? (
-        <span className="t13 muted lh">{user ? `${user.name} · ${user.phone}. The rider will call this number.` : 'You. The rider will call the phone number on your account.'}</span>
+        <span className="t13 muted lh">{user && !user.guest ? `${user.name} · ${user.phone}. The rider will call this number.` : 'You. The rider will call your WhatsApp number above.'}</span>
       ) : (
         <div className="col g10">
           <span className="t13 muted lh">Sending food to family or a friend? Put their address above and their details here. The rider will call them, not you.</span>
@@ -173,11 +186,12 @@ export default function Checkout() {
       <b className="t14">Delivery time</b>
       <div className="row g8 wrap">
         {slots.map((s) => (
-          <button key={s.value} className={`slot ${slot === s.value ? 'on' : ''}`} style={{ minWidth: 100 }} onClick={() => setSlot(s.value)}>
-            <b className="t14">{s.day}</b><span>{s.time}</span>
+          <button key={s.value} className={`slot ${slot === s.value ? 'on' : ''}`} style={{ minWidth: 140 }} onClick={() => setSlot(s.value)}>
+            <b className="t14">{s.day || s.value}</b>{s.time && <span>{s.time}</span>}
           </button>
         ))}
       </div>
+      <span className="t12 muted lh">Order before {((config.same_day_cutoff ?? 14) % 12) || 12}{(config.same_day_cutoff ?? 14) >= 12 ? 'pm' : 'am'} for same-day delivery. Later orders arrive tomorrow morning.</span>
     </div>
   );
 
@@ -198,10 +212,10 @@ export default function Checkout() {
       <b className="t14">Payment</b>
       <button className="row g12" style={{ textAlign: 'left' }} onClick={() => setMethod('paystack')}>
         <span className={`radio ${method === 'paystack' ? 'on' : ''}`} />
-        <span className="col grow"><span className="t14 w6">Paystack</span><span className="t12 muted">Card · Bank transfer · USSD</span></span>
+        <span className="col grow"><span className="t14 w6">Pay now with Paystack</span><span className="t12 muted">Card · Bank transfer · USSD</span></span>
         <span className="pill latte"><ShieldCheck size={14} />Secure</span>
       </button>
-      {user && (
+      {user && !user.guest && (
         <button className="row g12" style={{ textAlign: 'left', opacity: user.wallet_balance >= (quote?.total || 0) ? 1 : .5 }}
           disabled={user.wallet_balance < (quote?.total || 0)} onClick={() => setMethod('wallet')}>
           <span className={`radio ${method === 'wallet' ? 'on' : ''}`} />
@@ -223,14 +237,23 @@ export default function Checkout() {
     </form>
   );
 
-  const GuestNote = !user && ready && (
-    <div className="gate">
-      <UserPlus size={20} className="coffee" style={{ flex: 'none', marginTop: 2 }} />
-      <span className="t13 coffee lh">Fill in everything now. You’ll <b>create a free account before you pay</b> — your basket and details are kept. Already have one? <Link to="/signin" state={{ next: '/checkout' }} className="link">Sign in</Link></span>
+  const setG = (k) => (e) => { setGuest((g) => ({ ...g, [k]: e.target.value })); setErrors((x) => ({ ...x, [`guest_${k}`]: null })); };
+  const DetailsCard = !user && ready && (
+    <div id="details" className="box col g12 pad">
+      <div className="row between"><b className="t14 row g8"><UserRound size={18} className="leaf" />Your details</b>
+        <Link to="/signin" state={{ next: '/checkout' }} className="t13 w6 leaf">Have an account? Sign in</Link></div>
+      <span className="t13 muted lh">No account needed. We’ll send your order updates on WhatsApp{guest.email ? ' and email' : ''}.</span>
+      <div className="grid-2">
+        <Field label="Name" name="guest_name" autoComplete="name" value={guest.name} onChange={setG('name')} error={errors.guest_name} placeholder="Your full name" />
+        <Field label="WhatsApp number" name="guest_whatsapp" type="tel" autoComplete="tel" value={guest.whatsapp} onChange={setG('whatsapp')} error={errors.guest_whatsapp} placeholder="0803 000 0000" />
+      </div>
+      <Field label="Email (optional)" name="guest_email" type="email" autoComplete="email" value={guest.email} onChange={setG('email')} error={errors.guest_email} placeholder="For your receipt and delivery code" />
+      <Checkbox checked={guest.create_account} onChange={(v) => setGuest((g) => ({ ...g, create_account: v }))}>Also create an account (optional): faster checkout next time</Checkbox>
+      {guest.create_account && <Field label="Choose a password" name="guest_password" type="password" autoComplete="new-password" value={guest.password} onChange={setG('password')} error={errors.guest_password} placeholder="At least 8 characters" />}
     </div>
   );
 
-  const payLabel = !user ? `Sign up & pay ${quote ? naira(quote.total) : ''}` : method === 'wallet' ? `Pay ${quote ? naira(quote.total) : ''} from wallet` : `Pay ${quote ? naira(quote.total) : ''} with Paystack`;
+  const payLabel = method === 'wallet' && user && !user.guest ? `Pay ${quote ? naira(quote.total) : ''} from wallet` : `Pay ${quote ? naira(quote.total) : ''} with Paystack`;
   const PayButton = (
     <button className="btn green block" disabled={!quote || paying} onClick={pay}>
       {paying ? <Spinner /> : <Lock size={18} />}{paying ? 'Opening secure payment…' : payLabel}
@@ -244,7 +267,7 @@ export default function Checkout() {
         <WHead title="Checkout" right={<span className="row g8 t14 muted"><Lock size={16} />Secure checkout</span>} />
         <div className="layout-2">
           <div className="col g16">
-            {GuestNote}
+            {DetailsCard}
             {AddressCard}
             {RecipientCard}
             {SlotPicker}
@@ -275,21 +298,6 @@ export default function Checkout() {
       <div className="sticky-bar m-sticky">{PayButton}</div>
       <div className="m-only" style={{ height: 40 }} />
 
-      {/* The sign-up gate before paying */}
-      <Sheet open={gate} onClose={() => setGate(false)} label="Create an account to pay">
-        <div className="col g16" style={{ textAlign: 'center', alignItems: 'center' }}>
-          <Logo width={150} />
-          <span className="t24 w7">One quick step before you pay</span>
-          <p className="t14 muted lh" style={{ maxWidth: 360 }}>Create a free account so we can send your receipt, your rider’s details and your delivery code. Your basket and address are saved.</p>
-          <div className="box col g8 pad" style={{ width: '100%', textAlign: 'left' }}>
-            <div className="summary-row"><span>Items</span><span>{quote?.item_count}</span></div>
-            <div className="summary-row"><span>Deliver to</span><span>{[addr.city, stateLabel(addr.state)].filter(Boolean).join(', ')}</span></div>
-            <div className="summary-row"><span>Total</span><b className="brown">{quote && naira(quote.total)}</b></div>
-          </div>
-          <button className="btn primary block" onClick={() => nav('/signup', { state: { next: '/checkout', prefill: { name: addr.recipient, phone: addr.phone, city: addr.city, state: addr.state } } })}>Create account & continue</button>
-          <button className="btn outline block" onClick={() => nav('/signin', { state: { next: '/checkout' } })}>I already have an account</button>
-        </div>
-      </Sheet>
     </>
   );
 }

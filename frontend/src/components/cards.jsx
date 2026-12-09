@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { BadgeCheck, Check, MapPin, Plus, Star, Truck } from 'lucide-react';
-import { naira } from '../lib/api';
+import { naira, priceText } from '../lib/api';
 import { lineFrom, useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api, prefetch } from '../lib/api';
@@ -32,7 +32,7 @@ export function ProductCard({ p }) {
         <Link to={`/product/${p.slug}`} className="nm" onPointerEnter={warm} onTouchStart={warm}>{p.name}</Link>
         <span className="t12 muted">{p.measure}</span>
         <div className="row between" style={{ paddingTop: 6, marginTop: 'auto' }}>
-          <span className="price">{naira(p.price)}</span>
+          <span className="price">{priceText(p)}</span>
           {p.in_stock && p.delivers !== false
             ? <button className={`add ${inCart ? 'done' : ''}`} aria-label={`Add ${p.name} to basket`} onClick={() => cart.add(lineFrom(p))}>{inCart ? <Check size={16} /> : <Plus size={16} />}</button>
             : <Link to={`/product/${p.slug}`} className="t12 w6 leaf">{p.in_stock ? 'View' : 'Other stores'}</Link>}

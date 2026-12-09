@@ -17,6 +17,7 @@ CREATE TABLE users (
   phone_verified_at VARCHAR(32),
   wallet_balance INTEGER NOT NULL DEFAULT 0,          -- naira
   points INTEGER NOT NULL DEFAULT 0,
+  is_guest INTEGER NOT NULL DEFAULT 0,                 -- checked out without an account
   created_at VARCHAR(32) NOT NULL
 );
 
@@ -41,6 +42,7 @@ CREATE TABLE tokens (
 CREATE TABLE stalls (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   slug VARCHAR(120) NOT NULL UNIQUE,
+  code VARCHAR(20),                                   -- public vendor code, e.g. V-007
   name VARCHAR(160) NOT NULL,
   short_name VARCHAR(80) NOT NULL,
   market VARCHAR(160) NOT NULL,
@@ -99,6 +101,8 @@ CREATE TABLE product_variants (
   product_id INTEGER NOT NULL,
   measure VARCHAR(80) NOT NULL,                       -- "1 mudu", "paint bucket", "50kg bag"
   price INTEGER NOT NULL,
+  stock_before INTEGER,                               -- stock when marked out of stock (restored by "Back in stock")
+  price_max INTEGER,                                  -- perishables: market price range price..price_max (we charge the top)
   bulk_price INTEGER,
   stock INTEGER NOT NULL DEFAULT 0,
   sort INTEGER NOT NULL DEFAULT 0
