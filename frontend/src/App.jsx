@@ -51,8 +51,8 @@ const Rider = pick(loaders.rider, 'default');
 const [NotificationSettings, Unsubscribe, ConfirmSubscribe] = ['NotificationSettings', 'Unsubscribe', 'ConfirmSubscribe'].map((n) => pick(loaders.subs, n));
 const [Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminSeasons, AdminDelivery] =
   ['Dashboard', 'Products', 'ProductEdit', 'AdminOrders', 'AdminTickets', 'AdminStalls', 'AdminSeasons', 'AdminDelivery'].map((n) => pick(loaders.admin, n));
-const [AdminRiders, AdminCustomers, AdminStaff, AdminMessages, AdminAudit] =
-  ['AdminRiders', 'AdminCustomers', 'AdminStaff', 'AdminMessages', 'AdminAudit'].map((n) => pick(loaders.team, n));
+const [AdminRiders, AdminCustomers, AdminStaff, AdminMessages, AdminAudit, AdminSettings] =
+  ['AdminRiders', 'AdminCustomers', 'AdminStaff', 'AdminMessages', 'AdminAudit', 'AdminSettings'].map((n) => pick(loaders.team, n));
 
 /** Once the first page has loaded, fetch the screens shoppers open next. */
 function WarmUp() {
@@ -189,6 +189,7 @@ export default function App() {
           <Route path="staff" element={<AdminStaff />} />
           <Route path="messages" element={<AdminMessages />} />
           <Route path="audit" element={<AdminAudit />} />
+          <Route path="settings" element={<AdminSettings />} />
           <Route path="*" element={<ErrorPage kind={404} />} />
         </Route>
       </Routes>

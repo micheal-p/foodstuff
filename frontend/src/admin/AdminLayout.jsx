@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bike, Home, Truck, LayoutGrid, LogOut, Megaphone, Package, ScrollText, ShieldCheck, ShoppingCart, Sparkles, Store, Ticket, Users } from 'lucide-react';
+import { Bike, Home, Settings as SettingsIcon, Truck, LayoutGrid, LogOut, Megaphone, Package, ScrollText, ShieldCheck, ShoppingCart, Sparkles, Store, Ticket, Users } from 'lucide-react';
 import { Logo, PageLoader } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, initials } from '../lib/api';
@@ -19,6 +19,7 @@ const NAV = [
   ['/admin/messages', Megaphone, 'Messages to customers', null, false, 'broadcast'],
   ['/admin/seasons', Sparkles, 'Seasonal design', null, false, 'seasons'],
   ['/admin/staff', ShieldCheck, 'Staff & access', null, false, 'staff'],
+  ['/admin/settings', SettingsIcon, 'Settings', null, false, 'settings'],
   ['/admin/audit', ScrollText, 'Activity log', null, false, 'audit'],
 ];
 const JOB = { admin: 'Owner / admin', catalog: 'Products & prices', support: 'Customer support', dispatch: 'Dispatch' };

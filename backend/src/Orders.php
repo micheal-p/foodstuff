@@ -22,7 +22,7 @@ final class Orders
     public const FLOW = ['paid', 'packing', 'awaiting_rider', 'on_the_way', 'delivered'];
 
     public static function deliveryFeePerStall(): int { return (int) env('DELIVERY_FEE_PER_STALL', '1500'); }
-    public static function serviceFee(): int { return (int) env('SERVICE_FEE', '0'); }
+    public static function serviceFee(): int { return Settings::int('SERVICE_FEE'); }
 
     /**
      * Price a basket on the server. Prices from the client are never trusted.
@@ -178,7 +178,7 @@ final class Orders
     /** The client's rule: delivery is always between DELIVERY_FEE_FLOOR and DELIVERY_FEE_CAP (₦1,500 – ₦2,500). 0 in .env turns a limit off. */
     public static function clampFee(int $fee): int
     {
-        $lo = (int) env('DELIVERY_FEE_FLOOR', '1500'); $hi = (int) env('DELIVERY_FEE_CAP', '2500');
+        $lo = Settings::int('DELIVERY_FEE_FLOOR'); $hi = Settings::int('DELIVERY_FEE_CAP');
         if ($lo > 0) $fee = max($lo, $fee);
         if ($hi > 0) $fee = min($hi, $fee);
         return $fee;
@@ -188,7 +188,7 @@ final class Orders
     public static function slots(?int $hour = null): array
     {
         $hour ??= (int) (new DateTime('now', new DateTimeZone('Africa/Lagos')))->format('G');
-        $cut = (int) env('SAME_DAY_CUTOFF', '14');
+        $cut = Settings::int('SAME_DAY_CUTOFF');
         return $hour < $cut ? ['Today (same day)', 'Tomorrow morning'] : ['Tomorrow morning'];
     }
 

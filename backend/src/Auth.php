@@ -77,6 +77,7 @@ final class Auth
         'broadcast' => ['admin'],
         'staff' => ['admin'],
         'audit' => ['admin'],
+        'settings' => ['admin'],                          // service fee, delivery limits, cut-off, WhatsApp
         'deliveries' => ['rider'],                        // the rider app
     ];
 

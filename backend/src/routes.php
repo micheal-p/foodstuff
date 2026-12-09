@@ -21,7 +21,7 @@ $r->get('/api/home', [CatalogController::class, 'home']);
 // Seasonal design (Christmas cap on the logo, Ramadan, Easter...). ?preview=key lets admins preview one.
 // What the site can do right now (the sign-up form asks for email when codes go by email, etc.).
 $r->get('/api/config', fn() => ['sms' => Notify::smsOn(), 'codes_by' => Auth::codeChannel(), 'slots' => Orders::slots(),
-    'whatsapp' => env('WHATSAPP_NUMBER', '09137976895') ?: null, 'same_day_cutoff' => (int) env('SAME_DAY_CUTOFF', '14')]);
+    'whatsapp' => Settings::get('WHATSAPP_NUMBER') ?: null, 'same_day_cutoff' => Settings::int('SAME_DAY_CUTOFF')]);
 $r->get('/api/theme', function () {
     $p = (string) input('preview', '');
     if ($p && isset(Seasons::LIST[$p]) && ($u = Auth::user()) && Auth::can($u, 'dashboard')) {
@@ -148,6 +148,13 @@ $r->get('/api/admin/tickets/{id}', [AdminController::class, 'ticket']);
 $r->post('/api/admin/tickets/{id}/messages', [AdminController::class, 'replyTicket']);
 $r->post('/api/admin/tickets/{id}/resolve', [AdminController::class, 'resolveTicket']);
 $r->get('/api/admin/stalls', [AdminController::class, 'stalls']);
+$r->get('/api/admin/settings', fn() => (Auth::requirePerm('settings') ? ['settings' => Settings::all()] : []));
+$r->put('/api/admin/settings', function () {
+    $staff = Auth::requirePerm('settings');
+    $changed = Settings::save(body()['settings'] ?? []);
+    foreach ($changed as $k => $what) Privacy::audit($staff, 'setting', $k, $what);
+    return ['settings' => Settings::all(), 'changed' => count($changed)];
+});
 $r->post('/api/admin/stalls', fn() => AdminController::saveStall());
 $r->put('/api/admin/stalls/{id}', fn($id) => AdminController::saveStall($id));
 $r->get('/api/admin/customers', [AdminController::class, 'customers']);

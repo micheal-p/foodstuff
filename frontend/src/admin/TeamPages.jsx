@@ -281,3 +281,39 @@ export function AdminMessages() {
     </>
   );
 }
+
+/** Admin → Settings: business numbers the owner changes without touching the server. */
+export function AdminSettings() {
+  const { data, error, reload, setData } = useApi('/admin/settings');
+  const [vals, setVals] = useState(null);
+  const [errors, setErrors] = useState({});
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const v = vals || Object.fromEntries((data?.settings || []).map((x) => [x.key, x.value]));
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setMsg(null); setErrors({});
+    try {
+      const r = await api('/admin/settings', { method: 'PUT', body: { settings: v } });
+      setData(r); setVals(null); setMsg(r.changed ? `Saved. ${r.changed} setting${r.changed > 1 ? 's' : ''} changed; customers see it straight away.` : 'Nothing changed.');
+    } catch (x) { setErrors(x.errors || {}); setMsg(x.message); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Head title="Settings" sub="Changes apply to the shop at once and are written to the activity log." />
+      <ErrorBox error={error} retry={reload} />
+      {!data ? <PageLoader /> : (
+        <form className="kpi g16" onSubmit={save} style={{ maxWidth: 640 }}>
+          {data.settings.map((s) => (
+            <div key={s.key} className="col g4">
+              <Field label={s.label} name={s.key} inputMode={s.kind === 'int' ? 'numeric' : 'tel'} value={v[s.key] ?? ''} error={errors[s.key]}
+                onChange={(e) => { setVals({ ...v, [s.key]: e.target.value }); setErrors({ ...errors, [s.key]: null }); }} />
+              <span className="t12 muted lh">{s.help}</span>
+            </div>
+          ))}
+          {msg && <div className={Object.keys(errors).length ? 'form-error' : 't14 leaf w6'}>{msg}</div>}
+          <button className="btn primary" disabled={busy}>{busy && <Spinner />}Save settings</button>
+        </form>
+      )}
+    </>
+  );
+}
