@@ -1,0 +1,27 @@
+# Runs the email / notification worker on the live site every 5 minutes (GitHub's shortest schedule;
+# it can run a few minutes late when GitHub is busy). Emails also go out straight after each order or
+# sign-up (OUTBOX_INLINE=1), so this only picks up retries and holiday greetings.
+# Needs the CRON_KEY secret (same value as CRON_KEY in the server's .env).
+name: Email worker
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: email-worker
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Run the worker on foodstuffng.com
+        env:
+          CRON_KEY: ${{ secrets.CRON_KEY }}
+        run: |
+          if [ -z "$CRON_KEY" ]; then echo "::error::Add the CRON_KEY secret."; exit 1; fi
+          curl -fsS --max-time 60 --retry 2 --retry-delay 5 "https://foodstuffng.com/api/cron?key=$CRON_KEY" | sed 's/^/result: /'
+          echo
