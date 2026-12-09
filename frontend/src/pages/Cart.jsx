@@ -37,7 +37,7 @@ export function useQuote(promo, deliverState, to) {
 export function Summary({ quote, compact }) {
   if (!quote) return null;
   const estimate = quote.delivery_basis !== 'exact';
-  const rows = [['Subtotal', naira(quote.subtotal)], [`Delivery${estimate ? ' (estimate)' : ''}`, naira(quote.delivery_fee)], ['Service fee', naira(quote.service_fee)]];
+  const rows = [['Subtotal', naira(quote.subtotal)], [`Delivery${estimate ? ' (estimate)' : ''}`, naira(quote.delivery_fee)], ...(quote.service_fee ? [['Service fee', naira(quote.service_fee)]] : [])];
   if (quote.discount) rows.push([quote.promo?.code || 'Discount', `−${naira(quote.discount)}`]);
   return (
     <div className="col g8">

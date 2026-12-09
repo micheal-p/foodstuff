@@ -250,6 +250,8 @@ img { display: block; max-width: 100%; }
 .list-row { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .list-row:last-child { border-bottom: 0; }
 .steps { display: flex; gap: 6px; }
+.auth-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+@media (min-width: 700px) { .auth-grid { grid-template-columns: 1fr 1fr; gap: 14px 16px; } .auth-wide .auth-card { gap: 16px; } }
 .steps i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
 .steps i.on { background: var(--brown); }
 .otp { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }

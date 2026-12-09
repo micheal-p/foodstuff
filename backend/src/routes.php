@@ -21,7 +21,7 @@ $r->get('/api/home', [CatalogController::class, 'home']);
 // Seasonal design (Christmas cap on the logo, Ramadan, Easter...). ?preview=key lets admins preview one.
 // What the site can do right now (the sign-up form asks for email when codes go by email, etc.).
 $r->get('/api/config', fn() => ['sms' => Notify::smsOn(), 'codes_by' => Auth::codeChannel(), 'slots' => Orders::slots(),
-    'whatsapp' => env('WHATSAPP_NUMBER') ?: null, 'same_day_cutoff' => (int) env('SAME_DAY_CUTOFF', '14')]);
+    'whatsapp' => env('WHATSAPP_NUMBER', '09137976895') ?: null, 'same_day_cutoff' => (int) env('SAME_DAY_CUTOFF', '14')]);
 $r->get('/api/theme', function () {
     $p = (string) input('preview', '');
     if ($p && isset(Seasons::LIST[$p]) && ($u = Auth::user()) && Auth::can($u, 'dashboard')) {
@@ -148,6 +148,8 @@ $r->get('/api/admin/tickets/{id}', [AdminController::class, 'ticket']);
 $r->post('/api/admin/tickets/{id}/messages', [AdminController::class, 'replyTicket']);
 $r->post('/api/admin/tickets/{id}/resolve', [AdminController::class, 'resolveTicket']);
 $r->get('/api/admin/stalls', [AdminController::class, 'stalls']);
+$r->post('/api/admin/stalls', fn() => AdminController::saveStall());
+$r->put('/api/admin/stalls/{id}', fn($id) => AdminController::saveStall($id));
 $r->get('/api/admin/customers', [AdminController::class, 'customers']);
 $r->get('/api/admin/riders', [AdminController::class, 'riders']);
 $r->get('/api/admin/seasons', [AdminController::class, 'seasons']);

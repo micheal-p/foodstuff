@@ -22,7 +22,7 @@ final class Orders
     public const FLOW = ['paid', 'packing', 'awaiting_rider', 'on_the_way', 'delivered'];
 
     public static function deliveryFeePerStall(): int { return (int) env('DELIVERY_FEE_PER_STALL', '1500'); }
-    public static function serviceFee(): int { return (int) env('SERVICE_FEE', '1500'); }
+    public static function serviceFee(): int { return (int) env('SERVICE_FEE', '0'); }
 
     /**
      * Price a basket on the server. Prices from the client are never trusted.
@@ -190,6 +190,29 @@ final class Orders
         $hour ??= (int) (new DateTime('now', new DateTimeZone('Africa/Lagos')))->format('G');
         $cut = (int) env('SAME_DAY_CUTOFF', '14');
         return $hour < $cut ? ['Today (same day)', 'Tomorrow morning'] : ['Tomorrow morning'];
+    }
+
+    public const CODE_TRIES = 5;
+
+    /**
+     * The customer's 4-digit delivery code is the only way to mark an order delivered. Staff and riders never see it.
+     * Guessing is stopped for good: 5 wrong codes lock the order (1 in 2,000 chance to guess), and only an admin
+     * can then close it, with a written reason that goes in the activity log.
+     */
+    public static function checkCode(array $o, string $code, string $who): void
+    {
+        $tries = (int) (one('SELECT code_tries FROM orders WHERE id = ?', [$o['id']])['code_tries'] ?? 0);
+        if ($tries >= self::CODE_TRIES) abort(423, 'This order is locked after too many wrong codes. An admin must check with the customer.', ['code' => 'Locked']);
+        $code = preg_replace('/\D/', '', $code);
+        if ($code !== '' && hash_equals((string) $o['delivery_code'], $code)) return;
+        q('UPDATE orders SET code_tries = code_tries + 1 WHERE id = ?', [$o['id']]);
+        $left = self::CODE_TRIES - $tries - 1;
+        log_line('orders', "wrong delivery code for #{$o['ref']} by $who ($left left)");
+        if ($left <= 0) {
+            self::event((int) $o['id'], $o['status'], "Locked: too many wrong delivery codes ($who)");
+            abort(423, 'Wrong code. This order is now locked: an admin must check with the customer.', ['code' => 'Locked']);
+        }
+        abort(422, "That code is not right. $left " . ($left === 1 ? 'try' : 'tries') . ' left before the order locks. Ask the customer for the code in their email or on their order page.', ['code' => 'Wrong code']);
     }
 
     /** Save a checkout address to the account, unless the same one is already saved. */

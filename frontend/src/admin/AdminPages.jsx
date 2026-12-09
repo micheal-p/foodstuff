@@ -385,6 +385,8 @@ function OrderPanel({ id, onChange, onClose }) {
   const { data, error, setData } = useApi(`/admin/orders/${id}`);
   const [rider, setRider] = useState(null);
   const [dispatch, setDispatch] = useState('');
+  const [code, setCode] = useState('');
+  const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   useEffect(() => { if (data) { setRider(data.order.rider_id || data.riders.find((r) => !r.busy)?.id || null); setDispatch(data.order.dispatch_no || data.next_dispatch_no); } }, [data?.order.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -432,9 +434,20 @@ function OrderPanel({ id, onChange, onClose }) {
           )}
           {o.status === 'on_the_way' && (
             <>
-              <div className="notice"><Bike size={18} /><span className="t13 grow">{o.rider?.name} · {o.rider?.bike_plate} · <b>{o.dispatch_no}</b><br />Delivery code: <b>{o.delivery_code}</b></span></div>
+              <div className="notice"><Bike size={18} /><span className="t13 grow">{o.rider?.name} · {o.rider?.bike_plate} · <b>{o.dispatch_no}</b></span></div>
               {o.rider && <ContactButtons phone={o.rider.phone} whatsapp={o.rider.whatsapp_link} label="rider" />}
-              <button className="btn green block" disabled={busy} onClick={() => act('status', { status: 'delivered' })}>Mark as delivered</button>
+              {o.code_locked
+                ? <div className="form-error">Locked after too many wrong codes. Call the customer to confirm they got it.</div>
+                : (
+                  <form className="col g8" onSubmit={(e) => { e.preventDefault(); act('status', { status: 'delivered', code }); }}>
+                    <Field label="Customer’s 4-digit delivery code" name="delivery-code" inputMode="numeric" autoComplete="off" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="Ask the customer" />
+                    <button className="btn green block" disabled={busy || code.length !== 4}>Mark as delivered</button>
+                    <span className="t12 muted lh">Only the customer has this code. 5 wrong codes lock the order.</span>
+                  </form>
+                )}
+              {user.role === 'admin' && (
+                <button className="btn ghost sm" disabled={busy} onClick={() => { const r = window.prompt('Mark delivered WITHOUT the code. Why? (saved in the activity log)'); if (r) act('status', { status: 'delivered', override_reason: r }); }}>Admin: delivered without code…</button>
+              )}
             </>
           )}
           <button className="btn ghost" disabled={busy} onClick={() => window.confirm(o.guest ? 'Cancel this order and refund the customer’s card through Paystack?' : 'Cancel this order and refund the customer’s wallet?') && act('status', { status: 'cancelled' })}>{o.guest ? 'Cancel & refund to card' : 'Cancel & refund to wallet'}</button>
@@ -561,19 +574,77 @@ function TicketPanel({ id, onChange }) {
 }
 
 /* ================= Reference lists ================= */
+const STORE_BLANK = { name: '', short_name: '', market: '', city: '', specialties: '', hours: 'Mon–Sat, 7am – 6pm', story: '', rating: '5.0', delivery_min: 1, delivery_max: 2, active: true, image: '' };
+
 export function AdminStalls() {
-  const { data, error } = useApi('/admin/stalls');
+  const { can } = useAuth();
+  const { data, error, setData } = useApi('/admin/stalls');
+  const [form, setForm] = useState(null); // null = closed, {} = new, {id...} = edit
+  const live = data?.stalls.filter((s) => s.active).length || 0;
   return (
     <>
-      <Head title="Stores" sub="The storefronts customers shop from." />
+      <Head title="Stores" sub={data ? `${live} live store${live === 1 ? '' : 's'}${live < 20 ? ` · ${20 - live} more to reach 20 at launch` : ''}` : 'The storefronts customers shop from.'}
+        right={can('products.edit') && <button className="btn primary sm" onClick={() => setForm({ ...STORE_BLANK })}><Plus size={16} />Add store</button>} />
       <ErrorBox error={error} />
+      {form && <StoreForm initial={form} onClose={() => setForm(null)} onSaved={(d) => { setData(d); setForm(null); }} />}
       <div className="tablewrap">{!data ? <PageLoader /> : (
-        <table className="stack"><thead><tr><th>Store</th><th>Market</th><th>Rating</th><th>Delivery</th><th className="num">Products</th></tr></thead>
+        <table className="stack"><thead><tr><th>Code</th><th>Store</th><th>Market</th><th>Quality rating</th><th>Delivery</th><th className="num">Products</th><th /></tr></thead>
           <tbody>{data.stalls.map((s) => (
-            <tr key={s.id}><td><Link to={`/stall/${s.slug}`} className="row g10"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 36, height: 36 }} /><b>{s.name}</b></Link></td><td className="muted">{s.market}, {s.city}</td><td>★ {s.rating} <span className="muted">({s.reviews_count})</span></td><td>{s.delivery_label}</td><td className="num">{s.products_count}</td></tr>
+            <tr key={s.id} style={{ opacity: s.active ? 1 : .5 }}>
+              <td className="w6 nowrap">{s.code}</td>
+              <td><Link to={`/stall/${s.slug}`} className="row g10"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 36, height: 36 }} /><b>{s.name}</b></Link></td>
+              <td className="muted">{s.market}, {s.city}</td><td>★ {s.rating} <span className="muted">({s.reviews_count})</span></td><td>{s.delivery_label}</td><td className="num">{s.products_count}</td>
+              <td>{can('products.edit') && <button aria-label="Edit store" onClick={() => setForm({ ...STORE_BLANK, ...s, specialties: s.specialties_text || '', story: s.story || '', hours: s.hours || '', rating: String(s.rating), image: s.image_path || '', image_url: s.image })}><Pencil size={16} className="muted" /></button>}</td>
+            </tr>
           ))}</tbody></table>
       )}</div>
     </>
+  );
+}
+
+function StoreForm({ initial, onClose, onSaved }) {
+  const [f, setF] = useState(initial);
+  const [errors, setErrors] = useState({});
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setErrors({ ...errors, [k]: null }); };
+  const photo = async (file) => {
+    if (!file) return;
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024) { setErr('Use a JPG, PNG or WebP photo under 5MB.'); return; }
+    setBusy(true); setErr(null);
+    try { const form = new FormData(); form.append('file', file); const r = await api('/admin/uploads', { method: 'POST', form }); setF((x) => ({ ...x, image: r.path, image_url: r.url })); }
+    catch (e) { setErr(e.message); } finally { setBusy(false); }
+  };
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try { onSaved(await api(f.id ? `/admin/stalls/${f.id}` : '/admin/stalls', { method: f.id ? 'PUT' : 'POST', body: { ...f, rating: Number(f.rating) } })); }
+    catch (x) { setErr(x.message); setErrors(x.errors || {}); setBusy(false); }
+  };
+  return (
+    <form className="kpi g14" onSubmit={save}>
+      <div className="row between"><b className="t18">{f.id ? `Edit ${f.code || 'store'}` : 'Add a store'}</b><button type="button" aria-label="Close" onClick={onClose}><X size={18} /></button></div>
+      <div className="grid-2">
+        <Field label="Store name" name="store-name" value={f.name} onChange={set('name')} error={errors.name} placeholder="e.g. Iya Bisi Fresh Produce" />
+        <Field label="Short name (optional)" name="store-short" value={f.short_name} onChange={set('short_name')} placeholder="e.g. Iya Bisi" />
+        <Field label="Market / stall" name="store-market" value={f.market} onChange={set('market')} error={errors.market} placeholder="e.g. Stall 14, Oyingbo Market" />
+        <Field label="City" name="store-city" value={f.city} onChange={set('city')} error={errors.city} placeholder="e.g. Lagos" />
+        <Field label="What they sell" name="store-spec" value={f.specialties} onChange={set('specialties')} placeholder="Pepper, Tomatoes, Onions" />
+        <Field label="Opening hours" name="store-hours" value={f.hours} onChange={set('hours')} />
+        <Field label="Quality rating (1–5)" name="store-rating" inputMode="decimal" value={f.rating} onChange={set('rating')} error={errors.rating} />
+        <div className="row g10">
+          <Field label="Delivery from (days)" name="store-dmin" inputMode="numeric" value={f.delivery_min} onChange={set('delivery_min')} />
+          <Field label="to (days)" name="store-dmax" inputMode="numeric" value={f.delivery_max} onChange={set('delivery_max')} />
+        </div>
+      </div>
+      <Field label="About the store (optional)" name="store-story" value={f.story} onChange={set('story')} placeholder="A line customers will see on the store page" />
+      <div className="row g12 wrap" style={{ alignItems: 'center' }}>
+        {f.image_url && <img className="av" src={f.image_url} alt="" style={{ width: 56, height: 56 }} />}
+        <label className="btn soft sm"><ImagePlus size={16} />{f.image_url ? 'Change photo' : 'Add a real photo'}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => photo(e.target.files[0])} /></label>
+        <label className="row g8 t14"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />Live on the site</label>
+      </div>
+      {err && <div className="form-error">{err}</div>}
+      <button className="btn primary" disabled={busy}>{busy && <Spinner />}{f.id ? 'Save store' : 'Add store'}</button>
+    </form>
   );
 }
 

@@ -32,6 +32,7 @@ tx(function () use ($t, $img) {
             'story' => $s[5], 'image' => $img($k), 'cover' => $img($k), 'rating' => $s[6], 'reviews_count' => $s[7],
             'customers_count' => $s[8], 'on_time_pct' => $s[9], 'delivery_min' => $s[10], 'delivery_max' => $s[11],
             'specialties' => $s[12], 'hours' => $s[13], 'created_at' => $t]);
+        update('stalls', ['code' => sprintf('V-%03d', $sid[$k])], 'id = :id', ['id' => $sid[$k]]);
     }
     $ships = ['bisi' => 'Oyingbo Market, Lagos', 'funke' => 'Bodija Market, Ibadan', 'rukky' => 'Wuse Market, Abuja', 'ihedioha' => 'Ogbete Market, Enugu'];
     // Which states each store delivers to.

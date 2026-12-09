@@ -16,7 +16,7 @@ const DOCS = {
     ['5. Delivery', 'Delivery times depend on the store’s location and are shown before you pay. You will get a 4-digit delivery code; only share it with the rider when your items arrive in good condition.'],
     ['6. Sold-out items & refunds', 'If an item is sold out after you pay, we follow the preference you chose at checkout: swap from another store at a similar price, refund to your wallet, or call you first. Damaged or missing items reported within 24 hours of delivery are replaced or refunded. See the Refund Policy.'],
     ['7. Our stores', 'Each store on Foodstuff is a Foodstuff-curated storefront with its own speciality. Foodstuff is responsible for the quality checks, packing and delivery of every order.'],
-    ['8. Contact', 'Questions? Open a ticket in the app, email hello@foodstuffng.com or call 0700-FOODSTUFF.'],
+    ['8. Contact', 'Questions? Open a ticket in the app, email hello@foodstuffng.com or WhatsApp us on 0913 797 6895.'],
   ]],
   privacy: ['Privacy Policy', [
     ['What we collect', 'Your name, phone number, email (optional), delivery addresses, order history and support messages. Payment details are handled by Paystack, not stored by us.'],

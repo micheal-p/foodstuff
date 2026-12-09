@@ -9,11 +9,11 @@ import { AreaList, StateSelect, useLocationPick } from '../context/LocationConte
 import GoogleButton, { OrLine } from '../components/GoogleButton';
 
 /** Shared frame: full-height mobile screen; centred card on the website. */
-function AuthFrame({ children, back = true }) {
+function AuthFrame({ children, back = true, wide = false }) {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
       <div className="w-only" style={{ padding: '22px 48px' }}><Link to="/"><Logo width={160} /></Link></div>
-      <div className="page" style={{ maxWidth: 480, flex: 1, paddingTop: 14, paddingBottom: 40 }}>
+      <div className={`page${wide ? ' auth-wide' : ''}`} style={{ maxWidth: wide ? 760 : 480, flex: 1, paddingTop: 14, paddingBottom: 40 }}>
         {back && <div className="m-only" style={{ marginBottom: 10 }}><BackButton /></div>}
         <Link to="/" className="m-only" aria-label="Foodstuff home" style={{ marginBottom: 18, alignSelf: 'flex-start' }}><Logo width={150} /></Link>
         <div className="col g20 auth-card">{children}</div>
@@ -163,23 +163,24 @@ export function SignUp() {
   };
 
   return (
-    <AuthFrame>
+    <AuthFrame wide>
       <div className="steps"><i className="on" /><i /></div>
-      <div className="col g6">
+      <div className="col g4">
         <span className="t28 w7">Create your account</span>
-        <span className="t15 muted lh">{state?.next === '/checkout' ? 'Your basket is saved. Create your account, verify your phone, then pay.' : 'Join thousands of Nigerian homes buying foodstuff at market prices.'}</span>
+        <span className="t14 muted lh">{state?.next === '/checkout' ? 'Your basket is saved.' : 'Market prices, delivered to your door.'}</span>
       </div>
       <GoogleBlock state={state} text="signup_with" />
       <form className="col g14" onSubmit={submit} noValidate>
-        <Field label="Full name" name="name" icon={User} autoComplete="name" value={form.name} onChange={set('name')} error={errors.name} />
-        <Field label="Phone number" name="phone" icon={Phone} type="tel" autoComplete="tel" placeholder="0803 000 0000" value={form.phone} onChange={set('phone')} error={errors.phone} />
-        <Field label={codesBy === 'email' ? 'Email address' : 'Email address (optional)'} name="email" icon={Mail} type="email" autoComplete="email" value={form.email} onChange={set('email')} error={errors.email} />
-        {codesBy === 'email' && <span className="t12 muted lh" style={{ marginTop: -6 }}>We’ll email you a 6-digit code to confirm your account.</span>}
-        <Field label="Password (8+ characters)" name="password" icon={Lock} type="password" autoComplete="new-password" value={form.password} onChange={set('password')} error={errors.password} />
-        <Field label="State" icon={MapPin} error={errors.state}>
-          <StateSelect value={form.state} onChange={set('state')} aria-label="State" />
-        </Field>
-        <Field label="City / town (optional)" name="city" list="signup-areas" placeholder={form.state === 'Lagos' ? 'e.g. Ikeja' : 'City or town'} value={form.city} onChange={set('city')} error={errors.city} autoComplete="address-level2" />
+        <div className="auth-grid">
+          <Field label="Full name" name="name" icon={User} autoComplete="name" value={form.name} onChange={set('name')} error={errors.name} />
+          <Field label="Phone number" name="phone" icon={Phone} type="tel" autoComplete="tel" placeholder="0803 000 0000" value={form.phone} onChange={set('phone')} error={errors.phone} />
+          <Field label={codesBy === 'email' ? 'Email (we’ll send a code)' : 'Email address (optional)'} name="email" icon={Mail} type="email" autoComplete="email" value={form.email} onChange={set('email')} error={errors.email} />
+          <Field label="Password (8+ characters)" name="password" icon={Lock} type="password" autoComplete="new-password" value={form.password} onChange={set('password')} error={errors.password} />
+          <Field label="State" icon={MapPin} error={errors.state}>
+            <StateSelect value={form.state} onChange={set('state')} aria-label="State" />
+          </Field>
+          <Field label="City / town (optional)" name="city" list="signup-areas" placeholder={form.state === 'Lagos' ? 'e.g. Ikeja' : 'City or town'} value={form.city} onChange={set('city')} error={errors.city} autoComplete="address-level2" />
+        </div>
         <AreaList id="signup-areas" state={form.state} />
         <ContactPrefs v={prefs} set={(p) => setPrefs({ ...prefs, ...p })} errors={errors} hasEmail={!!form.email.trim()} />
         <Checkbox checked={terms} onChange={(v) => { setTerms(v); setErrors({ ...errors, accept_terms: null }); }}>

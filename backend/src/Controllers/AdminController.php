@@ -402,6 +402,8 @@ final class AdminController
             FROM riders r WHERE r.active = 1 ORDER BY (r.city = ?) DESC, busy, r.rating DESC', [$a['city'] ?? '']);
         $out = Orders::present($o) + ['rider_id' => $o['rider_id']];
         $out['status_label'] = Orders::ADMIN_LABELS[$o['status']] ?? $o['status'];
+        unset($out['delivery_code']); // only the customer has it
+        $out['code_locked'] = (int) $o['code_tries'] >= Orders::CODE_TRIES;
         $out['guest'] = (bool) one('SELECT is_guest FROM users WHERE id = ?', [$o['user_id']])['is_guest'];
         $full = $reveal || self::canSeeContact($staff, $o);
         if ($full) {
@@ -475,7 +477,19 @@ final class AdminController
         $o = one('SELECT * FROM orders WHERE id = ?', [(int) $id]) ?? abort(404, 'Order not found.');
         $d = validate(['status' => 'required,in:packing|awaiting_rider|on_the_way|delivered|cancelled']);
         if (in_array($o['status'], ['delivered', 'cancelled'], true) && $d['status'] !== $o['status']) abort(422, 'This order is finished and can’t be changed.');
-        if ($d['status'] === 'delivered') { Orders::delivered($o, 'Marked delivered by ' . $staff['name']); Privacy::audit($staff, 'order_status', "order #{$o['ref']}", 'delivered'); return self::order($id); }
+        if ($d['status'] === 'delivered') {
+            // Needs the customer's code, like the rider. Only an admin can skip it, with a reason (logged).
+            $reason = trim((string) input('override_reason', ''));
+            if ($reason !== '') {
+                if ($staff['role'] !== 'admin') abort(403, 'Only an admin can mark an order delivered without the code.');
+                if (mb_strlen($reason) < 10) abort(422, 'Write why there is no code (at least 10 characters).', ['override_reason' => 'Too short']);
+                Orders::delivered($o, "Marked delivered WITHOUT code by {$staff['name']}: " . mb_substr($reason, 0, 200));
+                Privacy::audit($staff, 'order_status', "order #{$o['ref']}", 'delivered without code: ' . mb_substr($reason, 0, 200));
+                return self::order($id);
+            }
+            if ($o['status'] !== 'on_the_way') abort(422, 'Assign a rider first.');
+            Orders::checkCode($o, (string) input('code', ''), "staff {$staff['name']}");
+            Orders::delivered($o, 'Marked delivered by ' . $staff['name'] . ' (code checked)'); Privacy::audit($staff, 'order_status', "order #{$o['ref']}", 'delivered'); return self::order($id); }
         if ($o['payment_status'] !== 'paid' && $d['status'] !== 'cancelled') abort(422, 'This order has not been paid yet.');
         $extra = $d['status'] === 'delivered' ? ['delivered_at' => now()] : [];
         update('orders', ['status' => $d['status']] + $extra, 'id = :id', ['id' => $o['id']]);
@@ -561,9 +575,46 @@ final class AdminController
     public static function stalls(): array
     {
         Auth::requirePerm('stores.view');
-        return ['stalls' => array_map(fn($s) => CatalogController::stall($s) + [
+        return ['stalls' => array_map(fn($s) => CatalogController::stall($s) + ['code' => $s['code'] ?: sprintf('V-%03d', $s['id']), 'active' => (bool) $s['active'],
+            'image_path' => $s['image'], 'specialties_text' => $s['specialties'], 'delivery_min' => (int) $s['delivery_min'], 'delivery_max' => (int) $s['delivery_max'],
             'products_count' => (int) one('SELECT COUNT(*) c FROM products WHERE stall_id = ?', [$s['id']])['c']],
             all('SELECT * FROM stalls ORDER BY name'))];
+    }
+
+    /** Add or edit a store (vendor profile). Each gets a public code (V-001...) and a quality rating set by the team. */
+    public static function saveStall(?string $id = null): array
+    {
+        $staff = Auth::requirePerm('products.edit');
+        $d = validate(['name' => 'required', 'market' => 'required', 'city' => 'required']);
+        $rating = round((float) input('rating', 5), 1);
+        if ($rating < 1 || $rating > 5) abort(422, 'Quality rating is from 1 to 5.', ['rating' => '1 to 5']);
+        $min = max(0, (int) input('delivery_min', 1)); $max = max($min, (int) input('delivery_max', 2));
+        $row = [
+            'name' => mb_substr(trim($d['name']), 0, 160),
+            'short_name' => mb_substr(trim((string) input('short_name', '')) ?: explode(' ', trim($d['name']))[0], 0, 80),
+            'market' => mb_substr(trim($d['market']), 0, 160), 'city' => mb_substr(trim($d['city']), 0, 80),
+            'story' => mb_substr(trim((string) input('story', '')), 0, 2000) ?: null,
+            'specialties' => mb_substr(trim((string) input('specialties', '')), 0, 255) ?: null,
+            'hours' => mb_substr(trim((string) input('hours', '')), 0, 120) ?: null,
+            'rating' => $rating, 'delivery_min' => $min, 'delivery_max' => $max,
+            'active' => input('active', true) ? 1 : 0,
+        ];
+        if ($img = trim((string) input('image', ''))) {
+            if (!preg_match('#^(uploads/)?products/[A-Za-z0-9_./-]+$#', $img) || str_contains($img, '..')) abort(422, 'Upload the photo again.');
+            $row['image'] = $img;
+        }
+        if ($id) {
+            one('SELECT id FROM stalls WHERE id = ?', [(int) $id]) ?? abort(404, 'Store not found.');
+            update('stalls', $row, 'id = :id', ['id' => (int) $id]);
+            $sid = (int) $id;
+        } else {
+            $slug = slugify($row['name']); $base = $slug; $n = 2;
+            while (one('SELECT id FROM stalls WHERE slug = ?', [$slug])) $slug = $base . '-' . $n++;
+            $sid = insert('stalls', $row + ['slug' => $slug, 'reviews_count' => 0, 'customers_count' => 0, 'on_time_pct' => 95, 'created_at' => now()]);
+            update('stalls', ['code' => sprintf('V-%03d', $sid)], 'id = :id', ['id' => $sid]);
+        }
+        Privacy::audit($staff, 'store', "store $sid", $id ? 'edited' : 'added');
+        return self::stalls();
     }
 
     public static function customers(): array

@@ -80,8 +80,7 @@ final class RiderController
         [$u, $r] = self::me();
         rate_limit('deliver:' . $u['id'] . ':' . (int) $id, 6, 900, 'Too many wrong codes. Call dispatch.');
         $o = self::mine($id, $r);
-        $code = preg_replace('/\D/', '', (string) input('code', ''));
-        if (!hash_equals((string) $o['delivery_code'], $code)) abort(422, 'That code is not right. Ask the customer for the code in their email or on their order page.', ['code' => 'Wrong code']);
+        Orders::checkCode($o, (string) input('code', ''), "rider {$r['name']}");
         Orders::delivered($o, "Delivered by {$r['name']} (code checked)");
         return self::deliveries();
     }

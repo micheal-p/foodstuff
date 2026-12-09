@@ -189,6 +189,7 @@ CREATE TABLE orders (
   rider_id INTEGER,
   dispatch_no VARCHAR(40),
   delivery_code VARCHAR(6) NOT NULL,
+  code_tries INTEGER NOT NULL DEFAULT 0,               -- wrong delivery codes entered; locked at 5
   paid_at VARCHAR(32),
   delivered_at VARCHAR(32),
   created_at VARCHAR(32) NOT NULL
