@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * Sends email over SMTP, written for Foodstuff (no outside library).
- * Works with the mailbox on your cPanel hosting (e.g. noreply@foodstuffng.com on mail.foodstuffng.com, port 465),
+ * Works with the mailbox on your cPanel hosting (e.g. noreply@foodstuffng.com on smtp.foodstuffng.com, port 465),
  * Zoho Mail, Google Workspace, Brevo, Amazon SES... anything that speaks SMTP.
  *   MAIL_DRIVER=smtp   send for real (MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_ENCRYPTION=ssl|tls|none)
  *   MAIL_DRIVER=log    (default) save each email to storage/mail/ to look at, nothing is sent

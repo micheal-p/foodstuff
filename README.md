@@ -64,7 +64,7 @@ for `@`, `www` and `api` pointing to the hosting IP. It can take a few hours to 
 - **Domains:** add `foodstuffng.com` (if it isn't the main domain) with document root `public_html` (or a folder you choose).
 - **Domains → Create a new domain:** `api.foodstuffng.com` with document root `foodstuff/backend/public`.
 - **SSL/TLS Status → Run AutoSSL** so `foodstuffng.com`, `www.foodstuffng.com`, `api.foodstuffng.com` and
-  `mail.foodstuffng.com` all get free HTTPS certificates. Both `.htaccess` files then force HTTPS.
+  `smtp.foodstuffng.com` all get free HTTPS certificates. Both `.htaccess` files then force HTTPS.
 - **Select PHP Version:** 8.2 or newer, with `pdo_mysql`, `openssl`, `curl`, `mbstring`, `gd` (or `imagick`).
 
 **3. Upload the backend.** Upload this repository's `backend` folder to `~/foodstuff/backend`, and make
