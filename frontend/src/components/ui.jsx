@@ -7,7 +7,7 @@ import { LogoDecor } from '../context/SeasonContext';
 
 /** The Foodstuff logo. In season it wears a Christmas cap, party hat, bunny ears, crescent... (seasonal = false for print). */
 export function Logo({ width = 150, color = 'var(--brown)', className = '', seasonal = true }) {
-  const svg = <svg className={className} viewBox="0 0 1200 205" style={{ width, color, flex: 'none', display: 'block' }} role="img" aria-label="Foodstuff" dangerouslySetInnerHTML={{ __html: LOGO_SVG }} />;
+  const svg = <svg className={className} viewBox="0 0 1200 205" style={{ width, color, flex: 'none', display: 'block' }} role="img" aria-label="Foodstuff.ng" dangerouslySetInnerHTML={{ __html: LOGO_SVG }} />;
   if (!seasonal) return svg;
   return <span className="logo-wrap" style={{ width }}>{svg}<LogoDecor /></span>;
 }
