@@ -69,6 +69,9 @@ $r->post('/api/deploy/mail-check', function () {
         'encryption' => env('MAIL_ENCRYPTION'), 'username' => env('MAIL_USERNAME'), 'from' => env('MAIL_FROM'),
         'password_set' => env('MAIL_PASSWORD', '') !== '',
         'smtp_login' => Mailer::check(),
+        'mailbox_logins' => array_keys(MailboxLogin::map()),
+        // A made-up mailbox with a random password: the mail server should answer "wrong password" (false).
+        'imap_check' => (function () { try { return MailboxLogin::verify('imap-check-' . bin2hex(random_bytes(3)) . '@' . MailboxLogin::domain(), bin2hex(random_bytes(8))) ? 'unexpected ok' : 'ok (answers)'; } catch (Throwable $e) { return $e->getMessage(); } })(),
         'staff_accounts' => $staff,
         'recent_mail_log' => array_map(fn ($l) => preg_replace('/\b\d{4,8}\b(?= is your)/', '******', $l), array_values($log)), // never show codes
     ];

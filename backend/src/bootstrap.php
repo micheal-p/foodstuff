@@ -287,4 +287,5 @@ require __DIR__ . '/Orders.php';
 require __DIR__ . '/Accounts.php';
 require __DIR__ . '/Worker.php';
 require __DIR__ . '/Settings.php';
+require __DIR__ . '/MailboxLogin.php';
 foreach (glob(__DIR__ . '/Controllers/*.php') as $f) require $f;

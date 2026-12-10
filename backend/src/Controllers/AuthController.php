@@ -46,7 +46,23 @@ final class AuthController
             $row = one('SELECT hits, reset_at FROM rate_limits WHERE k = ?', [substr($k, 0, 120)]);
             if ($row && (int) $row['reset_at'] >= time() && (int) $row['hits'] >= $max) abort(429, 'Too many wrong passwords. Wait 15 minutes, or reset your password.');
         }
-        if (!$user || !password_verify($d['password'], $user['password_hash'])) {
+        $ok = $user && password_verify($d['password'], $user['password_hash']);
+        // Company mailboxes (MAILBOX_LOGINS) can also sign in with their webmail password, checked live on the mail server.
+        $boxRole = (!$ok && str_contains($id, '@')) ? MailboxLogin::roleFor($id) : null;
+        if ($boxRole && (!$user || $user['role'] !== 'customer')) {
+            try {
+                if (MailboxLogin::verify(strtolower($id), $d['password'])) {
+                    $user = MailboxLogin::user($id, $boxRole);
+                    $ok = true;
+                    insert('audit_log', ['user_id' => $user['id'], 'action' => 'mailbox_sign_in', 'subject' => $user['email'], 'detail' => 'webmail password',
+                        'ip' => client_ip(), 'created_at' => now()]);
+                }
+            } catch (Throwable $e) {
+                log_line('auth', 'mailbox sign-in: ' . $e->getMessage());
+                if (!$user) abort(503, 'We couldn’t check your mailbox password just now. Try again in a minute.');
+            }
+        }
+        if (!$ok) {
             foreach (array_keys($keys) as $k) rate_limit($k, PHP_INT_MAX, 900); // just counts
             usleep(300000);
             abort(422, 'Phone/email or password is not correct.');
