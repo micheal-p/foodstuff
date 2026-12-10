@@ -132,8 +132,7 @@ support tickets (reply, refund to wallet, resolve) · stores, riders, customers.
 
 ## Where we deliver
 
-States and their delivery areas live in `backend/src/Locations.php` (`SERVED`). Today: Lagos, FCT (Abuja),
-Oyo, Ogun, Rivers and Enugu. Each product lists the states it delivers to (`delivery_zones`, set in Admin →
+States and their delivery areas live in `backend/src/Locations.php` (`SERVED`). Today: Lagos only. Each product lists the states it delivers to (`delivery_zones`, set in Admin →
 Products). The shopper's state is sent as `?state=` on catalogue requests; quotes and orders are checked
 against the delivery address's state on the server. To open a new state, add it to `SERVED` with its areas.
 

@@ -15,18 +15,18 @@ tx(function () use ($t, $img) {
         'bisi' => ['bisi-fresh-produce', 'Bisi Fresh Produce', 'Bisi Fresh', 'Stall 14, Oyingbo Market', 'Lagos',
             "Fresh pepper, tomatoes and onions from Oyingbo Market, trading for 22 years. Every basket is hand-picked and sorted the morning it ships.",
             4.9, 2300, 2300, 98, 1, 2, 'Pepper, Tomatoes, Onions', 'Open 6am – 7pm, Mon–Sat'],
-        'funke' => ['funke-provisions', 'Funke Provisions', 'Funke Provisions', 'Shop 8, Bodija Market', 'Ibadan',
-            "A family grains business in Bodija Market for over 30 years. Every bag of rice, beans and garri is checked by hand: no stones, no weevils.",
+        'funke' => ['funke-provisions', 'Funke Provisions', 'Funke Provisions', 'Shop 8, Daleko Market', 'Lagos',
+            "A family grains business in Daleko Market for over 30 years. Every bag of rice, beans and garri is checked by hand: no stones, no weevils.",
             4.9, 1800, 1240, 97, 0, 1, 'Rice, Beans, Garri', 'Open 7am – 7pm, Mon–Sat'],
-        'rukky' => ['rukky-pantry', "Rukky's Pantry", "Rukky's Pantry", 'Wuse Market', 'Abuja',
-            "Kitchen essentials from Wuse Market: pure palm oil, properly smoked fish and fresh spices, sealed and quality checked.",
+        'rukky' => ['rukky-pantry', "Rukky's Pantry", "Rukky's Pantry", 'Stall 3, Mile 12 Market', 'Lagos',
+            "Kitchen essentials from Mile 12 Market: pure palm oil, properly smoked fish and fresh spices, sealed and quality checked.",
             4.8, 1100, 980, 95, 1, 3, 'Palm oil, Spices, Fish', 'Open 8am – 6pm, Mon–Sat'],
-        'ihedioha' => ['ihedioha-farm-foods', 'Ihedioha Farm Foods', 'Ihedioha Farms', 'Ogbete Market', 'Enugu',
+        'ihedioha' => ['ihedioha-farm-foods', 'Ihedioha Farm Foods', 'Ihedioha Farms', 'Ikotun Market', 'Lagos',
             "Farm-direct from Nsukka to your kitchen: big yam tubers, sweet plantain and fresh ugu every week.",
             4.9, 860, 760, 96, 2, 3, 'Yam, Plantain, Ugu', 'Open 7am – 6pm, Mon–Sat'],
     ];
     $sid = [];
-    $points = ['bisi' => [6.4855, 3.3838], 'funke' => [7.4335, 3.9095], 'rukky' => [9.0600, 7.4710], 'ihedioha' => [6.4350, 7.4960]];
+    $points = ['bisi' => [6.4855, 3.3838], 'funke' => [6.5260, 3.3420], 'rukky' => [6.6050, 3.3980], 'ihedioha' => [6.5480, 3.2650]];
     foreach ($stalls as $k => $s) {
         $sid[$k] = insert('stalls', ['lat' => $points[$k][0], 'lng' => $points[$k][1], 'slug' => $s[0], 'name' => $s[1], 'short_name' => $s[2], 'market' => $s[3], 'city' => $s[4],
             'story' => $s[5], 'image' => $img($k), 'cover' => $img($k), 'rating' => $s[6], 'reviews_count' => $s[7],
@@ -34,9 +34,9 @@ tx(function () use ($t, $img) {
             'specialties' => $s[12], 'hours' => $s[13], 'created_at' => $t]);
         update('stalls', ['code' => sprintf('V-%03d', $sid[$k])], 'id = :id', ['id' => $sid[$k]]);
     }
-    $ships = ['bisi' => 'Oyingbo Market, Lagos', 'funke' => 'Bodija Market, Ibadan', 'rukky' => 'Wuse Market, Abuja', 'ihedioha' => 'Ogbete Market, Enugu'];
+    $ships = ['bisi' => 'Oyingbo Market, Lagos', 'funke' => 'Daleko Market, Lagos', 'rukky' => 'Mile 12 Market, Lagos', 'ihedioha' => 'Ikotun Market, Lagos'];
     // Which states each store delivers to.
-    $zones = ['bisi' => 'Lagos,Ogun', 'funke' => 'Oyo,Lagos,Ogun', 'rukky' => 'FCT,Lagos,Enugu,Rivers', 'ihedioha' => 'Enugu,Rivers,FCT,Lagos'];
+    $zones = ['bisi' => 'Lagos', 'funke' => 'Lagos', 'rukky' => 'Lagos', 'ihedioha' => 'Lagos'];
     $days = ['bisi' => [1, 2], 'funke' => [0, 1], 'rukky' => [1, 3], 'ihedioha' => [2, 3]];
 
     // [stall, group, name, category, image, description, origin, featured, sold, rating, [[measure, price, stock, bulk]...]]
@@ -98,8 +98,8 @@ tx(function () use ($t, $img) {
     }
 
     foreach ([['Tunde A.', '+2348021114432', 'LND-482-KJ', 'Lagos', 4.9], ['Emeka O.', '+2348035550119', 'LND-119-AB', 'Lagos', 4.8],
-        ['Sadiq M.', '+2348091237702', 'KJA-702-LS', 'Lagos', 4.7], ['Bayo K.', '+2348064410095', 'IBD-095-OY', 'Ibadan', 4.8],
-        ['Musa D.', '+2348077120091', 'ABJ-091-FC', 'Abuja', 4.9], ['Obinna C.', '+2348123330018', 'ENU-018-EN', 'Enugu', 4.8]] as [$n, $p, $b, $c, $r]) {
+        ['Sadiq M.', '+2348091237702', 'KJA-702-LS', 'Lagos', 4.7], ['Bayo K.', '+2348064410095', 'IKD-095-LA', 'Lagos', 4.8],
+        ['Musa D.', '+2348077120091', 'APP-091-LA', 'Lagos', 4.9], ['Obinna C.', '+2348123330018', 'FES-018-LA', 'Lagos', 4.8]] as [$n, $p, $b, $c, $r]) {
         insert('riders', ['name' => $n, 'phone' => $p, 'bike_plate' => $b, 'city' => $c, 'rating' => $r, 'photo' => $n === 'Tunde A.' ? $img('rider') : null]);
     }
 

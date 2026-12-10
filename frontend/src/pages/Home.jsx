@@ -93,7 +93,7 @@ export default function Home() {
             <div className="txt">
               <span className="pill" style={{ background: 'rgba(255,255,255,.14)', color: '#fff' }}><Leaf size={14} />Fresh from Nigerian markets</span>
               <h1>Fresh from the market, delivered.</h1>
-              <p className="t18 lh" style={{ color: 'var(--latte)' }}>Shop rice, beans, pepper and fresh produce from trusted stores at market prices, delivered across Lagos, Ogun, Oyo, Abuja, Enugu and Port Harcourt.</p>
+              <p className="t18 lh" style={{ color: 'var(--latte)' }}>Shop rice, beans, pepper and fresh produce from trusted stores at market prices, delivered across Lagos.</p>
               <div className="row g12">
                 <Link to="/market" className="btn green">Start shopping</Link>
                 <Link to="/stores" className="btn" style={{ background: 'rgba(255,255,255,.1)', color: '#fff', border: '1px solid rgba(255,255,255,.35)' }}>Browse stores</Link>

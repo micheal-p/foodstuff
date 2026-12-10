@@ -187,7 +187,7 @@ function StockToggle({ p, onDone }) {
 const MAX_PHOTOS = 8;
 
 const blank = { name: '', stall_id: '', category_id: '', description: '', origin: '', ships_from: '', delivery_min: 1, delivery_max: 2, status: 'live', group_key: '', tags: '', low_stock_at: 10, featured: false, allow_swap: true, delivery_zones: ['Lagos', 'Ogun', 'Oyo'], variants: [{ measure: '', price: '', price_max: '', stock: '', bulk_price: '' }], images: [] };
-const ZONES = ['Lagos', 'Ogun', 'Oyo', 'FCT', 'Enugu', 'Rivers']; // states we deliver to (server: Locations::SERVED)
+const ZONES = ['Lagos']; // states we deliver to (server: Locations::SERVED)
 
 export function ProductEdit() {
   const { id } = useParams();
@@ -873,7 +873,7 @@ function Surges() {
             </div>
           </div>
           <div className="col g6"><span className="t13 w6">States (none = all)</span>
-            <div className="row g6 wrap">{['Lagos', 'FCT', 'Oyo', 'Ogun', 'Rivers', 'Enugu'].map((s) => <button type="button" key={s} className={`chip ${form.states.includes(s) ? 'on' : ''}`} onClick={() => toggleIn('states', s)}>{stLabel(s)}</button>)}</div></div>
+            <div className="row g6 wrap">{['Lagos'].map((s) => <button type="button" key={s} className={`chip ${form.states.includes(s) ? 'on' : ''}`} onClick={() => toggleIn('states', s)}>{stLabel(s)}</button>)}</div></div>
           <div className="col g6"><span className="t13 w6">Days (none = every day)</span>
             <div className="row g6 wrap">{DAYS.map((d, i) => <button type="button" key={d} className={`chip ${form.days.includes(i) ? 'on' : ''}`} onClick={() => toggleIn('days', i)}>{d}</button>)}</div></div>
           <div className="grid-2">

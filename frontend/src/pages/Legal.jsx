@@ -32,9 +32,9 @@ const DOCS = {
     ['Fresh produce', 'Because food is perishable, we can’t take back items that were delivered in good condition.'],
   ]],
   delivery: ['Delivery information', [
-    ['Where we deliver', 'Lagos, Ibadan, Abuja, Enugu and Port Harcourt. More cities soon.'],
-    ['How long it takes', 'Each product shows its delivery time. Same or next-day delivery is available from Ibadan stores; other stores take 1–3 days.'],
-    ['Fees', 'Delivery is charged per store in your basket. We currently deliver in Lagos, Ogun, Oyo, the FCT (Abuja), Enugu and Rivers. Your first order has free delivery with code WELCOME0.'],
+    ['Where we deliver', 'Lagos only for now: the Island, the Mainland, Lekki–Ajah, Ikorodu and more. Other states are coming.'],
+    ['How long it takes', 'Order before 2pm for same-day delivery; orders after that arrive the next morning.'],
+    ['Fees', 'Delivery is charged per store in your basket, between ₦1,500 and ₦2,500. We currently deliver in Lagos only. Your first order has free delivery with code WELCOME0.'],
     ['Tracking', 'Once a rider is assigned you get their name, phone, bike number and dispatch number by email and in the app.'],
   ]],
 };

@@ -14,11 +14,7 @@ final class Locations
     /** States with delivery today, and their main delivery areas (towns / LGAs). */
     public const SERVED = [
         'Lagos' => ['Ikeja', 'Lekki', 'Victoria Island', 'Ikoyi', 'Yaba', 'Surulere', 'Ajah', 'Gbagada', 'Magodo', 'Ikorodu', 'Festac', 'Apapa', 'Maryland', 'Ogba', 'Egbeda'],
-        'FCT' => ['Abuja', 'Wuse', 'Garki', 'Maitama', 'Gwarinpa', 'Kubwa', 'Lugbe', 'Asokoro'],
-        'Oyo' => ['Ibadan', 'Bodija', 'Ogbomoso', 'Oyo'],
-        'Ogun' => ['Abeokuta', 'Sango Ota', 'Ijebu-Ode', 'Mowe', 'Ibafo'],
-        'Rivers' => ['Port Harcourt', 'GRA', 'Rumuokoro', 'Trans-Amadi'],
-        'Enugu' => ['Enugu', 'Independence Layout', 'Nsukka', 'Trans-Ekulu'],
+        // Lagos only for now. To open another state, add it here with its main areas (and rows in Areas.php).
     ];
 
     public static function isState(?string $s): bool { return $s !== null && in_array($s, self::STATES, true); }

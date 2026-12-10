@@ -93,6 +93,23 @@ function upgrade(string $sql, bool $mysql): void
         if ($csv !== (string) $p['delivery_zones']) { update('products', ['delivery_zones' => $csv], 'id = :id', ['id' => $p['id']]); $fixed++; }
     }
     if ($fixed) $done[] = "$fixed product delivery zones";
+    // Lagos only: the sample stores that were in other cities move to Lagos markets; products deliver in Lagos.
+    $moves = [
+        'funke-provisions' => ['Shop 8, Daleko Market', 6.5260, 3.3420, 'Bodija Market', 'Daleko Market', 'Daleko Market, Lagos'],
+        'rukky-pantry' => ['Stall 3, Mile 12 Market', 6.6050, 3.3980, 'Wuse Market', 'Mile 12 Market', 'Mile 12 Market, Lagos'],
+        'ihedioha-farm-foods' => ['Ikotun Market', 6.5480, 3.2650, 'Ogbete Market', 'Ikotun Market', 'Ikotun Market, Lagos'],
+    ];
+    foreach ($moves as $slug => [$market, $lat, $lng, $oldName, $newName, $ships]) {
+        $s = one("SELECT id, story FROM stalls WHERE slug = ? AND city <> 'Lagos'", [$slug]);
+        if (!$s) continue;
+        update('stalls', ['market' => $market, 'city' => 'Lagos', 'lat' => $lat, 'lng' => $lng, 'story' => str_replace($oldName, $newName, (string) $s['story'])], 'id = :id', ['id' => $s['id']]);
+        q('UPDATE products SET ships_from = ? WHERE stall_id = ?', [$ships, $s['id']]);
+        $done[] = "store $slug moved to Lagos";
+    }
+    $n = q("UPDATE products SET delivery_zones = 'Lagos' WHERE delivery_zones IS NULL OR delivery_zones <> 'Lagos'")->rowCount();
+    if ($n) $done[] = "$n products set to deliver in Lagos";
+    $n = q("UPDATE riders SET city = 'Lagos' WHERE city IN ('Ibadan', 'Abuja', 'Enugu', 'Port Harcourt', 'Abeokuta')")->rowCount();
+    if ($n) $done[] = "$n riders set to Lagos";
     // Stores without a map point: use their market's area, else their city (edit lat/lng for exact prices).
     $cityState = ['lagos' => 'Lagos', 'ibadan' => 'Oyo', 'abuja' => 'FCT', 'port harcourt' => 'Rivers', 'enugu' => 'Enugu', 'abeokuta' => 'Ogun'];
     foreach (all('SELECT id, market, city FROM stalls WHERE lat IS NULL') as $s) {

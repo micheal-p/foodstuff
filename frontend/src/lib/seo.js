@@ -3,8 +3,8 @@ import { useEffect } from 'react';
 /** Per-page SEO: title, description, keywords, canonical, Open Graph / Twitter and JSON-LD. */
 export const SITE_URL = (import.meta.env.VITE_SITE_URL || window.location.origin).replace(/\/$/, '');
 const SITE = 'Foodstuff';
-const DEFAULT_DESC = 'Buy foodstuff online in Nigeria at market prices. Rice, beans, garri, palm oil, yam and fresh produce from trusted stores, delivered in Lagos, Abuja, Ibadan, Ogun, Enugu and Port Harcourt.';
-const BASE_KEYWORDS = ['buy foodstuff online', 'foodstuff delivery', 'online market Nigeria', 'foodstuff Lagos', 'foodstuff Abuja', 'grocery delivery Nigeria'];
+const DEFAULT_DESC = 'Buy foodstuff online in Nigeria at market prices. Rice, beans, garri, palm oil, yam and fresh produce from trusted stores, delivered across Lagos.';
+const BASE_KEYWORDS = ['buy foodstuff online', 'foodstuff delivery', 'online market Nigeria', 'foodstuff Lagos', 'foodstuff delivery Lekki', 'grocery delivery Nigeria'];
 
 function meta(attr, key, content) {
   let el = document.head.querySelector(`meta[${attr}="${key}"]`);

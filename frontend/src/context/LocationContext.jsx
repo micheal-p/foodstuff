@@ -11,7 +11,7 @@ import { api } from '../lib/api';
 export const STATES = ['Abia', 'Adamawa', 'Akwa Ibom', 'Anambra', 'Bauchi', 'Bayelsa', 'Benue', 'Borno', 'Cross River', 'Delta',
   'Ebonyi', 'Edo', 'Ekiti', 'Enugu', 'FCT', 'Gombe', 'Imo', 'Jigawa', 'Kaduna', 'Kano', 'Katsina', 'Kebbi', 'Kogi', 'Kwara',
   'Lagos', 'Nasarawa', 'Niger', 'Ogun', 'Ondo', 'Osun', 'Oyo', 'Plateau', 'Rivers', 'Sokoto', 'Taraba', 'Yobe', 'Zamfara'];
-const SERVED = ['Lagos', 'FCT', 'Oyo', 'Ogun', 'Rivers', 'Enugu'];
+const SERVED = ['Lagos']; // Lagos only for now (server: Locations::SERVED)
 const FALLBACK = [...SERVED, ...STATES.filter((s) => !SERVED.includes(s))].map((name) => ({ name, label: name === 'FCT' ? 'FCT (Abuja)' : name, served: SERVED.includes(name), areas: [] }));
 const KEY = 'fs_location_v1';
 const SKIP_KEY = 'fs_location_skipped';

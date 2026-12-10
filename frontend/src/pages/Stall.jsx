@@ -108,8 +108,8 @@ export function Stalls() {
   const { user } = useAuth();
   const { data, error, reload, setData } = useApi('/stalls', [user?.id]);
   const onStar = (id, v) => setData((d) => ({ ...d, stalls: d.stalls.map((s) => (s.id === id ? { ...s, starred: v } : s)) }));
-  useSeo({ title: 'Trusted food stores in Lagos, Abuja, Ibadan & Enugu', path: '/stores',
-    description: 'Shop from curated Nigerian food stores: grains and beans from Bodija, fresh pepper from Oyingbo, palm oil and fish from Wuse, yam from Enugu. Delivered to your door.',
+  useSeo({ title: 'Trusted food stores in Lagos markets', path: '/stores',
+    description: 'Shop from curated Nigerian food stores: grains and beans from Daleko, fresh pepper from Oyingbo, palm oil and fish from Mile 12, yam from Ikotun. Delivered to your door.',
     keywords: ['food stores Lagos', 'Bodija market online', 'Oyingbo market online', 'Wuse market online', 'Ogbete market'] });
   return (
     <>
