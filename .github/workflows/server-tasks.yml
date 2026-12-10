@@ -1,6 +1,7 @@
 # One-off jobs on the Beak server, run by hand: Actions → Server tasks → Run workflow → pick a task.
 #   list-files          show what is in the home folder and public_html
 #   remove-upload-zips  delete the .zip files left in the home folder from the first manual upload
+#   mail-check          test the email settings: logs in to the mail server (sends nothing) and shows recent email activity
 # Uses the same FTP secrets as the deploy.
 name: Server tasks
 
@@ -11,17 +12,26 @@ on:
         description: What to do
         required: true
         type: choice
-        options: [list-files, remove-upload-zips]
+        options: [list-files, remove-upload-zips, mail-check]
 
 jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - name: Check the email settings
+        if: inputs.task == 'mail-check'
+        env:
+          CRON_KEY: ${{ secrets.CRON_KEY }}
+        run: |
+          curl -sS --max-time 60 -X POST -H "X-Deploy-Key: $CRON_KEY" "https://foodstuffng.com/api/deploy/mail-check" | python3 -m json.tool
+
       - name: Install lftp
+        if: inputs.task != 'mail-check'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp >/dev/null
 
       - name: ${{ inputs.task }}
+        if: inputs.task != 'mail-check'
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}

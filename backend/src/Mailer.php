@@ -44,6 +44,16 @@ final class Mailer
         }
     }
 
+    /** Connect and log in to the mail server without sending anything. Returns 'ok' or the error. */
+    public static function check(): string
+    {
+        if (env('MAIL_DRIVER', 'log') !== 'smtp') return 'MAIL_DRIVER is not smtp, so emails are only saved to a file';
+        $c = new self();
+        try { $c->open(); $c->cmd('QUIT', [221]); return 'ok'; }
+        catch (Throwable $e) { return $e->getMessage(); }
+        finally { $c->close(); }
+    }
+
     private function open(): void
     {
         $host = (string) env('MAIL_HOST', 'localhost');

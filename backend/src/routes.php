@@ -57,6 +57,22 @@ $r->post('/api/deploy/migrate', function () {
     log_line('deploy', 'migrate: ' . str_replace("\n", ' | ', $log));
     return ['ok' => true, 'log' => $log];
 });
+// Email troubleshooting, run from GitHub (Actions → Server tasks → mail-check). Same key as cron. Never shows the password.
+$r->post('/api/deploy/mail-check', function () {
+    $key = (string) env('CRON_KEY', '');
+    if (strlen($key) < 20 || !hash_equals($key, (string) ($_SERVER['HTTP_X_DEPLOY_KEY'] ?? ''))) abort(404, 'Not found.');
+    $staff = [];
+    foreach (all("SELECT email, role, password_hash IS NOT NULL has_pw FROM users WHERE role <> 'customer' AND email IS NOT NULL ORDER BY id") as $u) $staff[] = $u['email'] . ' (' . $u['role'] . ($u['has_pw'] ? '' : ', no password yet') . ')';
+    $log = is_file(BASE_PATH . '/storage/app.log') ? array_slice(preg_grep('/\] (mail|outbox|notify)/', file(BASE_PATH . '/storage/app.log', FILE_IGNORE_NEW_LINES)) ?: [], -15) : [];
+    return [
+        'driver' => env('MAIL_DRIVER', 'log'), 'host' => env('MAIL_HOST'), 'port' => env('MAIL_PORT'),
+        'encryption' => env('MAIL_ENCRYPTION'), 'username' => env('MAIL_USERNAME'), 'from' => env('MAIL_FROM'),
+        'password_set' => env('MAIL_PASSWORD', '') !== '',
+        'smtp_login' => Mailer::check(),
+        'staff_accounts' => $staff,
+        'recent_mail_log' => array_map(fn ($l) => preg_replace('/\b\d{4,8}\b(?= is your)/', '******', $l), array_values($log)), // never show codes
+    ];
+});
 $r->get('/sitemap.xml', [SeoController::class, 'sitemap']);
 $r->get('/api/categories', [CatalogController::class, 'categories']);
 $r->get('/api/stalls', [CatalogController::class, 'stalls']);
