@@ -279,7 +279,7 @@ export function Verify() {
   const [devOtp, setDevOtp] = useState(state?.devOtp || null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [wait, setWait] = useState(state?.devOtp ? 45 : 0);
+  const [wait, setWait] = useState(45);
   const [changing, setChanging] = useState(false);
   const [email, setEmail] = useState('');
   useEffect(() => { if (wait <= 0) return undefined; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
@@ -348,11 +348,17 @@ export function ForgotPassword() {
   const [devOtp, setDevOtp] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(0);
+  const [resent, setResent] = useState(false);
+  useEffect(() => { if (wait <= 0) return undefined; const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t); }, [wait]);
 
-  const send = async (e) => {
-    e.preventDefault(); setBusy(true); setError(null);
-    try { const r = await api('/auth/password/forgot', { method: 'POST', body: { identifier } }); setDevOtp(r.dev_otp); setSentTo(r.message || ''); setStep(2); }
-    catch (err) { setError(err.message); } finally { setBusy(false); }
+  const send = async (e, again = false) => {
+    e?.preventDefault(); setBusy(true); setError(null);
+    try {
+      const r = await api('/auth/password/forgot', { method: 'POST', body: { identifier } });
+      setDevOtp(r.dev_otp); setSentTo(r.message || ''); setStep(2); setWait(60); setResent(again);
+      if (again) setCode('');
+    } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
   const reset = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
@@ -376,6 +382,13 @@ export function ForgotPassword() {
           <Field label="New password (8+ characters)" name="password" icon={Lock} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
           {error && <div className="form-error">{error}</div>}
           <button className="btn primary block" disabled={busy || code.length !== 6 || password.length < 8}>{busy && <Spinner />}Save new password</button>
+          <div className="col g6 t14 muted lh">
+            <span>Didn’t get it? Check your Inbox and Spam folder. {wait > 0
+              ? <b className="brown">Resend in {Math.floor(wait / 60)}:{String(wait % 60).padStart(2, '0')}</b>
+              : <button type="button" className="link" disabled={busy} onClick={() => send(null, true)}>Send a new code</button>}</span>
+            {resent && wait > 0 && <span role="status">New code sent. Use the newest code — older ones stop working.</span>}
+            <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => { setStep(1); setCode(''); setError(null); setWait(0); setResent(false); }}>Use a different email or phone</button>
+          </div>
         </form>
       )}
     </AuthFrame>
