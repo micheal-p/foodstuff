@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Smartphone, Bell, BellRing, Heart, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, PackageSearch, Pencil, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
+import { Smartphone, Bell, BellRing, Heart, Bike, Check, ChevronRight, CreditCard, Info, LogOut, MapPin, Package, PackageSearch, Pencil, Settings, ShoppingCart, Store, Tag, Ticket, Trash2, Wallet, LayoutGrid } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, MHead, WHead, Empty, Field, Spinner, Sheet, Avatar, Checkbox } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { api, naira, timeAgo, initials } from '../lib/api';
@@ -11,60 +11,112 @@ import { isStandalone } from '../lib/install';
 import GoogleButton, { GOOGLE_CLIENT_ID } from '../components/GoogleButton';
 
 /** M16 account. */
+const JOB = { admin: 'Owner / admin', catalog: 'Products & prices', support: 'Customer support', dispatch: 'Dispatch', rider: 'Rider' };
+// Office and guest accounts get an internal placeholder phone; never show it as if it were real.
+const realPhone = (p) => (p && !/^\+234800000\d{4}$/.test(p) && !/^g[0-9a-f]+$/i.test(p) ? p : null);
+
+function MenuGroup({ title, rows }) {
+  return (
+    <section className="acc-group">
+      <h3 className="acc-gtitle">{title}</h3>
+      <div className="box acc-list">
+        {rows.map(([Icon, label, to, extra, onClick]) => {
+          const inner = <><span className="acc-ico"><Icon size={18} /></span><span className="t15 w5 grow">{label}</span>{extra && <span className="pill latte t12">{extra}</span>}<ChevronRight size={16} className="muted" /></>;
+          return onClick
+            ? <button key={label} type="button" className="list-row acc-row" onClick={onClick}>{inner}</button>
+            : <Link key={to} to={to} className="list-row acc-row">{inner}</Link>;
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function Account() {
-  const { user, logout, isStaff, isRider } = useAuth();
+  const { user, logout, isStaff, isRider, can } = useAuth();
   const nav = useNavigate();
   const { data } = useApi('/me', [user?.id]);
   const recent = useApi('/me/recent', [user?.id]).data;
-  const rows = [
-    [Heart, `Saved stores${data ? ` (${data.starred_count})` : ''}`, '/saved'],
+  const phone = realPhone(user.phone);
+  const contact = [user.email, phone].filter(Boolean).join(' · ');
+  const place = [user.city, user.state && stateLabel(user.state)].filter(Boolean).join(', ');
+  const job = JOB[user.role];
+
+  const office = [
+    ['/admin/orders', ShoppingCart, 'Orders', 'orders.view'], ['/admin/products', Package, 'Products & prices', 'products.view'],
+    ['/admin/stalls', Store, 'Stores', 'stores.view'], ['/admin/settings', Settings, 'Settings', 'settings'],
+  ].filter(([, , , perm]) => !can || can(perm));
+  const shopping = [
     [Package, 'Purchase history & receipts', '/orders'],
-    [PackageSearch, 'Track an order by ID', '/track'],
-    [Bell, `Notifications${data?.unread_notifications ? ` · ${data.unread_notifications} new` : ''}`, '/notifications'],
-    [BellRing, 'Notification settings', '/account/notifications-settings'],
+    [PackageSearch, 'Track an order', '/track'],
+    [Heart, 'Saved stores', '/saved', data?.starred_count ? String(data.starred_count) : null],
     [MapPin, 'Saved addresses', '/account/addresses'],
-    [Wallet, 'Wallet & points', '/account/wallet'],
-    [Ticket, `Support tickets${data?.open_tickets ? ` · ${data.open_tickets} open` : ''}`, '/support'],
   ];
-  if (isStaff) rows.unshift([LayoutGrid, 'Admin dashboard', '/admin']);
-  if (isRider) rows.unshift([Bike, 'Rider app: my deliveries', '/rider']);
-  const legal = [['Terms & Conditions', '/legal/terms'], ['Privacy Policy', '/legal/privacy'], ['Refund & Returns Policy', '/legal/refunds'], ['Delivery information', '/legal/delivery']];
+  const alerts = [
+    [Wallet, 'Wallet & points', '/account/wallet'],
+    [Bell, 'Notifications', '/notifications', data?.unread_notifications ? `${data.unread_notifications} new` : null],
+    [BellRing, 'Notification settings', '/account/notifications-settings'],
+  ];
+  const help = [
+    [Ticket, 'Support tickets', '/support', data?.open_tickets ? `${data.open_tickets} open` : null],
+    ...(!isStandalone() ? [[Smartphone, 'Get the Foodstuff app', '#install', null, () => window.dispatchEvent(new Event('fs:install-open'))]] : []),
+  ];
+  const legal = [[Info, 'Terms & Conditions', '/legal/terms'], [Info, 'Privacy Policy', '/legal/privacy'], [Info, 'Refund & Returns Policy', '/legal/refunds'], [Info, 'Delivery information', '/legal/delivery']];
 
   return (
-    <>
-      <div className="page col g16" style={{ paddingTop: 18, maxWidth: 760 }}>
-        <WHead title="My account" />
-        <div className="row g14">
-          <span className="initials" style={{ width: 60, height: 60, fontSize: 22 }}>{initials(user.name)}</span>
-          <div className="col grow"><b className="t20">{user.name}</b><span className="t13 muted">{user.phone}{user.city || user.state ? ` · ${[user.city, user.state && stateLabel(user.state)].filter(Boolean).join(', ')}` : ''}</span></div>
-          <Link to="/account/profile" className="ibtn" aria-label="Edit profile"><Pencil size={18} /></Link>
+    <div className="page acc" style={{ paddingTop: 18 }}>
+      <WHead title="My account" />
+      <div className="acc-grid">
+        <div className="col g16">
+          <div className="acc-hero">
+            <span className="initials acc-av">{initials(user.name)}</span>
+            <div className="col g4 grow" style={{ minWidth: 0 }}>
+              <b className="t20 acc-name">{user.name}</b>
+              {contact && <span className="t13 acc-sub">{contact}</span>}
+              <span className="row g6 wrap">{job && <span className="acc-pill">{job}</span>}{place && <span className="t12 acc-sub row g4"><MapPin size={13} />{place}</span>}</span>
+            </div>
+            <Link to="/account/profile" className="acc-edit" aria-label="Edit profile"><Pencil size={17} /></Link>
+          </div>
+
+          {(isStaff || isRider) && (
+            <section className="col g10">
+              <div className="sec-h" style={{ margin: 0 }}><h3>{isRider ? 'Rider' : 'Back office'}</h3>{isStaff && <Link to="/admin">Open dashboard</Link>}</div>
+              <div className="acc-tiles">
+                {isRider && <Link to="/rider" className="acc-tile"><Bike size={20} /><b className="t14">My deliveries</b></Link>}
+                {isStaff && office.map(([to, Icon, label]) => <Link key={to} to={to} className="acc-tile"><Icon size={20} /><b className="t14">{label}</b></Link>)}
+              </div>
+            </section>
+          )}
+
+          <div className="acc-money">
+            <Link to="/account/wallet" className="acc-wallet">
+              <span className="t12" style={{ opacity: .8 }}>Wallet balance</span><b className="t22">{naira(user.wallet_balance)}</b><span className="t12 w6" style={{ color: '#9BE0A4' }}>Refunds land here</span>
+            </Link>
+            <Link to="/account/wallet" className="acc-points">
+              <span className="t12">Foodstuff points</span><b className="t22">{user.points.toLocaleString()}</b><span className="t12 w6">1 point per ₦100</span>
+            </Link>
+          </div>
+
+          <section className="col g10">
+            <div className="sec-h" style={{ margin: 0 }}><h3>Recent orders</h3>{recent?.orders.length > 0 && <Link to="/orders">See all</Link>}</div>
+            {recent && !recent.orders.length && (
+              <div className="box acc-empty"><span className="acc-ico"><Package size={18} /></span><div className="col grow"><b className="t14">No orders yet</b><span className="t13 muted">Your orders and receipts will show here.</span></div><Link to="/market" className="btn sm primary">Start shopping</Link></div>
+            )}
+            {recent?.orders.map((o) => <RecentOrderCard key={o.ref} o={o} />)}
+          </section>
         </div>
-        <div className="row g10">
-          <Link to="/account/wallet" className="col g4" style={{ flex: 1, background: 'var(--brown)', color: '#fff', borderRadius: 18, padding: 16 }}>
-            <span className="t12" style={{ opacity: .75 }}>Wallet balance</span><b className="t20">{naira(user.wallet_balance)}</b><span className="t12 w6" style={{ color: '#9BE0A4' }}>Refunds land here</span>
-          </Link>
-          <div className="col g4" style={{ flex: 1, background: 'var(--leafsoft)', borderRadius: 18, padding: 16 }}>
-            <span className="t12 leaf">Foodstuff points</span><b className="t20 leaf">{user.points.toLocaleString()}</b><span className="t12 leaf w6">1 point per ₦100</span>
+
+        <div className="col g16">
+          <MenuGroup title="Shopping" rows={shopping} />
+          <MenuGroup title="Wallet & alerts" rows={alerts} />
+          <MenuGroup title="Help" rows={help} />
+          <MenuGroup title="Legal" rows={legal} />
+          <div className="acc-foot">
+            <button className="btn ghost acc-out" onClick={async () => { await logout(); nav('/'); }}><LogOut size={18} />Sign out</button>
+            <Link to="/account/delete" className="t12 muted">Delete account</Link>
           </div>
         </div>
-        <div className="col g10">
-          <div className="sec-h"><h3>Recent orders</h3><Link to="/orders">See all</Link></div>
-          {recent && !recent.orders.length && <div className="box pad row g12"><Package size={20} className="muted" /><span className="t14 muted grow">No orders yet.</span><Link to="/market" className="btn sm primary">Start shopping</Link></div>}
-          {recent?.orders.map((o) => <RecentOrderCard key={o.ref} o={o} />)}
-        </div>
-        <div className="box" style={{ padding: '4px 16px' }}>
-          {rows.map(([Icon, l, to]) => <Link key={to} to={to} className="list-row"><Icon size={18} className="coffee" /><span className="t14 w5 grow">{l}</span><ChevronRight size={16} className="muted" /></Link>)}
-          {!isStandalone() && <button className="list-row" style={{ width: '100%', textAlign: 'left' }} onClick={() => window.dispatchEvent(new Event('fs:install-open'))}><Smartphone size={18} className="coffee" /><span className="t14 w5 grow">Get the Foodstuff app on your phone</span><ChevronRight size={16} className="muted" /></button>}
-        </div>
-        <div className="box" style={{ padding: '4px 16px' }}>
-          {legal.map(([l, to]) => <Link key={to} to={to} className="list-row"><Info size={18} className="coffee" /><span className="t14 w5 grow">{l}</span><ChevronRight size={16} className="muted" /></Link>)}
-        </div>
-        <div className="row between">
-          <button className="row g8 t14 w6 danger" onClick={async () => { await logout(); nav('/'); }}><LogOut size={18} />Sign out</button>
-          <Link to="/account/delete" className="t12 muted">Delete account</Link>
-        </div>
       </div>
-    </>
+    </div>
   );
 }
 
