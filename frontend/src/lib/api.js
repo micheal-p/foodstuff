@@ -70,7 +70,7 @@ export function prefetch(path) {
 
 export const naira = (n) => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
 
-export const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('');
+export const initials = (name = '') => (name.match(/\p{L}[\p{L}'’-]*/gu) || []).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || '?';
 
 export function timeAgo(iso) {
   if (!iso) return '';

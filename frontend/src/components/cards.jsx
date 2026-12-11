@@ -70,7 +70,7 @@ export function StallCard({ s, onStar }) {
         <div className="row g6"><span className="t16 w7">{s.name}</span><BadgeCheck size={16} className="leaf" /></div>
         <div className="row g4 t12 muted"><MapPin size={14} />{s.market}, {s.city}</div>
         <div className="row g12 t12" style={{ paddingTop: 4 }}>
-          <span className="row g4"><Star size={14} className="warn" fill="currentColor" /><b className="w6">{s.rating}</b><span className="muted">({s.reviews_count.toLocaleString()})</span></span>
+          {s.reviews_count > 0 ? <span className="row g4"><Star size={14} className="warn" fill="currentColor" /><b className="w6">{s.rating}</b><span className="muted">({s.reviews_count.toLocaleString()})</span></span> : <span className="pill latte">New vendor</span>}
           <span className="row g4 leaf w5"><Truck size={14} />{s.delivery_label}</span>
         </div>
       </div>

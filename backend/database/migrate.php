@@ -93,6 +93,37 @@ function upgrade(string $sql, bool $mysql): void
         if ($csv !== (string) $p['delivery_zones']) { update('products', ['delivery_zones' => $csv], 'id = :id', ['id' => $p['id']]); $fixed++; }
     }
     if ($fixed) $done[] = "$fixed product delivery zones";
+    // New categories and the real Lagos vendors (only on a shop that already has data; fresh installs get them from seed/admin).
+    if (one('SELECT id FROM categories LIMIT 1')) {
+        $sort = (int) (one('SELECT MAX(sort) m FROM categories')['m'] ?? 0);
+        foreach (['hampers' => 'Hamper Packages', 'bulk' => 'Bulk Buy'] as $slug => $name) {
+            if (!one('SELECT id FROM categories WHERE slug = ?', [$slug])) { insert('categories', ['slug' => $slug, 'name' => $name, 'sort' => ++$sort]); $done[] = "category $name"; }
+        }
+        $vendors = [
+            ['Mama Nkechi', 'Stockfish'], ['Iya Thank-God', 'Foodstuff'], ['Iya Bisi', 'Tomatoes, Pepper'],
+            ['Mummy Ayomide', 'Tomatoes, Pepper'], ['Mama Junior', 'Crayfish'], ['Abi Best', 'Crayfish'],
+            ['Alhaji Musa', 'Yam, Potatoes'], ['Mummy Damilare', 'Dried pepper'], ['Mama Cynthia', 'Tomatoes, Pepper'],
+            ['Abdulahi Farms', 'River catfish'], ['Mama Oyibo', 'Palm oil'], ['Lady Prisca', 'Groundnut, Palm oil'],
+            ['Genevieve Palm Oil', 'Palm oil'], ['MyExpressfoods Hampers', 'Hamper packages'], ['Foodstuff Bulks', 'Bulk buy'],
+        ];
+        $added = 0;
+        foreach ($vendors as [$name, $sells]) {
+            $slug = slugify($name);
+            if (one('SELECT id FROM stalls WHERE slug = ?', [$slug])) continue;
+            $id = insert('stalls', ['slug' => $slug, 'name' => $name, 'short_name' => $name, 'market' => 'Oyingbo Market', 'city' => 'Lagos',
+                'lat' => 6.4855, 'lng' => 3.3838, 'image' => 'uploads/brand/store.svg', 'cover' => null,
+                'story' => "A trader at Oyingbo Market, Lagos, selling " . strtolower($sells) . ".", 'rating' => 5.0, 'reviews_count' => 0, 'customers_count' => 0, 'on_time_pct' => 95,
+                'delivery_min' => 0, 'delivery_max' => 1, 'specialties' => $sells, 'hours' => null, 'created_at' => now()]);
+            update('stalls', ['code' => sprintf('V-%03d', $id)], 'id = :id', ['id' => $id]);
+            $added++;
+        }
+        if ($added) $done[] = "$added vendors";
+        // Stores without a photo show a plain basket until a real photo is uploaded (Admin → Stores).
+        $n = q("UPDATE stalls SET image = 'uploads/brand/store.svg' WHERE image IS NULL OR image = ''")->rowCount();
+        if ($n) $done[] = "$n store placeholders";
+    }
+    $n = q("UPDATE users SET name = REPLACE(name, ' (Foodstuff)', '') WHERE role <> 'customer' AND name LIKE '% (Foodstuff)'")->rowCount();
+    if ($n) $done[] = "$n staff names tidied";
     // Lagos only: the sample stores that were in other cities move to Lagos markets; products deliver in Lagos.
     $moves = [
         'funke-provisions' => ['Shop 8, Daleko Market', 6.5260, 3.3420, 'Bodija Market', 'Daleko Market', 'Daleko Market, Lagos'],

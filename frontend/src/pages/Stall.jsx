@@ -20,17 +20,18 @@ export default function Stall() {
   const setStar = (v) => setData((d) => ({ ...d, stall: { ...d.stall, starred: v } }));
   const products = data.products.filter((p) => !cat || p.category === cat);
 
-  const stats = [[`${s.rating} ★`, 'Rating'], [s.customers_count.toLocaleString(), 'Customers'], [s.delivery_label, 'Delivery'], [`${s.on_time_pct}%`, 'On time']];
+  const rated = s.reviews_count > 0; // a new vendor has no rating or on-time record yet: don't show made-up numbers
+  const stats = [[rated ? `${s.rating} ★` : 'New', 'Rating'], [s.customers_count.toLocaleString(), 'Customers'], [s.delivery_label, 'Delivery'], [rated ? `${s.on_time_pct}%` : '—', 'On time']];
 
   const seo = {
     title: `${s.name} — ${s.specialties.join(', ')} in ${s.city}`,
-    description: `Shop ${s.specialties.join(', ').toLowerCase()} from ${s.name}, ${s.market}, ${s.city}. Rated ${s.rating}★ by ${s.reviews_count.toLocaleString()} customers. ${s.delivery_label} delivery.`,
+    description: `Shop ${s.specialties.join(', ').toLowerCase()} from ${s.name}, ${s.market}, ${s.city}. ${rated ? `Rated ${s.rating}★ by ${s.reviews_count.toLocaleString()} customers. ` : ''}${s.delivery_label} delivery.`,
     path: `/stall/${s.slug}`, image: s.cover,
     keywords: [s.name, `${s.market} online`, `foodstuff ${s.city}`, ...s.specialties.map((x) => `${x} ${s.city}`)],
     jsonLd: { '@context': 'https://schema.org', '@graph': [{
       '@type': 'GroceryStore', name: s.name, image: s.cover, url: `${SITE_URL}/stall/${s.slug}`, description: s.story, openingHours: s.hours,
       address: { '@type': 'PostalAddress', streetAddress: s.market, addressLocality: s.city, addressCountry: 'NG' },
-      aggregateRating: { '@type': 'AggregateRating', ratingValue: s.rating, reviewCount: s.reviews_count }, priceRange: '₦₦',
+      ...(rated ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: s.rating, reviewCount: s.reviews_count } } : {}), priceRange: '₦₦',
       areaServed: (s.delivers_to || []).map((z) => ({ '@type': 'AdministrativeArea', name: z === 'FCT' ? 'Federal Capital Territory' : z })),
     }, breadcrumbs([['Home', '/'], ['Stores', '/stores'], [s.name, `/stall/${s.slug}`]])] },
   };
@@ -47,7 +48,7 @@ export default function Stall() {
           <div className="col g12" style={{ position: 'absolute', left: 48, bottom: 44, color: '#fff' }}>
             <span className="pill solid"><BadgeCheck size={14} />VERIFIED STORE</span>
             <h1 style={{ fontSize: 44, lineHeight: 1.1 }}>{s.name}</h1>
-            <span className="row g6 t16" style={{ color: 'var(--latte)' }}><MapPin size={16} />{s.market} · {s.city} · ★ {s.rating} ({s.reviews_count.toLocaleString()}) · {s.delivery_label} delivery</span>
+            <span className="row g6 t16" style={{ color: 'var(--latte)' }}><MapPin size={16} />{s.market} · {s.city} · {rated ? `★ ${s.rating} (${s.reviews_count.toLocaleString()})` : 'New vendor'} · {s.delivery_label} delivery</span>
           </div>
           <div className="row g10" style={{ position: 'absolute', right: 48, bottom: 44 }}>
             <StarButton stall={s} onChange={setStar} className="btn outline" />
@@ -84,7 +85,7 @@ export default function Stall() {
             <div className="card col g10 pad-lg"><b className="t16">About {s.name}</b><p className="t14 coffee lh">{s.story}</p></div>
             <div className="card col g12 pad-lg">
               <b className="t16">Store details</b>
-              {[[Clock, s.hours], [Truck, `${s.delivery_label} delivery`], [Package, `${s.orders_count.toLocaleString()} orders delivered`], [Repeat, `${s.on_time_pct}% delivered on time`], [MapPin, s.delivers_to?.length ? `Delivers to ${s.delivers_to.map(stateLabel).join(', ')}` : null]].map(([Icon, t]) => t && (
+              {[[Clock, s.hours], [Truck, `${s.delivery_label} delivery`], [Package, `${s.orders_count.toLocaleString()} orders delivered`], ...(rated ? [[Repeat, `${s.on_time_pct}% delivered on time`]] : []), [MapPin, s.delivers_to?.length ? `Delivers to ${s.delivers_to.map(stateLabel).join(', ')}` : null]].map(([Icon, t]) => t && (
                 <span key={t} className="row g10 t14"><Icon size={18} className="leaf" />{t}</span>
               ))}
             </div>
@@ -145,9 +146,11 @@ export function Vendors() {
                     <tr key={v.code}>
                       <td className="w7 nowrap">{v.code}</td>
                       <td><Link to={`/stall/${v.slug}`} className="w6 coffee">{v.name}</Link>{v.specialties && <span className="t12 muted" style={{ display: 'block' }}>{v.specialties}</span>}</td>
-                      <td className="muted">{v.market}, {v.city}</td>
-                      <td><span className="row g8 nowrap"><Star size={14} className="warn" fill="currentColor" /><b>{v.rating.toFixed(1)}</b><span className={`pill ${tone}`}>{g}</span><span className="t12 muted">{v.reviews.toLocaleString()} reviews</span></span></td>
-                      <td className="num">{v.on_time_pct}%</td>
+                      <td className="muted">{v.market === v.city ? v.city : `${v.market}, ${v.city}`}</td>
+                      <td>{v.reviews > 0
+                        ? <span className="row g8 nowrap"><Star size={14} className="warn" fill="currentColor" /><b>{v.rating.toFixed(1)}</b><span className={`pill ${tone}`}>{g}</span><span className="t12 muted">{v.reviews.toLocaleString()} reviews</span></span>
+                        : <span className="row g8 nowrap"><span className="pill latte">New vendor</span><span className="t12 muted">No ratings yet</span></span>}</td>
+                      <td className="num">{v.reviews > 0 ? `${v.on_time_pct}%` : '—'}</td>
                       <td className="num">{v.products}</td>
                     </tr>
                   );

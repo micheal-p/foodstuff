@@ -74,7 +74,7 @@ final class MailboxLogin
         $email = strtolower(trim($email));
         $u = one('SELECT * FROM users WHERE email = ?', [$email]);
         if (!$u) {
-            $name = ucfirst(strtok($email, '@')) . ' (Foodstuff)';
+            $name = ucfirst(strtok($email, '@'));
             Accounts::upsert($email, $role, $name, null, null, 'mailbox sign-in');
             $u = one('SELECT * FROM users WHERE email = ?', [$email]);
         }

@@ -7,7 +7,8 @@ $img = fn(string $n) => "uploads/seed/$n.jpg";
 
 tx(function () use ($t, $img) {
     $cats = ['grains' => 'Grains & Rice', 'beans' => 'Beans', 'tubers' => 'Tubers & Yam', 'veg' => 'Pepper & Vegetables',
-        'oils' => 'Oils', 'fish' => 'Fish & Protein', 'garri' => 'Garri & Flour', 'spices' => 'Spices'];
+        'oils' => 'Oils', 'fish' => 'Fish & Protein', 'garri' => 'Garri & Flour', 'spices' => 'Spices',
+        'hampers' => 'Hamper Packages', 'bulk' => 'Bulk Buy'];
     $catId = []; $i = 0;
     foreach ($cats as $slug => $name) $catId[$slug] = insert('categories', ['slug' => $slug, 'name' => $name, 'sort' => $i++]);
 

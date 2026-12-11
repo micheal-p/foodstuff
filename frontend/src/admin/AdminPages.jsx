@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bike, ChevronLeft, ChevronRight, ImagePlus, Lock, MapPin, MessageCircle, Phone, Pencil, Plus, Search, Send, Ticket, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Bike, ChevronLeft, ChevronRight, ImagePlus, Lock, MapPin, MessageCircle, Phone, Pencil, Plus, RefreshCw, Search, Send, Ticket, Trash2, X } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, Field, Spinner, Empty } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ContactButtons } from '../components/Contact';
@@ -360,22 +360,92 @@ export function ProductEdit() {
 }
 
 /* ================= Orders & dispatch (A04) ================= */
+const ORDER_FILTERS = [
+  ['', 'All'], ['paid', 'New'], ['packing', 'Buying'], ['awaiting_rider', 'Needs rider'], ['on_the_way', 'On Delivery'],
+  ['delivered', 'Delivered'], ['pending_payment', 'Unpaid'], ['issues', 'Issues'],
+];
+const ORDER_EMPTY = {
+  '': ['No orders yet', 'Paid orders appear here straight away, and this page checks for new ones every 30 seconds.'],
+  paid: ['No new orders', 'Nothing waiting. New paid orders land here first.'],
+  packing: ['Nothing being bought', 'Orders move here when you press “Start buying”.'],
+  awaiting_rider: ['No orders waiting for a rider', 'Bought orders wait here until you assign a rider.'],
+  on_the_way: ['Nothing on the road', 'Orders with a rider show here until the customer gives their delivery code.'],
+  delivered: ['No delivered orders yet', 'Completed deliveries are kept here.'],
+  pending_payment: ['No unpaid orders', 'Customers who started checkout but haven’t paid show here.'],
+  issues: ['No open issues', 'Orders with an open support ticket show here.'],
+};
+
 export function AdminOrders() {
   const [params, setParams] = useSearchParams();
   const status = params.get('status') || '';
+  const q = params.get('q') || '';
   const open = Number(params.get('open')) || null;
-  const { data, error, reload } = useApi(`/admin/orders${status ? `?status=${status}` : ''}`);
-  const setOpen = (id) => { const n = new URLSearchParams(params); id ? n.set('open', id) : n.delete('open'); setParams(n, { replace: true }); };
+  const [search, setSearch] = useState(q);
+  const [checked, setChecked] = useState(() => new Date());
+  const qs = new URLSearchParams(); if (status) qs.set('status', status); if (q) qs.set('q', q);
+  const { data, error, reload } = useApi(`/admin/orders${qs.toString() ? `?${qs}` : ''}`);
+  const setParam = (k, v, keepOpen = true) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); if (!keepOpen) n.delete('open'); setParams(n, { replace: true }); };
+  const setOpen = (id) => setParam('open', id);
+  const refresh = () => { reload(); setChecked(new Date()); };
+
+  // New orders arrive while the page is open: check every 30 seconds while the tab is visible.
+  useEffect(() => {
+    const t = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
+    return () => clearInterval(t);
+  }, [status, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Search as you type (short pause so it doesn't fire on every key).
+  useEffect(() => { if (search === q) return undefined; const t = setTimeout(() => setParam('q', search.trim(), false), 350); return () => clearTimeout(t); }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const c = data?.counts || {};
-  const filters = [['', 'All'], ['paid', `New (${c.paid || 0})`], ['packing', `Buying (${c.packing || 0})`], ['awaiting_rider', `Needs rider (${c.awaiting_rider || 0})`], ['on_the_way', `On Delivery (${c.on_the_way || 0})`], ['delivered', `Delivered (${c.delivered || 0})`], ['pending_payment', `Unpaid (${c.pending_payment || 0})`], ['issues', 'Issues']];
+  const t = data?.today || {};
+  const waiting = (c.paid || 0) + (c.awaiting_rider || 0);
+  useEffect(() => { const old = document.title; document.title = waiting ? `(${waiting}) Orders · Foodstuff admin` : 'Orders · Foodstuff admin'; return () => { document.title = old; }; }, [waiting]);
+  const [emptyTitle, emptyText] = q ? ['No orders match', `Nothing found for “${q}”. Try the order number, the customer’s name or phone.`] : ORDER_EMPTY[status] || ORDER_EMPTY[''];
+
   return (
     <>
-      <Head title="Orders & dispatch" sub="New → Buying → On Delivery → Delivered. Buy the items, assign a rider, and track every delivery." />
-      <div className="chips">{filters.map(([k, l]) => <button key={k} className={`chip ${status === k ? 'on' : ''}`} onClick={() => { const n = new URLSearchParams(); if (k) n.set('status', k); setParams(n, { replace: true }); }}>{l}</button>)}</div>
+      <Head title="Orders & dispatch" sub="New → Buying → On Delivery → Delivered."
+        right={(
+          <div className="row g8 wrap">
+            <label className="input osearch"><Search size={17} /><input aria-label="Search orders" placeholder="Order no., name or phone" value={search} onChange={(e) => setSearch(e.target.value)} />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch('')}><X size={16} /></button>}</label>
+            <button className="btn ghost sm" onClick={refresh} title="Check for new orders"><RefreshCw size={15} />Refresh</button>
+            <span className="t12 muted nowrap">Updated {checked.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(/\s/g, '')}</span>
+          </div>
+        )} />
+
+      <div className="ostats">
+        <button className={`ostat ${waiting ? 'hot' : ''}`} onClick={() => setParam('status', c.paid ? 'paid' : 'awaiting_rider', false)}>
+          <span className="t13 w6">Needs action</span><b>{waiting}</b><span className="t12">{c.paid || 0} new · {c.awaiting_rider || 0} need a rider</span>
+        </button>
+        <button className="ostat" onClick={() => setParam('status', 'packing', false)}><span className="t13 w6">Buying now</span><b>{c.packing || 0}</b><span className="t12">at the market</span></button>
+        <button className="ostat" onClick={() => setParam('status', 'on_the_way', false)}><span className="t13 w6">On the road</span><b>{c.on_the_way || 0}</b><span className="t12">with riders</span></button>
+        <div className="ostat"><span className="t13 w6">Today</span><b>{naira(t.sales || 0)}</b><span className="t12">{t.orders || 0} paid · {t.delivered || 0} delivered</span></div>
+      </div>
+
+      <div className="chips ochips" role="tablist" aria-label="Filter orders">
+        {ORDER_FILTERS.map(([k, l]) => {
+          const n = k === '' ? null : (c[k] || 0);
+          return (
+            <button key={k} role="tab" aria-selected={status === k} className={`chip ${status === k ? 'on' : ''}`} onClick={() => setParam('status', k, false)}>
+              {l}{n !== null && <span className={`n ${n && ['paid', 'awaiting_rider', 'issues'].includes(k) ? 'alert' : ''}`}>{n}</span>}
+            </button>
+          );
+        })}
+      </div>
       <ErrorBox error={error} retry={reload} />
       <div className="split">
-        <div className="tablewrap">{data ? <OrderTable orders={data.orders} selected={open} onSelect={setOpen} /> : <PageLoader />}</div>
-        {open ? <OrderPanel id={open} onChange={reload} onClose={() => setOpen(null)} /> : <div className="kpi"><span className="muted t14">Select an order to pack it, assign a rider or update its status.</span></div>}
+        <div className="tablewrap">{data ? (data.orders.length ? <OrderTable orders={data.orders} selected={open} onSelect={setOpen} /> : <Empty icon={q ? Search : Ticket} title={emptyTitle} text={emptyText} />) : <PageLoader />}</div>
+        {open ? <OrderPanel id={open} onChange={refresh} onClose={() => setOpen(null)} /> : (
+          <div className="kpi g12 oguide">
+            <b className="t15">How an order moves</b>
+            {[['New', 'Paid by the customer. Press “Start buying”.'], ['Buying', 'Buy the items at the market, then press “Bought”.'],
+              ['Needs rider', 'Pick a free rider and assign them. The customer is told who’s coming.'],
+              ['On Delivery', 'Ask the customer for their 4-digit code to mark it delivered.']].map(([h, d], i) => (
+              <div key={h} className="row g10" style={{ alignItems: 'flex-start' }}><span className="ostep">{i + 1}</span><span className="col g2"><b className="t14">{h}</b><span className="t13 muted lh">{d}</span></span></div>
+            ))}
+            <span className="t12 muted lh">Click any order to open it here.</span>
+          </div>
+        )}
       </div>
     </>
   );

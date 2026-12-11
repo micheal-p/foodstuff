@@ -377,11 +377,22 @@ final class AdminController
         if ($status === 'to_pack') $where = "o.status IN ('paid','packing')";
         elseif ($status === 'issues') $where = "o.id IN (SELECT order_id FROM tickets WHERE status <> 'resolved' AND order_id IS NOT NULL)";
         elseif ($status) { $where = 'o.status = ?'; $params[] = $status; }
-        if ($q = trim((string) input('q', ''))) { $where .= ' AND o.ref LIKE ?'; $params[] = '%' . $q . '%'; }
-        $rows = all("SELECT o.* FROM orders o WHERE $where ORDER BY o.id DESC LIMIT 100", $params);
+        // Search by order number, customer name or phone (any format: 0803…, +234803…).
+        if ($q = trim(mb_substr((string) input('q', ''), 0, 60))) {
+            $digits = preg_replace('/\D/', '', $q);
+            $like = '%' . str_replace(['%', '_'], '', ltrim($q, '#')) . '%';
+            $where .= ' AND (o.ref LIKE ? OR u.name LIKE ?' . (strlen($digits) >= 6 ? ' OR u.phone LIKE ? OR u.whatsapp LIKE ?' : '') . ')';
+            array_push($params, $like, $like);
+            if (strlen($digits) >= 6) { $tail = '%' . substr($digits, -9) . '%'; array_push($params, $tail, $tail); }
+        }
+        $rows = all("SELECT o.* FROM orders o LEFT JOIN users u ON u.id = o.user_id WHERE $where ORDER BY o.id DESC LIMIT 100", $params);
         $counts = [];
         foreach (all('SELECT status, COUNT(*) c FROM orders GROUP BY status') as $c) $counts[$c['status']] = (int) $c['c'];
-        return ['orders' => array_map([self::class, 'orderRow'], $rows), 'counts' => $counts];
+        $counts['issues'] = (int) one("SELECT COUNT(DISTINCT order_id) c FROM tickets WHERE status <> 'resolved' AND order_id IS NOT NULL")['c'];
+        $day = date('Y-m-d') . ' 00:00:00';
+        $today = one("SELECT COUNT(*) orders, COALESCE(SUM(total), 0) sales FROM orders WHERE payment_status = 'paid' AND status <> 'cancelled' AND COALESCE(paid_at, created_at) >= ?", [$day]);
+        $today['delivered'] = one("SELECT COUNT(*) c FROM orders WHERE status = 'delivered' AND delivered_at >= ?", [$day])['c'];
+        return ['orders' => array_map([self::class, 'orderRow'], $rows), 'counts' => $counts, 'today' => array_map('intval', $today)];
     }
 
     public const ACTIVE = ['paid', 'packing', 'awaiting_rider', 'on_the_way'];

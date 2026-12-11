@@ -10,7 +10,8 @@ import { DeliverTo } from '../context/LocationContext';
 import { Seo } from '../lib/seo';
 
 const CATS = [['', 'All categories'], ['grains', 'Grains & Rice'], ['beans', 'Beans'], ['tubers', 'Tubers & Yam'], ['veg', 'Pepper & Vegetables'],
-  ['oils', 'Oils'], ['fish', 'Fish & Protein'], ['garri', 'Garri & Flour'], ['spices', 'Spices']];
+  ['oils', 'Oils'], ['fish', 'Fish & Protein'], ['garri', 'Garri & Flour'], ['spices', 'Spices'],
+  ['hampers', 'Hamper Packages'], ['bulk', 'Bulk Buy']];
 
 export function SearchBox({ autoFocus, placeholder = 'Search rice, beans, palm oil…' }) {
   const [params] = useSearchParams();

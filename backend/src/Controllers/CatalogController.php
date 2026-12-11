@@ -107,7 +107,7 @@ final class CatalogController
     public static function home(): array
     {
         $starred = self::starredIds();
-        $stalls = all('SELECT * FROM stalls WHERE active = 1 ORDER BY customers_count DESC');
+        $stalls = all("SELECT * FROM stalls s WHERE s.active = 1 AND EXISTS (SELECT 1 FROM products p WHERE p.stall_id = s.id AND p.status = 'live') ORDER BY s.customers_count DESC");
         usort($stalls, fn($a, $b) => (int) in_array((int) $b['id'], $starred, true) <=> (int) in_array((int) $a['id'], $starred, true));
         [$zoneSql, $zoneParams] = self::stateSql();
         $popular = all(self::PRODUCT_SELECT . " WHERE p.status = 'live' AND s.active = 1 AND $zoneSql ORDER BY p.featured DESC, p.sold_count DESC LIMIT 10", $zoneParams);
@@ -148,7 +148,7 @@ final class CatalogController
     public static function stalls(): array
     {
         $starred = self::starredIds();
-        return ['stalls' => array_map(fn($s) => self::stall($s, $starred), all('SELECT * FROM stalls WHERE active = 1 ORDER BY customers_count DESC'))];
+        return ['stalls' => array_map(fn($s) => self::stall($s, $starred), all("SELECT * FROM stalls s WHERE s.active = 1 AND EXISTS (SELECT 1 FROM products p WHERE p.stall_id = s.id AND p.status = 'live') ORDER BY s.customers_count DESC"))];
     }
 
     /** Public vendor list: code and quality rating (no vendor logins in phase 1). */
@@ -156,7 +156,7 @@ final class CatalogController
     {
         $rows = all("SELECT s.id, s.code, s.slug, s.name, s.market, s.city, s.rating, s.reviews_count, s.on_time_pct, s.specialties,
                 (SELECT COUNT(*) FROM products p WHERE p.stall_id = s.id AND p.status = 'live') products
-            FROM stalls s WHERE s.active = 1 ORDER BY s.rating DESC, s.reviews_count DESC");
+            FROM stalls s WHERE s.active = 1 ORDER BY (s.reviews_count > 0) DESC, s.rating DESC, s.reviews_count DESC, s.name");
         return ['vendors' => array_map(fn($s) => ['code' => $s['code'] ?: sprintf('V-%03d', $s['id']), 'slug' => $s['slug'], 'name' => $s['name'],
             'market' => $s['market'], 'city' => $s['city'], 'rating' => (float) $s['rating'], 'reviews' => (int) $s['reviews_count'],
             'on_time_pct' => (int) $s['on_time_pct'], 'specialties' => $s['specialties'], 'products' => (int) $s['products']], $rows)];
