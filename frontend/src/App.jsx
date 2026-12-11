@@ -49,8 +49,8 @@ const Track = pick(loaders.track, 'default');
 const AdminLayout = pick(loaders.adminLayout, 'default');
 const Rider = pick(loaders.rider, 'default');
 const [NotificationSettings, Unsubscribe, ConfirmSubscribe] = ['NotificationSettings', 'Unsubscribe', 'ConfirmSubscribe'].map((n) => pick(loaders.subs, n));
-const [Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminSeasons, AdminDelivery] =
-  ['Dashboard', 'Products', 'ProductEdit', 'AdminOrders', 'AdminTickets', 'AdminStalls', 'AdminSeasons', 'AdminDelivery'].map((n) => pick(loaders.admin, n));
+const [Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminSeasons, AdminDelivery, AdminCategories] =
+  ['Dashboard', 'Products', 'ProductEdit', 'AdminOrders', 'AdminTickets', 'AdminStalls', 'AdminSeasons', 'AdminDelivery', 'AdminCategories'].map((n) => pick(loaders.admin, n));
 const [AdminRiders, AdminCustomers, AdminStaff, AdminMessages, AdminAudit, AdminSettings] =
   ['AdminRiders', 'AdminCustomers', 'AdminStaff', 'AdminMessages', 'AdminAudit', 'AdminSettings'].map((n) => pick(loaders.team, n));
 
@@ -190,6 +190,7 @@ export default function App() {
           <Route path="messages" element={<AdminMessages />} />
           <Route path="audit" element={<AdminAudit />} />
           <Route path="settings" element={<AdminSettings />} />
+          <Route path="categories" element={<AdminCategories />} />
           <Route path="*" element={<ErrorPage kind={404} />} />
         </Route>
       </Routes>

@@ -70,6 +70,13 @@ export function prefetch(path) {
 
 export const naira = (n) => '₦' + Math.round(Number(n) || 0).toLocaleString('en-NG');
 
+/** Delete from the back office after a confirm. Resolves to a message, or null if cancelled. */
+export async function confirmDelete(url, what) {
+  if (!window.confirm(`Delete ${what}?\n\nIf it has past orders it is hidden instead, so receipts stay correct.`)) return null;
+  const r = await api(url, { method: 'DELETE' });
+  return r.result === 'archived' ? `${what} has past orders, so it was hidden instead of deleted.` : `${what} deleted.`;
+}
+
 export const initials = (name = '') => (name.match(/\p{L}[\p{L}'’-]*/gu) || []).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || '?';
 
 export function timeAgo(iso) {

@@ -3,7 +3,7 @@ import { Megaphone, Pencil, Plus, ScrollText, Send, Trash2 } from 'lucide-react'
 import { useApi, ErrorBox, PageLoader, Field, Spinner, Empty, Sheet, Checkbox } from '../components/ui';
 import { ContactButtons, waLink } from '../components/Contact';
 import { useAuth } from '../context/AuthContext';
-import { api, naira, dateLabel, clock, timeAgo } from '../lib/api';
+import { api, naira, dateLabel, clock, timeAgo, confirmDelete } from '../lib/api';
 import { stateLabel, useLocationPick } from '../context/LocationContext';
 
 function Head({ title, sub, right }) {
@@ -29,6 +29,8 @@ export function AdminRiders() {
   const [errors, setErrors] = useState({});
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(null);
+  const remove = async (r) => { setNote(null); try { const m = await confirmDelete(`/admin/riders/${r.id}`, r.name); if (m) { setNote(m); reload(); } } catch (x) { setNote(x.message); } };
   const open = (r) => { setErrors({}); setErr(null); setEdit(r ? { ...r, same: !r.whatsapp || r.whatsapp === r.phone, active: !!Number(r.active) } : { name: '', phone: '', email: '', whatsapp: '', same: true, bike_plate: '', city: 'Lagos', active: true }); };
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setErr(null);
@@ -42,6 +44,7 @@ export function AdminRiders() {
     <>
       <Head title="Dispatch riders" sub="Each rider signs in to the rider app with their phone number and sees only their own deliveries."
         right={can('riders.manage') && <button className="btn primary sm" onClick={() => open(null)}><Plus size={16} />Add rider</button>} />
+      {note && <div className="form-note">{note}</div>}
       <ErrorBox error={error} retry={reload} />
       <div className="tablewrap">{!data ? <PageLoader /> : (
         <table className="stack"><thead><tr><th>Rider</th><th>Contact</th><th>Bike</th><th>City</th><th>App</th><th className="num">On a trip</th><th className="num">Delivered</th><th /></tr></thead>
@@ -52,7 +55,7 @@ export function AdminRiders() {
               <td>{r.bike_plate}</td><td>{r.city}</td>
               <td>{r.user_id ? <span className="pill green">Signed up</span> : <span className="pill">No sign-in</span>}</td>
               <td className="num">{r.active_orders}</td><td className="num">{r.deliveries}</td>
-              <td>{can('riders.manage') && <button className="btn ghost sm" onClick={() => open(r)} aria-label={`Edit ${r.name}`}><Pencil size={15} /></button>}</td>
+              <td>{can('riders.manage') && <span className="row g4 nowrap"><button className="btn ghost sm" onClick={() => open(r)} aria-label={`Edit ${r.name}`}><Pencil size={15} /></button><button className="btn ghost sm danger" onClick={() => remove(r)} aria-label={`Delete ${r.name}`}><Trash2 size={15} /></button></span>}</td>
             </tr>
           ))}</tbody></table>
       )}</div>
@@ -257,10 +260,11 @@ export function AdminMessages() {
             </Checkbox>
           ))}
           <b className="t14">Who</b>
+          {servedStates.length <= 1 ? <span className="t14 muted">Everyone who signed up for messages{servedStates[0] ? ` (we deliver in ${servedStates[0].label})` : ''}.</span> : (
           <div className="chips" style={{ margin: 0 }}>
             <button type="button" className={`chip ${!states.length ? 'on' : ''}`} onClick={() => setStates([])}>Everyone</button>
             {servedStates.map((s) => <button type="button" key={s.name} className={`chip ${states.includes(s.name) ? 'on' : ''}`} onClick={() => setStates(states.includes(s.name) ? states.filter((x) => x !== s.name) : [...states, s.name])}>{s.label}</button>)}
-          </div>
+          </div>)}
           {note && <div className={note.ok ? 'form-note' : 'form-error'}>{note.text}</div>}
           <div className="row g10 wrap">
             <button type="button" className="btn soft" disabled={busy || !f.title || !f.body} onClick={() => send(true)}><Send size={16} />Send me a test</button>
@@ -314,6 +318,37 @@ export function AdminSettings() {
           <button className="btn primary" disabled={busy}>{busy && <Spinner />}Save settings</button>
         </form>
       )}
+      <SampleData />
     </>
+  );
+}
+
+/** The demo stores, products and riders from the first install: remove them in one go before launch. */
+function SampleData() {
+  const { data, setData } = useApi('/admin/sample-data');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  if (!data) return null;
+  const left = data.stores.length + data.riders.length;
+  const remove = async () => {
+    if (!window.confirm(`Remove the sample data?\n\n${data.stores.length} demo stores (${data.products} products) and ${data.riders.length} demo riders.\n\nYour real vendors, customers and orders are not touched.`)) return;
+    setBusy(true); setMsg(null);
+    try { const r = await api('/admin/sample-data/remove', { method: 'POST' }); setData(r); setMsg(`Done: ${r.deleted} removed${r.archived ? `, ${r.archived} hidden because they have orders` : ''}.`); }
+    catch (x) { setMsg(x.message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="kpi g12" style={{ maxWidth: 640, marginTop: 20 }}>
+      <b className="t16">Sample data</b>
+      {left ? (
+        <>
+          <span className="t14 muted lh">The shop came with demo content so you could try it. Remove it before launch:</span>
+          {data.stores.length > 0 && <span className="t14"><b>Demo stores:</b> {data.stores.join(', ')} ({data.products} products)</span>}
+          {data.riders.length > 0 && <span className="t14"><b>Demo riders:</b> {data.riders.join(', ')}</span>}
+          <button className="btn ghost danger" disabled={busy} onClick={remove}>{busy && <Spinner />}<Trash2 size={16} />Remove sample data</button>
+          <span className="t12 muted lh">Your real vendors, products, customers and orders are not touched. Anything with past orders is hidden instead of deleted.</span>
+        </>
+      ) : <span className="t14 leaf w6">No sample data left.</span>}
+      {msg && <span className="t14 w6">{msg}</span>}
+    </div>
   );
 }

@@ -51,7 +51,7 @@ function WebNav() {
           {user
             ? <Link to="/account" className="row g8 t14 w5 nowrap"><User size={18} />{user.name.split(' ')[0]}</Link>
             : <Link to="/signin" className="row g8 t14 w5 nowrap"><User size={18} />Sign in</Link>}
-          {user && ['admin', 'support'].includes(user.role) && <Link to="/admin" className="row g8 t14 w5 nowrap"><LayoutGrid size={18} />Admin</Link>}
+          {user && ['admin', 'support'].includes(user.role) && <Link to="/admin" className="row g8 t14 w5 nowrap"><LayoutGrid size={18} />Dashboard</Link>}
           <Link to="/cart" className="btn primary sm" style={{ padding: '10px 16px' }}><ShoppingCart size={18} />Basket · <span className="cart-count" key={cart.count}>{cart.count}</span></Link>
         </div>
       </div>

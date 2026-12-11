@@ -4,7 +4,7 @@ import { ArrowLeft, Bike, ChevronLeft, ChevronRight, ImagePlus, Lock, MapPin, Me
 import { useApi, ErrorBox, PageLoader, Field, Spinner, Empty } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ContactButtons } from '../components/Contact';
-import { api, naira, timeAgo, clock, dateLabel } from '../lib/api';
+import { api, naira, timeAgo, clock, dateLabel, confirmDelete } from '../lib/api';
 
 const statusPill = (s) => ({ delivered: 'green', on_the_way: 'dark', paid: 'latte', packing: 'warn', awaiting_rider: 'red', pending_payment: 'latte', cancelled: 'red' }[s] || 'latte');
 const ticketPill = (s) => ({ open: 'red', in_review: 'warn', waiting: 'latte', resolved: 'green' }[s] || 'latte');
@@ -648,14 +648,17 @@ const STORE_BLANK = { name: '', short_name: '', market: '', city: '', specialtie
 
 export function AdminStalls() {
   const { can } = useAuth();
-  const { data, error, setData } = useApi('/admin/stalls');
+  const { data, error, setData, reload } = useApi('/admin/stalls');
   const [form, setForm] = useState(null); // null = closed, {} = new, {id...} = edit
+  const [note, setNote] = useState(null);
+  const remove = async (s) => { setNote(null); try { const m = await confirmDelete(`/admin/stalls/${s.id}`, s.name); if (m) { setNote(m); reload(); } } catch (x) { setNote(x.message); } };
   const live = data?.stalls.filter((s) => s.active).length || 0;
   return (
     <>
       <Head title="Stores" sub={data ? `${live} live store${live === 1 ? '' : 's'}${live < 20 ? ` · ${20 - live} more to reach 20 at launch` : ''}` : 'The storefronts customers shop from.'}
         right={can('products.edit') && <button className="btn primary sm" onClick={() => setForm({ ...STORE_BLANK })}><Plus size={16} />Add store</button>} />
       <ErrorBox error={error} />
+      {note && <div className="form-note">{note}</div>}
       {form && <StoreForm initial={form} onClose={() => setForm(null)} onSaved={(d) => { setData(d); setForm(null); }} />}
       <div className="tablewrap">{!data ? <PageLoader /> : (
         <table className="stack"><thead><tr><th>Code</th><th>Store</th><th>Market</th><th>Quality rating</th><th>Delivery</th><th className="num">Products</th><th /></tr></thead>
@@ -664,7 +667,7 @@ export function AdminStalls() {
               <td className="w6 nowrap">{s.code}</td>
               <td><Link to={`/stall/${s.slug}`} className="row g10"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 36, height: 36 }} /><b>{s.name}</b></Link></td>
               <td className="muted">{s.market}, {s.city}</td><td>★ {s.rating} <span className="muted">({s.reviews_count})</span></td><td>{s.delivery_label}</td><td className="num">{s.products_count}</td>
-              <td>{can('products.edit') && <button aria-label="Edit store" onClick={() => setForm({ ...STORE_BLANK, ...s, specialties: s.specialties_text || '', story: s.story || '', hours: s.hours || '', rating: String(s.rating), image: s.image_path || '', image_url: s.image })}><Pencil size={16} className="muted" /></button>}</td>
+              <td>{can('products.edit') && <span className="row g4 nowrap"><button aria-label="Edit store" onClick={() => setForm({ ...STORE_BLANK, ...s, specialties: s.specialties_text || '', story: s.story || '', hours: s.hours || '', rating: String(s.rating), image: s.image_path || '', image_url: s.image })}><Pencil size={16} className="muted" /></button><button className="btn ghost sm danger" aria-label={`Delete ${s.name}`} onClick={() => remove(s)}><Trash2 size={15} /></button></span>}</td>
             </tr>
           ))}</tbody></table>
       )}</div>
@@ -984,5 +987,55 @@ function Surges() {
         <button className="btn sm primary" disabled={busy || cap === null} onClick={async () => { if (await call('/admin/delivery/settings', 'POST', { max_surge_percent: Number(cap) })) setCap(null); }}>Save</button>
       </div>
     </div>
+  );
+}
+
+/* ================= Categories ================= */
+export function AdminCategories() {
+  const { can } = useAuth();
+  const { data, error, reload } = useApi('/admin/categories');
+  const [edit, setEdit] = useState(null); // {id?, name, sort}
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(null);
+  const [err, setErr] = useState(null);
+  const editable = can('products.edit');
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try { await api(edit.id ? `/admin/categories/${edit.id}` : '/admin/categories', { method: edit.id ? 'PUT' : 'POST', body: { name: edit.name, sort: String(edit.sort ?? '') } }); setEdit(null); setNote(`${edit.name} saved.`); reload(); }
+    catch (x) { setErr(x.message); } finally { setBusy(false); }
+  };
+  const remove = async (c) => {
+    if (!window.confirm(`Delete the category “${c.name}”?`)) return;
+    setNote(null);
+    try { await api(`/admin/categories/${c.id}`, { method: 'DELETE' }); setNote(`${c.name} deleted.`); reload(); } catch (x) { setNote(x.message); }
+  };
+  return (
+    <>
+      <Head title="Categories" sub="The groups customers browse by (Grains & Rice, Hamper Packages…). Lower numbers show first."
+        right={editable && <button className="btn primary sm" onClick={() => { setErr(null); setEdit({ name: '', sort: '' }); }}><Plus size={16} />Add category</button>} />
+      <ErrorBox error={error} retry={reload} />
+      {note && <div className="form-note">{note}</div>}
+      {edit && (
+        <form className="kpi g12" onSubmit={save} style={{ maxWidth: 520 }}>
+          <b className="t16">{edit.id ? 'Edit category' : 'New category'}</b>
+          <Field label="Name" name="cat-name" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required autoFocus />
+          <Field label="Order (lower shows first)" name="cat-sort" inputMode="numeric" value={edit.sort} onChange={(e) => setEdit({ ...edit, sort: e.target.value.replace(/\D/g, '') })} placeholder="Leave empty to put it last" />
+          {err && <div className="form-error">{err}</div>}
+          <div className="row g10"><button className="btn primary" disabled={busy || edit.name.trim().length < 2}>{busy && <Spinner />}Save</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancel</button></div>
+        </form>
+      )}
+      <div className="tablewrap">{!data ? <PageLoader /> : (
+        <table className="stack"><thead><tr><th className="num">Order</th><th>Category</th><th>Link</th><th className="num">Products</th><th /></tr></thead>
+          <tbody>{data.categories.map((c) => (
+            <tr key={c.id}>
+              <td className="num muted">{c.sort}</td>
+              <td className="w6">{c.name}</td>
+              <td><Link to={`/market?category=${c.slug}`} className="t13 coffee">/market?category={c.slug}</Link></td>
+              <td className="num">{c.products}</td>
+              <td>{editable && <span className="row g4 nowrap"><button className="btn ghost sm" aria-label={`Edit ${c.name}`} onClick={() => { setErr(null); setEdit({ id: c.id, name: c.name, sort: String(c.sort) }); }}><Pencil size={15} /></button><button className="btn ghost sm danger" aria-label={`Delete ${c.name}`} disabled={c.products > 0} title={c.products ? 'Move its products to another category first' : 'Delete'} onClick={() => remove(c)}><Trash2 size={15} /></button></span>}</td>
+            </tr>
+          ))}</tbody></table>
+      )}</div>
+    </>
   );
 }

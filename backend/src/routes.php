@@ -178,6 +178,62 @@ $r->post('/api/admin/stalls', fn() => AdminController::saveStall());
 $r->put('/api/admin/stalls/{id}', fn($id) => AdminController::saveStall($id));
 $r->get('/api/admin/customers', [AdminController::class, 'customers']);
 $r->get('/api/admin/riders', [AdminController::class, 'riders']);
+// Delete: anything real orders point to is archived (hidden) instead, so receipts and history stay correct.
+$r->delete('/api/admin/riders/{id}', function ($id) {
+    $staff = Auth::requirePerm('riders.manage');
+    $name = one('SELECT name FROM riders WHERE id = ?', [(int) $id])['name'] ?? abort(404, 'Rider not found.');
+    $how = Cleanup::rider((int) $id);
+    Privacy::audit($staff, 'rider_' . $how, "rider #$id $name", '');
+    return ['ok' => true, 'result' => $how];
+});
+$r->delete('/api/admin/stalls/{id}', function ($id) {
+    $staff = Auth::requirePerm('products.edit');
+    $name = one('SELECT name FROM stalls WHERE id = ?', [(int) $id])['name'] ?? abort(404, 'Store not found.');
+    $how = Cleanup::stall((int) $id);
+    Privacy::audit($staff, 'store_' . $how, "store #$id $name", '');
+    return ['ok' => true, 'result' => $how];
+});
+// Categories
+$r->get('/api/admin/categories', function () {
+    Auth::requirePerm('products.view');
+    return ['categories' => array_map(fn($c) => $c + ['products' => (int) $c['products']],
+        all('SELECT c.id, c.slug, c.name, c.sort, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) products FROM categories c ORDER BY c.sort, c.id'))];
+});
+$saveCategory = function (?string $id = null) {
+    $staff = Auth::requirePerm('products.edit');
+    $d = validate(['name' => 'required,min:2,max:60', 'sort' => 'max:5']);
+    $name = trim($d['name']);
+    $slug = $id ? null : slugify($name);
+    if ($slug !== null && one('SELECT id FROM categories WHERE slug = ?', [$slug])) abort(422, 'There is already a category with that name.', ['name' => 'Already exists']);
+    $sort = isset($d['sort']) && $d['sort'] !== '' ? (int) $d['sort'] : (int) (one('SELECT MAX(sort) m FROM categories')['m'] ?? 0) + 1;
+    if ($id) {
+        one('SELECT id FROM categories WHERE id = ?', [(int) $id]) ?? abort(404, 'Category not found.');
+        update('categories', ['name' => $name, 'sort' => $sort], 'id = :id', ['id' => (int) $id]);
+    } else {
+        $id = (string) insert('categories', ['slug' => $slug, 'name' => $name, 'sort' => $sort]);
+    }
+    Privacy::audit($staff, 'category_saved', "category #$id $name", '');
+    return ['ok' => true, 'id' => (int) $id];
+};
+$r->post('/api/admin/categories', fn() => $saveCategory());
+$r->put('/api/admin/categories/{id}', fn($id) => $saveCategory($id));
+$r->delete('/api/admin/categories/{id}', function ($id) {
+    $staff = Auth::requirePerm('products.edit');
+    $c = one('SELECT * FROM categories WHERE id = ?', [(int) $id]) ?? abort(404, 'Category not found.');
+    $n = (int) one('SELECT COUNT(*) c FROM products WHERE category_id = ?', [(int) $id])['c'];
+    if ($n) abort(422, "$n product" . ($n === 1 ? ' is' : 's are') . ' in this category. Move them to another category first.');
+    q('DELETE FROM categories WHERE id = ?', [(int) $id]);
+    Privacy::audit($staff, 'category_deleted', "category #$id {$c['name']}", '');
+    return ['ok' => true];
+});
+// Sample data from the first install (demo stores, their products, demo riders): see it and remove it in one go.
+$r->get('/api/admin/sample-data', function () { Auth::requirePerm('settings'); return Cleanup::sampleCounts(); });
+$r->post('/api/admin/sample-data/remove', function () {
+    $staff = Auth::requirePerm('settings');
+    $out = Cleanup::removeSamples();
+    Privacy::audit($staff, 'sample_data_removed', 'sample stores and riders', "{$out['deleted']} deleted, {$out['archived']} archived");
+    return $out + Cleanup::sampleCounts();
+});
 $r->get('/api/admin/seasons', [AdminController::class, 'seasons']);
 $r->get('/api/admin/delivery/prices', [AdminController::class, 'deliveryPrices']);
 $r->post('/api/admin/delivery/prices', [AdminController::class, 'saveDeliveryPrices']);
