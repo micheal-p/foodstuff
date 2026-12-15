@@ -121,6 +121,23 @@ function upgrade(string $sql, bool $mysql): void
         // Stores without a photo show a plain basket until a real photo is uploaded (Admin → Stores).
         $n = q("UPDATE stalls SET image = 'uploads/brand/store.svg' WHERE image IS NULL OR image = ''")->rowCount();
         if ($n) $done[] = "$n store placeholders";
+        // Real market photos in place of the AI pictures. Only touches pictures nobody has replaced in admin.
+        $photos = [
+            'mama-junior' => 'crayfish', 'abi-best' => 'crayfish', 'iya-bisi' => 'tomato-seller', 'mummy-ayomide' => 'tomato-trader',
+            'mama-cynthia' => 'hero', 'mummy-damilare' => 'pepper-market', 'alhaji-musa' => 'yam-seller', 'iya-thank-god' => 'yam-market',
+            'bisi-fresh-produce' => 'tomato-trader', 'funke-provisions' => 'yam-market', 'rukky-pantry' => 'pepper-market', 'ihedioha-farm-foods' => 'yam-seller',
+        ];
+        $p = 0;
+        foreach ($photos as $slug => $file) {
+            $path = "uploads/photos/$file.jpg";
+            $p += q("UPDATE stalls SET image = ?, cover = ? WHERE slug = ? AND (image IS NULL OR image = '' OR image = 'uploads/brand/store.svg' OR image LIKE 'uploads/seed/%')",
+                [$path, $path, $slug])->rowCount();
+        }
+        foreach (['tomato' => 'tomato', 'pepper' => 'pepper', 'yam' => 'yam', 'bisi' => 'tomato-trader', 'funke' => 'yam-market', 'rukky' => 'pepper-market', 'ihedioha' => 'yam-seller'] as $old => $f) {
+            $p += q('UPDATE products SET image = ? WHERE image = ?', ["uploads/photos/$f.jpg", "uploads/seed/$old.jpg"])->rowCount();
+            $p += q('UPDATE product_images SET path = ? WHERE path = ?', ["uploads/photos/$f.jpg", "uploads/seed/$old.jpg"])->rowCount();
+        }
+        if ($p) $done[] = "$p real photos";
     }
     $n = q("UPDATE users SET name = REPLACE(name, ' (Foodstuff)', '') WHERE role <> 'customer' AND name LIKE '% (Foodstuff)'")->rowCount();
     if ($n) $done[] = "$n staff names tidied";
@@ -176,7 +193,7 @@ if ($seed) {
 // Fast-loading WebP copies of every product and store photo (only makes the missing ones).
 if (Images::supported()) {
     $paths = array_merge(array_column(all('SELECT path FROM product_images'), 'path'), array_column(all('SELECT image FROM products'), 'image'),
-        array_column(all('SELECT image FROM stalls'), 'image'), array_column(all('SELECT cover FROM stalls'), 'cover'), ['uploads/seed/hero.jpg', 'uploads/seed/rider.jpg']);
+        array_column(all('SELECT image FROM stalls'), 'image'), array_column(all('SELECT cover FROM stalls'), 'cover'), ['uploads/photos/hero.jpg', 'uploads/seed/rider.jpg']);
     $n = 0;
     foreach (array_unique(array_filter($paths)) as $p) if (Images::variants($p)) $n++;
     echo "Photos ready: $n.\n";

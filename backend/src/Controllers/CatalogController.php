@@ -122,7 +122,7 @@ final class CatalogController
             'state' => $state, 'state_served' => $state ? Locations::served($state) : true,
             'delivery' => $state && Locations::served($state) ? self::deliveryFor($stalls) : null,
             'banner' => ['badge' => 'FIRST ORDER', 'title' => 'Free delivery on your first order', 'subtitle' => 'Use code WELCOME0 at checkout',
-                'image' => img_url('uploads/seed/hero.jpg', 'lg')],
+                'image' => img_url('uploads/photos/hero.jpg', 'lg')],
         ];
     }
 
@@ -154,12 +154,12 @@ final class CatalogController
     /** Public vendor list: code and quality rating (no vendor logins in phase 1). */
     public static function vendors(): array
     {
-        $rows = all("SELECT s.id, s.code, s.slug, s.name, s.market, s.city, s.rating, s.reviews_count, s.on_time_pct, s.specialties,
+        $rows = all("SELECT s.id, s.code, s.slug, s.name, s.market, s.city, s.rating, s.reviews_count, s.on_time_pct, s.specialties, s.image,
                 (SELECT COUNT(*) FROM products p WHERE p.stall_id = s.id AND p.status = 'live') products
             FROM stalls s WHERE s.active = 1 ORDER BY (s.reviews_count > 0) DESC, s.rating DESC, s.reviews_count DESC, s.name");
         return ['vendors' => array_map(fn($s) => ['code' => $s['code'] ?: sprintf('V-%03d', $s['id']), 'slug' => $s['slug'], 'name' => $s['name'],
             'market' => $s['market'], 'city' => $s['city'], 'rating' => (float) $s['rating'], 'reviews' => (int) $s['reviews_count'],
-            'on_time_pct' => (int) $s['on_time_pct'], 'specialties' => $s['specialties'], 'products' => (int) $s['products']], $rows)];
+            'on_time_pct' => (int) $s['on_time_pct'], 'specialties' => $s['specialties'], 'products' => (int) $s['products'], 'image' => $s['image'] ? img_url($s['image'], 'sm') : null], $rows)];
     }
 
     public static function showStall(string $slug): array

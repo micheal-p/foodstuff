@@ -3,7 +3,10 @@ declare(strict_types=1);
 /** Demo data: the four stores, their products, riders, promo codes and two accounts. */
 
 $t = now();
-$img = fn(string $n) => "uploads/seed/$n.jpg";
+// Real market photos where we have them; the rest are placeholders until real ones are uploaded.
+$real = ['hero' => 'hero', 'tomato' => 'tomato', 'pepper' => 'pepper', 'yam' => 'yam',
+    'bisi' => 'tomato-trader', 'funke' => 'yam-market', 'rukky' => 'pepper-market', 'ihedioha' => 'yam-seller'];
+$img = fn(string $n) => isset($real[$n]) ? "uploads/photos/{$real[$n]}.jpg" : "uploads/seed/$n.jpg";
 
 tx(function () use ($t, $img) {
     $cats = ['grains' => 'Grains & Rice', 'beans' => 'Beans', 'tubers' => 'Tubers & Yam', 'veg' => 'Pepper & Vegetables',

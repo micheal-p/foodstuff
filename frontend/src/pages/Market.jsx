@@ -24,9 +24,9 @@ export default function Market() {
   const catName = cats.data?.categories.find((c) => c.slug === category)?.name;
   useSeo({
     title: q ? `${q} price in Nigeria — compare stores` : catName ? `Buy ${catName} online in Nigeria` : 'Online food market — rice, beans, garri, palm oil',
-    description: q ? `Compare ${q} prices from trusted stores and buy online. Delivered in ${L.state === 'FCT' ? 'Abuja' : L.state} and across Nigeria.`
+    description: q ? `Compare ${q} prices from trusted stores and buy online. Delivered in ${L.state === 'FCT' ? 'Abuja' : L.state}.`
       : catName ? `Shop ${catName.toLowerCase()} at market prices from trusted Nigerian stores. Pay securely and get it delivered to your door.`
-      : 'Browse the Foodstuff market: rice, beans, garri, palm oil, yam, pepper and more at market prices, delivered across Nigeria.',
+      : 'Browse the Foodstuff market: rice, beans, garri, palm oil, yam, pepper and more at market prices, delivered across Lagos.',
     path: q ? `/market?q=${encodeURIComponent(q)}` : category ? `/market?category=${category}` : '/market',
     keywords: [q, catName && `${catName} price Nigeria`, catName && `buy ${catName} online`].filter(Boolean),
   });

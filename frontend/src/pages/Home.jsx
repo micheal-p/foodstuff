@@ -89,7 +89,7 @@ export default function Home() {
       <div className="w-only">
         <div className="page" style={{ paddingTop: 28 }}>
           <SeasonBanner style={{ marginBottom: 20 }} />
-          <div className="whero" style={{ backgroundImage: 'url(/uploads/seed/hero.jpg)' }}>
+          <div className="whero" style={{ backgroundImage: 'url(/uploads/photos/hero.jpg)', backgroundPosition: 'center 12%' }}>
             <div className="txt">
               <span className="pill" style={{ background: 'rgba(255,255,255,.14)', color: '#fff' }}><Leaf size={14} />Fresh from Nigerian markets</span>
               <h1>Fresh from the market, delivered.</h1>

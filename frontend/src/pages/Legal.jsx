@@ -9,7 +9,7 @@ import { useSeo } from '../lib/seo';
 const UPDATED = '1 December 2026';
 const DOCS = {
   terms: ['Terms & Conditions', [
-    ['1. About Foodstuff', 'Foodstuff is an online market that connects you with curated food stores and market sellers across Nigeria. When you place an order you buy from the store shown on the product page, and Foodstuff takes your payment and arranges delivery.'],
+    ['1. About Foodstuff', 'Foodstuff is an online market that connects you with curated food stores and market sellers in Lagos. When you place an order you buy from the store shown on the product page, and Foodstuff takes your payment and arranges delivery.'],
     ['2. Your account', 'You can browse and fill your basket without an account. To pay, you must create an account with a working Nigerian phone number and verify it with the code we send. You must be 18 or older. Keep your password private; you are responsible for orders placed from your account.'],
     ['3. Orders & pricing', 'Market prices change daily. The price shown at checkout is the price you pay. Traditional measures (mudu, derica, paint bucket, bag) are explained on each product. We may cancel an order if an item was listed at an obviously wrong price; any payment is refunded in full.'],
     ['4. Payment', 'Payments are processed securely by Paystack (card, bank transfer, USSD). Foodstuff never sees or stores your full card details. Your order is confirmed only after payment is received.'],

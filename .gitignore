@@ -14,3 +14,4 @@ backend/public/uploads/seed/*.webp
 backend/storage/vapid.json
 backend/storage/mail/
 backend/storage/*.lock
+backend/public/uploads/photos/*.webp

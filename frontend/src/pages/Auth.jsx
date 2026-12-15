@@ -71,7 +71,7 @@ function GoogleBlock({ state, text }) {
 /** M01 onboarding (first visit, mobile). */
 export function Onboarding() {
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'url(/uploads/seed/hero.jpg) 62% center/cover' }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'url(/uploads/photos/hero.jpg) 30% center/cover' }}>
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg,rgba(42,23,14,.15) 0%,rgba(42,23,14,.55) 45%,rgba(42,23,14,.97) 100%)' }} />
       <div className="col" style={{ position: 'relative', height: '100%', maxWidth: 560, margin: '0 auto' }}>
         <div style={{ padding: '28px 24px' }}><Logo width={160} color="#fff" /></div>

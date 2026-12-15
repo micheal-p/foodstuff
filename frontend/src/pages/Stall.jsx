@@ -114,7 +114,7 @@ export function Stalls() {
     keywords: ['food stores Lagos', 'Bodija market online', 'Oyingbo market online', 'Wuse market online', 'Ogbete market'] });
   return (
     <>
-      <MHead title="All stores" sub="Trusted stores across Nigeria" />
+      <MHead title="All stores" sub="Trusted stores in Lagos" />
       <div className="page">
         <div className="w-only" style={{ padding: '32px 0 20px' }}><h1 style={{ fontSize: 34 }}>Our stores</h1><p className="muted">Each store is curated and quality checked by Foodstuff, with its own speciality. Save your favourites so they always show first.</p></div>
         <ErrorBox error={error} retry={reload} />
@@ -145,7 +145,7 @@ export function Vendors() {
                   return (
                     <tr key={v.code}>
                       <td className="w7 nowrap">{v.code}</td>
-                      <td><Link to={`/stall/${v.slug}`} className="w6 coffee">{v.name}</Link>{v.specialties && <span className="t12 muted" style={{ display: 'block' }}>{v.specialties}</span>}</td>
+                      <td><div className="row g12" style={{ alignItems: 'center' }}>{v.image && <img src={v.image} alt="" loading="lazy" width="40" height="40" style={{ width: 40, height: 40, borderRadius: 12, objectFit: 'cover', flex: 'none', background: 'var(--cream)' }} />}<div><Link to={`/stall/${v.slug}`} className="w6 coffee">{v.name}</Link>{v.specialties && <span className="t12 muted" style={{ display: 'block' }}>{v.specialties}</span>}</div></div></td>
                       <td className="muted">{v.market === v.city ? v.city : `${v.market}, ${v.city}`}</td>
                       <td>{v.reviews > 0
                         ? <span className="row g8 nowrap"><Star size={14} className="warn" fill="currentColor" /><b>{v.rating.toFixed(1)}</b><span className={`pill ${tone}`}>{g}</span><span className="t12 muted">{v.reviews.toLocaleString()} reviews</span></span>
