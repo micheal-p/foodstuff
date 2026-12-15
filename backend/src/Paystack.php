@@ -83,7 +83,10 @@ final class Paystack
 
     public static function validWebhook(string $raw, string $signature): bool
     {
-        $secret = env('PAYSTACK_SECRET_KEY');
-        return $secret && hash_equals(hash_hmac('sha512', $raw, $secret), $signature);
+        // Newer Paystack dashboards show a separate "Webhook signing secret"; older accounts sign with the secret key.
+        foreach ([env('PAYSTACK_WEBHOOK_SECRET'), env('PAYSTACK_SECRET_KEY')] as $secret) {
+            if ($secret && $signature !== '' && hash_equals(hash_hmac('sha512', $raw, (string) $secret), $signature)) return true;
+        }
+        return false;
     }
 }
