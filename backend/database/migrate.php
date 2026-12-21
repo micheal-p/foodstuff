@@ -147,7 +147,7 @@ function upgrade(string $sql, bool $mysql): void
         q("UPDATE stalls SET cover = NULL WHERE cover LIKE 'uploads/seed/%'");
         if ($n) $done[] = "$n products hidden until they have a real photo";
         // Real, free-licensed photos from the photo library for vendors and sample items that had none.
-        $lib = ['grains' => 'rice', 'potatoes' => 'potatoes', 'fish' => 'fish', 'spices' => 'spices', 'beans' => 'beans', 'garri' => 'garri-yellow'];
+        $lib = ['grains' => 'rice', 'plantain' => 'plantain-ripe', 'potatoes' => 'potatoes-market', 'fish' => 'fish', 'spices' => 'spices', 'beans' => 'beans', 'garri' => 'garri-yellow'];
         $l = 0;
         foreach (['mama-nkechi' => 'stockfish', 'abdulahi-farms' => 'fish'] as $slug => $key) {
             $path = PhotoLibrary::PHOTOS[$key][2];
