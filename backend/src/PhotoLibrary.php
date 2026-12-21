@@ -31,6 +31,17 @@ final class PhotoLibrary
         'spices'        => ['Spices', 'spices', 'uploads/library/spices.jpg', 'Unsplash', 'Unsplash Licence', 'https://unsplash.com/license', 'https://unsplash.com/photos/1606914469633-bd39206ea739'],
     ];
 
+    /** The photo each category shows on the home page. */
+    public const CATEGORY = ['grains' => 'rice', 'beans' => 'beans', 'garri' => 'garri-yellow', 'tubers' => 'yam', 'potatoes' => 'potatoes-market',
+        'plantain' => 'plantain', 'veg' => 'tomato', 'fish' => 'stockfish', 'crayfish' => 'crayfish', 'spices' => 'spices'];
+
+    public static function forCategory(string $slug): ?string
+    {
+        $key = self::CATEGORY[$slug] ?? null;
+        if (!$key || !is_file(BASE_PATH . '/public/' . self::PHOTOS[$key][2])) return null;
+        return img_url(self::PHOTOS[$key][2]);
+    }
+
     /** Only photos whose file is really there. */
     public static function all(): array
     {

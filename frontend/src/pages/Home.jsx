@@ -65,6 +65,14 @@ export default function Home() {
               {data.categories.filter((c) => c.count).map((c) => <Link key={c.slug} to={`/market?category=${c.slug}`} className="chip">{c.name}</Link>)}
             </div>
           )}
+{data && (
+            <div>
+              <div className="sec-h"><h3>Shop by category</h3><Link to="/market">See all</Link></div>
+              <div className="cat-tiles row-scroll">{data.categories.filter((c) => c.image).map((c) => (
+                <Link key={c.slug} to={`/market?category=${c.slug}`} className="cat-tile"><img src={c.image} alt="" loading="lazy" /><span>{c.name}</span></Link>
+              ))}</div>
+            </div>
+          )}
           {RecentOrders}
           {BuyAgain}
           <div>
@@ -114,6 +122,12 @@ export default function Home() {
           <MarketBar style={{ marginTop: 24 }} />
           {RecentOrders && <section className="section">{RecentOrders}</section>}
           {BuyAgain && <section className="section">{BuyAgain}</section>}
+          <section className="section">
+            <div className="sec-h"><h2>Shop by category</h2><Link to="/market">See everything →</Link></div>
+            <div className="cat-tiles">{(data?.categories || []).filter((c) => c.image).map((c) => (
+              <Link key={c.slug} to={`/market?category=${c.slug}`} className="cat-tile"><img src={c.image} alt="" loading="lazy" /><span>{c.name}</span></Link>
+            ))}</div>
+          </section>
           <section className="section">
             <div className="sec-h"><h2>{stalls.some((s) => s.starred) ? 'Your stores' : 'Shop by store'}</h2><Link to="/stores">All stores →</Link></div>
             <div className="sgrid">{data ? stalls.slice(0, 4).map((s) => <StallCard key={s.id} s={s} onStar={onStar} />) : <Skeletons n={4} h={240} />}</div>

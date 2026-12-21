@@ -141,7 +141,7 @@ final class CatalogController
 
     public static function categoryList(): array
     {
-        return array_map(fn($c) => ['slug' => $c['slug'], 'name' => $c['name'], 'count' => (int) $c['n']],
+        return array_map(fn($c) => ['slug' => $c['slug'], 'name' => $c['name'], 'count' => (int) $c['n'], 'image' => PhotoLibrary::forCategory($c['slug'])],
             all("SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.status = 'live') n FROM categories c ORDER BY sort"));
     }
 
