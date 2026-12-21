@@ -5,7 +5,7 @@ import { ProductCard, Skeletons } from '../components/cards';
 import { SearchBox } from '../components/Layout';
 import { lineFrom, useCart } from '../context/CartContext';
 import { naira } from '../lib/api';
-import { NotServedBanner, stateLabel, useLocationPick } from '../context/LocationContext';
+import { MarketBar, NotServedBanner, stateLabel, useLocationPick } from '../context/LocationContext';
 import { useSeo } from '../lib/seo';
 
 const SORTS = [['popular', 'Popular'], ['price', 'Best price'], ['fastest', 'Fastest'], ['rating', 'Top rated']];
@@ -15,9 +15,10 @@ export default function Market() {
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const category = params.get('category') || '';
+  const unit = params.get('unit') || '';
   const sort = params.get('sort') || (q ? 'price' : 'popular');
   const L = useLocationPick();
-  const qs = new URLSearchParams({ ...(q && { q }), ...(category && { category }), sort, state: L.state }).toString();
+  const qs = new URLSearchParams({ ...(q && { q }), ...(category && { category }), ...(unit && { unit }), sort, state: L.state, ...(L.market && { market: L.market }) }).toString();
   const { data, error, reload } = useApi(`/products?${qs}`);
   const cats = useApi('/categories');
   const cart = useCart();
@@ -53,7 +54,15 @@ export default function Market() {
         ))}
       </div>
 
+      {(data?.units?.length > 1 || unit) && (
+        <div className="chips" style={{ marginTop: 10 }} aria-label="Filter by unit">
+          <span className="t13 muted w6 nowrap" style={{ alignSelf: 'center', flex: 'none' }}>Buy by:</span>
+          <button className={`chip ${!unit ? 'on' : ''}`} onClick={() => set('unit', '')}>Any size</button>
+          {(data?.units || []).map((u) => <button key={u.key} className={`chip ${unit === u.key ? 'on' : ''}`} onClick={() => set('unit', unit === u.key ? '' : u.key)}>{u.label}</button>)}
+        </div>
+      )}
       <NotServedBanner style={{ marginTop: 14 }} />
+      <MarketBar style={{ marginTop: 14 }} />
       <ErrorBox error={error} retry={reload} />
 
       {data && (
@@ -66,7 +75,7 @@ export default function Market() {
       {!data && !error && <div className="pgrid" style={{ marginTop: 16 }}><Skeletons n={6} /></div>}
 
       {data && !products.length && (
-        <Empty icon={Search} title="Nothing found" text={q ? `No store delivering to ${stateLabel(L.state)} sells “${q}” yet. Try another word, or browse the categories.` : `Nothing here delivers to ${stateLabel(L.state)} yet.`} action={<Link to="/market" className="btn outline">Browse the market</Link>} />
+        <Empty icon={Search} title="Nothing found" text={L.market ? `${q ? `No store in ${L.market} sells “${q}” yet.` : `Nothing from ${L.market} here yet.`} Try another market, or choose “Any market”.` : q ? `No store delivering to ${stateLabel(L.state)} sells “${q}” yet. Try another word, or browse the categories.` : `Nothing here delivers to ${stateLabel(L.state)} yet.`} action={L.market ? <button className="btn outline" onClick={L.openMarkets}>Choose another market</button> : <Link to="/market" className="btn outline">Browse the market</Link>} />
       )}
 
       {/* Compare view (mobile design M08): one row per store, best price highlighted. */}

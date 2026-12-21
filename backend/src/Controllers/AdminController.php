@@ -209,8 +209,10 @@ final class AdminController
                     all('SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort, id', [$p['id']]))];
         }, $rows);
         if ($f = input('state')) $list = array_values(array_filter($list, fn($p) => $p['state'] === $f));
-        return ['products' => $list, 'stalls' => all('SELECT id, name, short_name FROM stalls ORDER BY name'),
-            'categories' => all('SELECT id, slug, name FROM categories ORDER BY sort')];
+        return ['products' => $list, 'stalls' => all('SELECT id, name, short_name, category_id FROM stalls ORDER BY name'),
+            'categories' => array_map(fn($c) => ['id' => (int) $c['id'], 'slug' => $c['slug'], 'name' => $c['name'], 'types' => Kinds::types($c['types'])],
+                all('SELECT id, slug, name, types FROM categories ORDER BY sort')),
+            'units' => Units::SUGGEST];
     }
 
     public static function product(string $id): array
@@ -233,7 +235,10 @@ final class AdminController
             'group_key' => 'max:120', 'tags' => 'max:255', 'low_stock_at' => 'int',
         ]);
         if ($d['delivery_max'] < $d['delivery_min']) abort(422, 'Maximum delivery days must be at least the minimum.', ['delivery_max' => 'Too small']);
-        one('SELECT id FROM stalls WHERE id = ?', [$d['stall_id']]) ?? abort(422, 'Choose a stall.', ['stall_id' => 'Required']);
+        $stallRow = one('SELECT id, name, category_id FROM stalls WHERE id = ?', [$d['stall_id']]) ?? abort(422, 'Choose a vendor.', ['stall_id' => 'Required']);
+        // A vendor sells one kind of thing: the product's category is the vendor's.
+        if ($stallRow['category_id']) $d['category_id'] = (int) $stallRow['category_id'];
+        elseif (empty($d['category_id'])) abort(422, 'Choose a category.', ['category_id' => 'Required']);
         $variants = array_values(array_filter((array) input('variants', []), fn($v) => trim((string) ($v['measure'] ?? '')) !== ''));
         if (!$variants) abort(422, 'Add at least one measure with a price.', ['variants' => 'Required']);
         foreach ($variants as $v) if ((int) ($v['price'] ?? 0) <= 0) abort(422, 'Every measure needs a price.', ['variants' => 'Price required']);
@@ -303,6 +308,60 @@ final class AdminController
             Notify::user((int) $r['user_id'], 'store', "{$p['short_name']} restocked {$p['name']}", 'The item you wanted is back in stock.', "/product/{$p['slug']}", $p['image']);
         }
         q('DELETE FROM restock_alerts WHERE product_id = ?', [$productId]);
+    }
+
+    /** Every price in one list, for the Prices page. */
+    public static function prices(): array
+    {
+        Auth::requirePerm('products.view');
+        $where = ['1 = 1']; $params = [];
+        if ($q = trim((string) input('q', ''))) { $where[] = '(LOWER(p.name) LIKE ? OR LOWER(s.name) LIKE ? OR LOWER(v.measure) LIKE ?)'; $l = '%' . mb_strtolower($q) . '%'; array_push($params, $l, $l, $l); }
+        if ($st = (int) input('stall', 0)) { $where[] = 's.id = ?'; $params[] = $st; }
+        if ($cat = (int) input('category', 0)) { $where[] = 'p.category_id = ?'; $params[] = $cat; }
+        $rows = all('SELECT v.id, v.measure, v.price, v.price_max, v.stock, p.id product_id, p.name product, p.status, s.id stall_id, s.name stall, c.name category, sc.name stall_category
+            FROM product_variants v JOIN products p ON p.id = v.product_id JOIN stalls s ON s.id = p.stall_id LEFT JOIN categories c ON c.id = p.category_id LEFT JOIN categories sc ON sc.id = s.category_id
+            WHERE ' . implode(' AND ', $where) . ' ORDER BY s.name, p.name, v.sort LIMIT 600', $params);
+        return ['prices' => array_map(fn($r) => ['id' => (int) $r['id'], 'measure' => $r['measure'], 'price' => (int) $r['price'],
+            'price_max' => $r['price_max'] ? (int) $r['price_max'] : null, 'in_stock' => (int) $r['stock'] > 0, 'product_id' => (int) $r['product_id'],
+            'product' => $r['product'], 'live' => $r['status'] === 'live', 'stall_id' => (int) $r['stall_id'], 'stall' => $r['stall'], 'category' => $r['category'], 'stall_category' => $r['stall_category']], $rows),
+            'stalls' => all('SELECT id, name FROM stalls WHERE active = 1 ORDER BY name'), 'categories' => all('SELECT id, name FROM categories ORDER BY sort')];
+    }
+
+    /**
+     * Save many prices at once. All or nothing: if one price is wrong, nothing changes.
+     * A change of more than half (up or down) must be confirmed, to catch a missing or extra zero.
+     */
+    public static function savePrices(): array
+    {
+        $staff = Auth::requirePerm('products.edit');
+        $changes = (array) input('changes', []);
+        if (!$changes) abort(422, 'No prices changed.');
+        if (count($changes) > 300) abort(422, 'Save up to 300 prices at a time.');
+        $errors = []; $clean = []; $big = [];
+        foreach ($changes as $c) {
+            $id = (int) ($c['id'] ?? 0);
+            $v = one('SELECT v.*, p.name product FROM product_variants v JOIN products p ON p.id = v.product_id WHERE v.id = ?', [$id]);
+            if (!$v) { $errors[$id] = 'This item no longer exists. Reload the page.'; continue; }
+            $price = (int) preg_replace('/\D/', '', (string) ($c['price'] ?? ''));
+            $max = (int) preg_replace('/\D/', '', (string) ($c['price_max'] ?? ''));
+            if ($price < 50 || $price > 10000000) { $errors[$id] = 'Enter a price between ₦50 and ₦10,000,000.'; continue; }
+            if ($max && $max <= $price) { $errors[$id] = 'The top of the range must be higher than the lowest price.'; continue; }
+            if ($max && $max > $price * 3) { $errors[$id] = 'The range is too wide. Check the top price.'; continue; }
+            $old = (int) $v['price'];
+            if ($old > 0 && ($price > $old * 1.5 || $price < $old * 0.5)) $big[] = ['id' => $id, 'name' => "{$v['product']} ({$v['measure']})", 'old' => $old, 'new' => $price];
+            $clean[] = [$v, $price, $max ?: null];
+        }
+        if ($errors) abort(422, 'Some prices need fixing. Nothing was saved.', array_map('strval', $errors));
+        if ($big && !input('confirm_big')) abort(409, 'Some prices changed by more than half. Check them, then confirm.', ['big' => $big]);
+        tx(function () use ($clean, $staff) {
+            foreach ($clean as [$v, $price, $max]) {
+                if ((int) $v['price'] === $price && (int) $v['price_max'] === (int) $max) continue;
+                update('product_variants', ['price' => $price, 'price_max' => $max], 'id = :id', ['id' => $v['id']]);
+                Privacy::audit($staff, 'price', "{$v['product']} ({$v['measure']})",
+                    '₦' . number_format((int) $v['price']) . ($v['price_max'] ? '–₦' . number_format((int) $v['price_max']) : '') . ' → ₦' . number_format($price) . ($max ? '–₦' . number_format($max) : ''));
+            }
+        });
+        return ['ok' => true, 'saved' => count($clean)];
     }
 
     /** Quick price change from the products list: price (and optional top of a market range) for one unit. */
@@ -587,9 +646,10 @@ final class AdminController
     {
         Auth::requirePerm('stores.view');
         return ['stalls' => array_map(fn($s) => CatalogController::stall($s) + ['code' => $s['code'] ?: sprintf('V-%03d', $s['id']), 'active' => (bool) $s['active'],
-            'image_path' => $s['image'], 'specialties_text' => $s['specialties'], 'delivery_min' => (int) $s['delivery_min'], 'delivery_max' => (int) $s['delivery_max'],
+            'image_path' => $s['image'], 'specialties_text' => $s['specialties'], 'category_id' => $s['category_id'] ? (int) $s['category_id'] : null, 'delivery_min' => (int) $s['delivery_min'], 'delivery_max' => (int) $s['delivery_max'],
             'products_count' => (int) one('SELECT COUNT(*) c FROM products WHERE stall_id = ?', [$s['id']])['c']],
-            all('SELECT * FROM stalls ORDER BY name'))];
+            all('SELECT * FROM stalls ORDER BY name')),
+            'categories' => all('SELECT id, name FROM categories ORDER BY sort')];
     }
 
     /** Add or edit a store (vendor profile). Each gets a public code (V-001...) and a quality rating set by the team. */
@@ -610,6 +670,13 @@ final class AdminController
             'rating' => $rating, 'delivery_min' => $min, 'delivery_max' => $max,
             'active' => input('active', true) ? 1 : 0,
         ];
+        // Each vendor sells one kind of thing (rice, fish, garri...).
+        $cat = (int) input('category_id', 0);
+        if (!$cat || !one('SELECT id FROM categories WHERE id = ?', [$cat])) abort(422, 'Choose what this vendor sells.', ['category_id' => 'Required']);
+        $row['category_id'] = $cat;
+        if ($id && ($other = one('SELECT c.name FROM products p JOIN categories c ON c.id = p.category_id WHERE p.stall_id = ? AND p.category_id <> ? AND p.status = ? LIMIT 1', [(int) $id, $cat, 'live']))) {
+            abort(422, "This vendor still has {$other['name']} on sale. A vendor sells one kind of thing: move or remove those products first.", ['category_id' => 'Products in another category']);
+        }
         if ($img = trim((string) input('image', ''))) {
             if (!preg_match('#^(uploads/)?products/[A-Za-z0-9_./-]+$#', $img) || str_contains($img, '..')) abort(422, 'Upload the photo again.');
             $row['image'] = $img;

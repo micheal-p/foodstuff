@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Check, ChevronLeft, ChevronRight, Crosshair, MapPin, Search, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Crosshair, MapPin, Search, Store, X } from 'lucide-react';
 import { Sheet, Spinner } from '../components/ui';
 import { searchPlaces } from '../lib/geo';
 import { LocateHelp, useLocate } from '../components/Locate';
@@ -27,13 +27,15 @@ export function LocationProvider({ children }) {
   const { user, ready } = useAuth();
   const { pathname } = useLocation();
   const [states, setStates] = useState(FALLBACK);
+  const [markets, setMarkets] = useState([]);
+  const [marketOpen, setMarketOpen] = useState(false);
   const [loc, setLoc] = useState(() => {
     try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; }
   });
   const [open, setOpen] = useState(false);
   const [first, setFirst] = useState(false); // first visit: ask before showing delivery times
 
-  useEffect(() => { api('/locations').then((d) => setStates(d.states)).catch(() => {}); }, []);
+  useEffect(() => { api('/locations').then((d) => { setStates(d.states); setMarkets(d.markets || []); }).catch(() => {}); }, []);
   // First visit with an account: start from the state on their profile.
   useEffect(() => { if (!loc && user?.state) setLoc({ state: user.state, area: '' }); }, [user?.state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (loc) localStorage.setItem(KEY, JSON.stringify(loc)); }, [loc]);
@@ -52,22 +54,40 @@ export function LocationProvider({ children }) {
 
   const state = loc?.state || 'Lagos';
   const info = states.find((s) => s.name === state) || FALLBACK.find((s) => s.name === state);
+  const served = !!info?.served;
   const choose = useCallback((s, area = '', point = null) => {
-    setLoc({ state: s, area, ...(point?.lat != null ? { lat: point.lat, lng: point.lng } : {}) }); setOpen(false); setFirst(false);
-  }, []);
+    const ok = (states.find((x) => x.name === s) || FALLBACK.find((x) => x.name === s))?.served;
+    setLoc((old) => ({ state: s, area, ...(point?.lat != null ? { lat: point.lat, lng: point.lng } : {}), ...(old?.market && ok ? { market: old.market } : {}) }));
+    setOpen(false); setFirst(false);
+    // Next: which market to buy from (only where we deliver, and only when there is a choice).
+    if (ok && markets.length > 1 && markets.some((m) => m.stores > 0)) setMarketOpen(true);
+  }, [states, markets]);
+  const chooseMarket = useCallback((m) => { setLoc((old) => ({ ...(old || { state: 'Lagos', area: '' }), market: m })); setMarketOpen(false); }, []);
+  // People who picked a location before markets existed: ask once.
+  const askedMarket = useRef(false);
+  useEffect(() => {
+    if (askedMarket.current || !loc || !served || markets.length < 2 || !markets.some((m) => m.stores > 0) || loc.market !== undefined || open || NO_ASK.test(pathname)) return;
+    askedMarket.current = true; setMarketOpen(true);
+  }, [loc, served, markets.length, open, pathname]);
+  // A market the owner has since removed counts as "any market".
+  const market = loc?.market && markets.some((m) => m.name === loc.market) ? loc.market : '';
 
   const value = useMemo(() => ({
-    state, area: loc?.area || '', served: !!info?.served, chosen: !!loc, lat: loc?.lat ?? null, lng: loc?.lng ?? null,
+    state, area: loc?.area || '', served, chosen: !!loc, lat: loc?.lat ?? null, lng: loc?.lng ?? null,
     label: !loc ? 'Choose location' : loc.area ? `${loc.area}, ${stateLabel(state)}` : stateLabel(state),
     states, servedStates: states.filter((s) => s.served), info,
-    choose, openPicker: () => setOpen(true),
-  }), [state, loc, info, states, choose]);
+    market, markets, marketStores: markets.find((m) => m.name === market)?.stores ?? null, marketQs: market ? `&market=${encodeURIComponent(market)}` : '',
+    choose, chooseMarket, openPicker: () => setOpen(true), openMarkets: () => setMarketOpen(true),
+  }), [state, loc, info, states, choose, served, market, markets, chooseMarket]);
 
   return (
     <LocationContext.Provider value={value}>
       {children}
       <Sheet open={open} onClose={close} label="Choose your delivery location">
         {open && <Picker states={states} current={loc ? state : ''} currentArea={loc?.area || ''} onPick={choose} onClose={close} first={first} />}
+      </Sheet>
+      <Sheet open={marketOpen} onClose={() => { setMarketOpen(false); if (loc && loc.market === undefined) chooseMarket(''); }} label="Choose a market">
+        {marketOpen && <MarketPicker markets={markets} current={loc?.market ?? null} onPick={chooseMarket} onClose={() => { setMarketOpen(false); if (loc && loc.market === undefined) chooseMarket(''); }} />}
       </Sheet>
     </LocationContext.Provider>
   );
@@ -169,6 +189,51 @@ function Picker({ states, current, currentArea, onPick, onClose, first }) {
         {!served.length && !soon.length && !places.length && <span className="t14 muted" style={{ padding: 12 }}>No state or area matches “{q}”.</span>}
       </div>
     </div>
+  );
+}
+
+/** After the location: which market to buy from. */
+function MarketPicker({ markets, current, onPick, onClose }) {
+  return (
+    <div className="col g14 picker">
+      <div className="row g10" style={{ alignItems: 'flex-start' }}>
+        <div className="col grow"><b className="t20">Which market do you want to buy from?</b><span className="t13 muted">We’ll show the stores and prices from that market. You can change it any time.</span></div>
+        <button className="ibtn" onClick={onClose} aria-label="Close"><X size={20} /></button>
+      </div>
+      <div className="col picker-list">
+        {markets.map((m) => (
+          <button key={m.name} className={`picker-row ${current === m.name ? 'on' : ''}`} onClick={() => onPick(m.name)} disabled={!m.stores && current !== m.name} aria-disabled={!m.stores}>
+            <Store size={18} className="leaf" />
+            <span className="col grow" style={{ minWidth: 0 }}><span className="t15 w6">{m.name}</span><span className="t12 muted">{m.stores ? `${m.stores} store${m.stores === 1 ? '' : 's'} selling now` : 'Stores coming soon'}</span></span>
+            {current === m.name ? <Check size={18} className="leaf" /> : <ChevronRight size={18} className="muted" />}
+          </button>
+        ))}
+        <button className={`picker-row ${current === '' ? 'on' : ''}`} onClick={() => onPick('')}>
+          <MapPin size={18} className="muted" /><span className="grow t15">Any market: show everything</span>
+          {current === '' && <Check size={18} className="leaf" />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** "Buying from Oyingbo Market · Change" line for shop pages. */
+export function MarketBar({ style }) {
+  const L = useLocationPick();
+  if (!L.served || L.markets.length < 2 || !L.markets.some((m) => m.stores > 0)) return null;
+  if (L.market && L.marketStores === 0) {
+    return (
+      <button className="market-bar warn" style={style} onClick={L.openMarkets} aria-label="Choose another market">
+        <Store size={16} /><span className="grow">No stores from <b>{L.market}</b> are selling right now.</span><span className="w6 nowrap">Choose another</span>
+      </button>
+    );
+  }
+  return (
+    <button className="market-bar" style={style} onClick={L.openMarkets} aria-label="Change market">
+      <Store size={16} className="leaf" />
+      <span className="grow ellipsis">{L.market ? <>Buying from <b>{L.market}</b></> : <>Buying from <b>any market</b></>}</span>
+      <span className="leaf w6 nowrap">Change</span>
+    </button>
   );
 }
 

@@ -56,6 +56,7 @@ CREATE TABLE stalls (
   on_time_pct INTEGER NOT NULL DEFAULT 95,
   delivery_min INTEGER NOT NULL DEFAULT 1,
   delivery_max INTEGER NOT NULL DEFAULT 2,
+  category_id INTEGER,                                -- the one kind of thing this vendor sells
   specialties VARCHAR(255),
   hours VARCHAR(120),
   lat DECIMAL(9,6),
@@ -68,7 +69,8 @@ CREATE TABLE categories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   slug VARCHAR(80) NOT NULL UNIQUE,
   name VARCHAR(120) NOT NULL,
-  sort INTEGER NOT NULL DEFAULT 0
+  sort INTEGER NOT NULL DEFAULT 0,
+  types TEXT                                          -- kinds sold in it, e.g. "Parboiled rice, Ofada rice"
 );
 
 CREATE TABLE products (

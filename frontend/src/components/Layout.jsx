@@ -2,15 +2,15 @@ import { NewsletterForm } from './Newsletter';
 import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, Heart, House, LayoutGrid, Search, ShieldCheck, ShoppingCart, Store, User, X } from 'lucide-react';
-import { Logo, PageLoader } from './ui';
+import { Logo, PageLoader, useApi } from './ui';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { DeliverTo } from '../context/LocationContext';
 import { Seo } from '../lib/seo';
 
-const CATS = [['', 'All categories'], ['grains', 'Grains & Rice'], ['beans', 'Beans'], ['tubers', 'Tubers & Yam'], ['veg', 'Pepper & Vegetables'],
-  ['oils', 'Oils'], ['fish', 'Fish & Protein'], ['garri', 'Garri & Flour'], ['spices', 'Spices'],
+const CATS = [['', 'All categories'], ['grains', 'Rice'], ['beans', 'Beans'], ['garri', 'Garri'], ['tubers', 'Yam & Potatoes'], ['plantain', 'Plantain'],
+  ['veg', 'Pepper & Tomatoes'], ['fish', 'Fish'], ['crayfish', 'Crayfish'], ['oils', 'Oils'], ['spices', 'Spices'],
   ['hampers', 'Hamper Packages'], ['bulk', 'Bulk Buy']];
 
 export function SearchBox({ autoFocus, placeholder = 'Search rice, beans, palm oil…' }) {
@@ -40,6 +40,7 @@ function WebNav() {
   const [params] = useSearchParams();
   const loc = useLocation();
   const activeCat = loc.pathname === '/market' ? params.get('category') || '' : null;
+  const cats = useApi('/categories');
   return (
     <header className="w-only">
       <div className="wnav">
@@ -57,7 +58,7 @@ function WebNav() {
       </div>
       <div className="wcat">
         <div className="page inner chips">
-          {CATS.map(([slug, name]) => (
+          {(cats.data ? [['', 'All categories'], ...cats.data.categories.map((c) => [c.slug, c.name])] : CATS).map(([slug, name]) => (
             <Link key={slug} to={slug ? `/market?category=${slug}` : '/market'} className={`chip ${activeCat === slug ? 'on' : ''}`}>{name}</Link>
           ))}
         </div>

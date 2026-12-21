@@ -309,7 +309,7 @@ export function AdminSettings() {
         <form className="kpi g16" onSubmit={save} style={{ maxWidth: 640 }}>
           {data.settings.map((s) => (
             <div key={s.key} className="col g4">
-              <Field label={s.label} name={s.key} inputMode={s.kind === 'int' ? 'numeric' : 'tel'} value={v[s.key] ?? ''} error={errors[s.key]}
+              <Field label={s.label} name={s.key} inputMode={s.kind === 'int' ? 'numeric' : s.kind === 'phone' ? 'tel' : 'text'} value={v[s.key] ?? ''} error={errors[s.key]}
                 onChange={(e) => { setVals({ ...v, [s.key]: e.target.value }); setErrors({ ...errors, [s.key]: null }); }} />
               <span className="t12 muted lh">{s.help}</span>
             </div>

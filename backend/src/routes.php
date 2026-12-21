@@ -130,6 +130,8 @@ $r->put('/api/admin/products/{id}', fn($id) => AdminController::saveProduct($id)
 $r->delete('/api/admin/products/{id}', [AdminController::class, 'deleteProduct']);
 $r->post('/api/admin/products/{id}/stock', [AdminController::class, 'setStock']);
 $r->post('/api/admin/variants/{id}/price', [AdminController::class, 'quickPrice']);
+$r->get('/api/admin/prices', [AdminController::class, 'prices']);
+$r->put('/api/admin/prices', [AdminController::class, 'savePrices']);
 $r->post('/api/admin/uploads', [AdminController::class, 'upload']);
 $r->get('/api/admin/orders', [AdminController::class, 'orders']);
 $r->get('/api/admin/orders/{id}', [AdminController::class, 'order']);
@@ -196,21 +198,26 @@ $r->delete('/api/admin/stalls/{id}', function ($id) {
 // Categories
 $r->get('/api/admin/categories', function () {
     Auth::requirePerm('products.view');
-    return ['categories' => array_map(fn($c) => $c + ['products' => (int) $c['products']],
-        all('SELECT c.id, c.slug, c.name, c.sort, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) products FROM categories c ORDER BY c.sort, c.id'))];
+    return ['categories' => array_map(fn($c) => ['types' => Kinds::types($c['types'])] + $c + ['products' => (int) $c['products'], 'vendors' => (int) $c['vendors']],
+        all('SELECT c.id, c.slug, c.name, c.sort, c.types, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id) products,
+            (SELECT COUNT(*) FROM stalls s WHERE s.category_id = c.id AND s.active = 1) vendors FROM categories c ORDER BY c.sort, c.id')),
+        'units' => Units::SUGGEST];
 });
 $saveCategory = function (?string $id = null) {
     $staff = Auth::requirePerm('products.edit');
     $d = validate(['name' => 'required,min:2,max:60', 'sort' => 'max:5']);
     $name = trim($d['name']);
+    $types = [];
+    foreach (explode(',', (string) input('types', '')) as $t) { $t = mb_substr(trim(preg_replace('/\s+/', ' ', $t)), 0, 60); if ($t !== '' && !in_array(mb_strtolower($t), array_map('mb_strtolower', $types), true)) $types[] = $t; }
+    if (count($types) > 40) abort(422, 'Up to 40 types per category.', ['types' => 'Too many']);
     $slug = $id ? null : slugify($name);
     if ($slug !== null && one('SELECT id FROM categories WHERE slug = ?', [$slug])) abort(422, 'There is already a category with that name.', ['name' => 'Already exists']);
     $sort = isset($d['sort']) && $d['sort'] !== '' ? (int) $d['sort'] : (int) (one('SELECT MAX(sort) m FROM categories')['m'] ?? 0) + 1;
     if ($id) {
         one('SELECT id FROM categories WHERE id = ?', [(int) $id]) ?? abort(404, 'Category not found.');
-        update('categories', ['name' => $name, 'sort' => $sort], 'id = :id', ['id' => (int) $id]);
+        update('categories', ['name' => $name, 'sort' => $sort, 'types' => implode(', ', $types)], 'id = :id', ['id' => (int) $id]);
     } else {
-        $id = (string) insert('categories', ['slug' => $slug, 'name' => $name, 'sort' => $sort]);
+        $id = (string) insert('categories', ['slug' => $slug, 'name' => $name, 'sort' => $sort, 'types' => implode(', ', $types)]);
     }
     Privacy::audit($staff, 'category_saved', "category #$id $name", '');
     return ['ok' => true, 'id' => (int) $id];

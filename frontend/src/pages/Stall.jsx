@@ -5,7 +5,7 @@ import { BadgeCheck, Clock, MapPin, MessageCircle, Package, Repeat, Search, Star
 import { useApi, ErrorBox, PageLoader, BackButton, Empty, MHead } from '../components/ui';
 import { ProductCard, StallCard, StarButton, Skeletons } from '../components/cards';
 import { useAuth } from '../context/AuthContext';
-import { stateLabel, useLocationPick } from '../context/LocationContext';
+import { MarketBar, stateLabel, useLocationPick } from '../context/LocationContext';
 import { Seo, useSeo, SITE_URL, breadcrumbs } from '../lib/seo';
 
 export default function Stall() {
@@ -107,7 +107,8 @@ export default function Stall() {
 
 export function Stalls() {
   const { user } = useAuth();
-  const { data, error, reload, setData } = useApi('/stalls', [user?.id]);
+  const L = useLocationPick();
+  const { data, error, reload, setData } = useApi(`/stalls?${L.marketQs.slice(1)}`, [user?.id]);
   const onStar = (id, v) => setData((d) => ({ ...d, stalls: d.stalls.map((s) => (s.id === id ? { ...s, starred: v } : s)) }));
   useSeo({ title: 'Trusted food stores in Lagos markets', path: '/stores',
     description: 'Shop from curated Nigerian food stores: grains and beans from Daleko, fresh pepper from Oyingbo, palm oil and fish from Mile 12, yam from Ikotun. Delivered to your door.',
@@ -117,6 +118,7 @@ export function Stalls() {
       <MHead title="All stores" sub="Trusted stores in Lagos" />
       <div className="page">
         <div className="w-only" style={{ padding: '32px 0 20px' }}><h1 style={{ fontSize: 34 }}>Our stores</h1><p className="muted">Each store is curated and quality checked by Foodstuff, with its own speciality. Save your favourites so they always show first.</p></div>
+        <MarketBar style={{ margin: '12px 0 16px' }} />
         <ErrorBox error={error} retry={reload} />
         <div className="sgrid">{data ? data.stalls.map((s) => <StallCard key={s.id} s={s} onStar={onStar} />) : <Skeletons n={4} h={240} />}</div>
       </div>

@@ -5,7 +5,7 @@ import { useApi, ErrorBox } from '../components/ui';
 import { ProductCard, StallCard, Skeletons } from '../components/cards';
 import { SearchBox, useUnread } from '../components/Layout';
 import { useAuth } from '../context/AuthContext';
-import { DeliverTo, NotServedBanner, stateLabel, useLocationPick } from '../context/LocationContext';
+import { DeliverTo, MarketBar, NotServedBanner, stateLabel, useLocationPick } from '../context/LocationContext';
 import { useSeo } from '../lib/seo';
 import { RecentOrderCard } from './Orders';
 
@@ -13,7 +13,7 @@ export default function Home() {
   const { user } = useAuth();
   const unread = useUnread();
   const L = useLocationPick();
-  const { data, error, reload, setData } = useApi(`/home${L.chosen ? `?state=${encodeURIComponent(L.state)}` : ''}`, [user?.id]);
+  const { data, error, reload, setData } = useApi(`/home?${L.chosen ? `state=${encodeURIComponent(L.state)}` : ''}${L.marketQs}`, [user?.id]);
   const onStar = (id, v) => setData((d) => ({ ...d, stalls: d.stalls.map((s) => (s.id === id ? { ...s, starred: v } : s)) }));
   const stalls = data?.stalls || [];
   const recent = useApi(user ? `/me/recent?state=${encodeURIComponent(L.state)}` : null, [user?.id]).data;
@@ -52,6 +52,7 @@ export default function Home() {
             <Link to="/market" className="ibtn dark" style={{ width: 50, height: 50, borderRadius: 16 }} aria-label="Filters"><SlidersHorizontal size={20} /></Link>
           </div>
           <NotServedBanner />
+          <MarketBar />
           <SeasonBanner />
           {data && (
             <div className="promo" style={{ backgroundImage: `url(${data.banner.image})` }}>
@@ -110,6 +111,7 @@ export default function Home() {
             ))}
           </div>
           <NotServedBanner style={{ marginTop: 24 }} />
+          <MarketBar style={{ marginTop: 24 }} />
           {RecentOrders && <section className="section">{RecentOrders}</section>}
           {BuyAgain && <section className="section">{BuyAgain}</section>}
           <section className="section">

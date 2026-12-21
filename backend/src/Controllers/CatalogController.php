@@ -54,7 +54,7 @@ final class CatalogController
 
     public static function locations(): array
     {
-        return ['states' => Locations::all(), 'default' => 'Lagos'];
+        return ['states' => Locations::all(), 'default' => 'Lagos', 'markets' => Markets::list()];
     }
 
     public static function starredIds(): array
@@ -110,7 +110,9 @@ final class CatalogController
         $stalls = all("SELECT * FROM stalls s WHERE s.active = 1 AND EXISTS (SELECT 1 FROM products p WHERE p.stall_id = s.id AND p.status = 'live') ORDER BY s.customers_count DESC");
         usort($stalls, fn($a, $b) => (int) in_array((int) $b['id'], $starred, true) <=> (int) in_array((int) $a['id'], $starred, true));
         [$zoneSql, $zoneParams] = self::stateSql();
-        $popular = all(self::PRODUCT_SELECT . " WHERE p.status = 'live' AND s.active = 1 AND $zoneSql ORDER BY p.featured DESC, p.sold_count DESC LIMIT 10", $zoneParams);
+        [$mSql, $mParams] = Markets::sql();
+        $popular = all(self::PRODUCT_SELECT . " WHERE p.status = 'live' AND s.active = 1 AND $zoneSql AND $mSql ORDER BY p.featured DESC, p.sold_count DESC LIMIT 10", [...$zoneParams, ...$mParams]);
+        if ($market = Markets::chosen()) $stalls = array_values(array_filter($stalls, fn($s) => Markets::of((string) $s['market']) === $market));
         $state = self::state();
         if ($state && Locations::served($state)) {
             $stalls = array_values(array_filter($stalls, fn($s) => in_array($state, self::stallZones((int) $s['id']), true)));
@@ -148,7 +150,9 @@ final class CatalogController
     public static function stalls(): array
     {
         $starred = self::starredIds();
-        return ['stalls' => array_map(fn($s) => self::stall($s, $starred), all("SELECT * FROM stalls s WHERE s.active = 1 AND EXISTS (SELECT 1 FROM products p WHERE p.stall_id = s.id AND p.status = 'live') ORDER BY s.customers_count DESC"))];
+        [$mSql, $mParams] = Markets::sql();
+        return ['stalls' => array_map(fn($s) => self::stall($s, $starred), all("SELECT * FROM stalls s WHERE s.active = 1 AND $mSql AND EXISTS (SELECT 1 FROM products p WHERE p.stall_id = s.id AND p.status = 'live') ORDER BY s.customers_count DESC", $mParams)),
+            'market' => Markets::chosen()];
     }
 
     /** Public vendor list: code and quality rating (no vendor logins in phase 1). */
@@ -206,6 +210,13 @@ final class CatalogController
         if ($cat = input('category')) { $where[] = 'c.slug = ?'; $params[] = $cat; }
         if ($stall = input('stall')) { $where[] = 's.slug = ?'; $params[] = $stall; }
         if ($city = input('city')) { $where[] = 's.city = ?'; $params[] = $city; }
+        [$mSql, $mParams] = Markets::sql();
+        $where[] = $mSql; array_push($params, ...$mParams);
+        // Units to filter by: the ones sold by everything else that matches.
+        $baseIds = array_map(fn($r) => (int) $r['id'], all('SELECT p.id FROM products p JOIN stalls s ON s.id = p.stall_id LEFT JOIN categories c ON c.id = p.category_id WHERE '
+            . implode(' AND ', $where) . ' AND ' . self::stateSql()[0] . ' LIMIT 1000', [...$params, ...self::stateSql()[1]]));
+        $unit = input('unit');
+        if ($unit && isset(Units::LIST[$unit])) { [$uSql, $uParams] = Units::sql($unit); $where[] = $uSql; array_push($params, ...$uParams); } else $unit = null;
         [$zoneSql, $zoneParams] = self::stateSql();
         $where[] = $zoneSql; array_push($params, ...$zoneParams);
         $order = match (input('sort', 'popular')) {
@@ -218,6 +229,11 @@ final class CatalogController
         $limit = min(60, max(1, (int) input('limit', 40)));
         $rows = all(self::PRODUCT_SELECT . ' WHERE ' . implode(' AND ', $where) . " ORDER BY $order LIMIT $limit", $params);
         $cards = array_map([self::class, 'card'], $rows);
+        $units = [];
+        if ($baseIds) foreach (all('SELECT product_id, measure FROM product_variants WHERE product_id IN (' . implode(',', $baseIds) . ')') as $v)
+            if ($k = Units::of($v['measure'])) $units[$k][(int) $v['product_id']] = true;
+        $unitList = [];
+        foreach (Units::LIST as $k => [$label]) if (isset($units[$k])) $unitList[] = ['key' => $k, 'label' => $label, 'count' => count($units[$k])];
         if (input('sort') === 'price') usort($cards, fn($a, $b) => [$b['in_stock'], $a['price']] <=> [$a['in_stock'], $b['price']]);
 
         // "N stores sell X": count stores per item group in the results.
@@ -228,7 +244,7 @@ final class CatalogController
 
         return ['products' => $cards, 'total' => count($cards),
             'stall_count' => count(array_unique(array_map(fn($c) => $c['stall']['id'], $cards))),
-            'best_price_id' => $best['id'] ?? null,
+            'best_price_id' => $best['id'] ?? null, 'market' => Markets::chosen(), 'units' => $unitList, 'unit' => $unit,
             'state' => self::state(), 'state_served' => self::state() ? Locations::served(self::state()) : true];
     }
 

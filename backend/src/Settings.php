@@ -13,6 +13,7 @@ final class Settings
         'DELIVERY_FEE_FLOOR' => ['Lowest delivery fee (₦)', 'Delivery never costs less than this. 0 = no minimum.', '1500', 'int', 0, 50000],
         'DELIVERY_FEE_CAP' => ['Highest delivery fee (₦)', 'Delivery never costs more than this. 0 = no maximum.', '2500', 'int', 0, 100000],
         'SAME_DAY_CUTOFF' => ['Same-day cut-off (hour, 24h clock)', 'Orders before this hour (Lagos time) can come the same day. 14 = 2pm.', '14', 'int', 6, 22],
+        'MARKETS' => ['Markets customers buy from', 'Shown after a customer picks their location, in this order. Separate with commas. A store belongs to a market when its market name contains it.', 'Oyingbo Market, Mile 12 Market, Iyana Oba Market, Otto Market', 'list', 1, 20],
         'WHATSAPP_NUMBER' => ['Business WhatsApp number', 'Used by the WhatsApp and Bulk buttons on product pages.', '09137976895', 'phone', 0, 0],
     ];
 
@@ -58,6 +59,11 @@ final class Settings
                 $n = (int) str_replace([',', '₦', ' '], '', $v);
                 if ($n < $min || $n > $max) { $errors[$k] = "Between $min and $max."; continue; }
                 $v = (string) $n;
+            } elseif ($kind === 'list') {
+                $items = [];
+                foreach (explode(',', $v) as $x) { $x = trim(preg_replace('/\s+/', ' ', $x)); if ($x !== '' && !in_array(mb_strtolower($x), array_map('mb_strtolower', $items), true)) $items[] = mb_substr($x, 0, 40); }
+                if (count($items) < $min || count($items) > $max) { $errors[$k] = "Between $min and $max, separated by commas."; continue; }
+                $v = implode(', ', $items);
             } elseif ($kind === 'phone') {
                 $d = preg_replace('/\D/', '', $v);
                 if ($d !== '' && (strlen($d) < 10 || strlen($d) > 14)) { $errors[$k] = 'Enter a full phone number, e.g. 0913 797 6895.'; continue; }

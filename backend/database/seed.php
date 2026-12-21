@@ -9,11 +9,8 @@ $real = ['hero' => 'hero', 'tomato' => 'tomato', 'pepper' => 'pepper', 'yam' => 
 $img = fn(string $n) => isset($real[$n]) ? "uploads/photos/{$real[$n]}.jpg" : "uploads/seed/$n.jpg";
 
 tx(function () use ($t, $img) {
-    $cats = ['grains' => 'Grains & Rice', 'beans' => 'Beans', 'tubers' => 'Tubers & Yam', 'veg' => 'Pepper & Vegetables',
-        'oils' => 'Oils', 'fish' => 'Fish & Protein', 'garri' => 'Garri & Flour', 'spices' => 'Spices',
-        'hampers' => 'Hamper Packages', 'bulk' => 'Bulk Buy'];
     $catId = []; $i = 0;
-    foreach ($cats as $slug => $name) $catId[$slug] = insert('categories', ['slug' => $slug, 'name' => $name, 'sort' => $i++]);
+    foreach (Kinds::CATEGORIES as $slug => [$name, $types]) $catId[$slug] = insert('categories', ['slug' => $slug, 'name' => $name, 'sort' => $i++, 'types' => $types]);
 
     $stalls = [
         'bisi' => ['bisi-fresh-produce', 'Bisi Fresh Produce', 'Bisi Fresh', 'Stall 14, Oyingbo Market', 'Lagos',
@@ -42,6 +39,8 @@ tx(function () use ($t, $img) {
     // Which states each store delivers to.
     $zones = ['bisi' => 'Lagos', 'funke' => 'Lagos', 'rukky' => 'Lagos', 'ihedioha' => 'Lagos'];
     $days = ['bisi' => [1, 2], 'funke' => [0, 1], 'rukky' => [1, 3], 'ihedioha' => [2, 3]];
+
+    foreach (Kinds::VENDORS as $slug => $cat) q('UPDATE stalls SET category_id = ? WHERE slug = ?', [$catId[$cat], $slug]);
 
     // [stall, group, name, category, image, description, origin, featured, sold, rating, [[measure, price, stock, bulk]...]]
     $products = [
@@ -78,7 +77,7 @@ tx(function () use ($t, $img) {
 
         ['ihedioha', 'abuja-yam', 'Abuja Yam Tubers', 'tubers', 'yam', 'Big, powdery yam tubers. Great for pounded yam, porridge and frying.', 'Benue', 1, 580, 4.9,
             [['3 large tubers', 13500, 58, null], ['5 tubers', 21500, 30, null]]],
-        ['ihedioha', 'ripe-plantain', 'Ripe Plantain', 'tubers', 'plantain', 'Sweet, ripe plantain for dodo. Bunch of 8 large fingers.', 'Enugu', 1, 450, 4.8,
+        ['ihedioha', 'ripe-plantain', 'Ripe Plantain', 'plantain', 'plantain', 'Sweet, ripe plantain for dodo. Bunch of 8 large fingers.', 'Enugu', 1, 450, 4.8,
             [['Bunch of 8', 7200, 45, null], ['Unripe bunch', 6800, 30, null]]],
         ['ihedioha', 'ijebu-garri-10kg', 'Ijebu Garri', 'garri', 'garri', 'Crisp garri at a great price.', 'Ijebu-Ode', 0, 70, 4.7,
             [['10kg', 13800, 25, null]]],

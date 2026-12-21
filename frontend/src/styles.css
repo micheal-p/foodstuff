@@ -318,7 +318,7 @@ img { display: block; max-width: 100%; }
 .side .cnt { margin-left: auto; background: var(--leaf); color: #fff; font-size: 11px; border-radius: 999px; padding: 1px 7px; font-weight: 700; }
 .adm-top { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--esp); color: #fff; position: sticky; top: 0; z-index: 30; }
 .adm-nav { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px; background: #fff; border-bottom: 1px solid var(--line); scrollbar-width: none; }
-.adm-nav a { padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--muted); }
+.adm-nav a { flex: none; padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; white-space: nowrap; color: var(--muted); }
 .adm-nav a.active { background: var(--brown); color: #fff; }
 .amain { padding: 20px 16px 40px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .ahead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -631,3 +631,42 @@ button.ostat:hover { border-color: var(--latte); box-shadow: 0 2px 10px rgba(74,
 .acc-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 2px 24px; }
 .acc-out { color: var(--danger); border-color: #F2C9C2; }
 @media (max-width: 559px) { .acc-foot { flex-direction: column; align-items: stretch; text-align: center; } .acc-out { justify-content: center; } }
+
+/* Market choice line on shop pages */
+.market-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; border-radius: 14px; background: var(--white, #fff); border: 1px solid var(--line, #eadfd4); font: inherit; font-size: 14px; color: var(--coffee, #3b2416); cursor: pointer; text-align: left; }
+.market-bar:hover { border-color: var(--leaf, #3fa34d); }
+.market-bar.warn { background: #FFF6E8; border-color: #F1D3A1; color: var(--coffee); }
+.picker-row:disabled { opacity: .55; cursor: not-allowed; background: none; }
+.chip.sm { padding: 6px 12px; font-size: 12px; }
+.chip.sm.on { background: var(--brown); color: #fff; border-color: var(--brown); }
+
+/* Admin → Prices */
+.prices-filters { flex-wrap: wrap; }
+.prices-table { width: 100%; }
+.prices-table td { vertical-align: top; }
+.prices-table .prices-vendor td { background: var(--latte); font-weight: 700; color: var(--brown); padding-top: 10px; padding-bottom: 10px; }
+.prices-table tr.changed td { background: #FFF8E7; }
+.input.sm { min-height: 40px; padding: 0 10px; border-radius: 12px; gap: 6px; max-width: 170px; }
+.input.sm input { min-height: 38px; font-size: 15px; font-weight: 600; }
+.prices-bar { position: sticky; bottom: 12px; z-index: 5; margin-top: 16px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 14px; border-radius: 16px; background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow); }
+.review-row { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--cream); }
+.review-row.big { background: #FDECEA; }
+.big-check { align-items: flex-start; padding: 12px; border-radius: 12px; background: #FDECEA; cursor: pointer; }
+.big-check input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+@media (max-width: 720px) {
+  .prices-table thead { display: none; }
+  .prices-table, .prices-table tbody { display: block; }
+  .prices-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding: 12px; border-bottom: 1px solid var(--line); }
+  .prices-table tr.prices-vendor { display: block; padding: 0; }
+  .prices-table td { display: block; padding: 0; border: 0; }
+  .prices-table td:nth-child(1) { grid-column: 1 / -1; }
+  .prices-table td:nth-child(2) { grid-column: 1 / -1; color: var(--muted); margin-top: -6px; }
+  .prices-table td:nth-child(3)::before { content: 'Price'; display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .prices-table td:nth-child(4)::before { content: 'Up to (optional)'; display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .input.sm { max-width: none; }
+  .prices-bar { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .prices-bar .grow { flex-basis: 100%; }
+  .prices-bar .btn.primary { flex: 1; }
+}
+@media (max-width: 720px) { .prices-table tr.changed { background: #FFF8E7; } .prices-table tr.changed td { background: none; } }

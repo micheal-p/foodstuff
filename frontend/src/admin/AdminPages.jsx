@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Bike, ChevronLeft, ChevronRight, ImagePlus, Lock, MapPin, MessageCircle, Phone, Pencil, Plus, RefreshCw, Search, Send, Ticket, Trash2, X } from 'lucide-react';
-import { useApi, ErrorBox, PageLoader, Field, Spinner, Empty } from '../components/ui';
+import { useApi, ErrorBox, PageLoader, Field, Spinner, Empty, Sheet } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ContactButtons } from '../components/Contact';
 import { api, naira, timeAgo, clock, dateLabel, confirmDelete } from '../lib/api';
+import { useLocationPick } from '../context/LocationContext';
 
 const statusPill = (s) => ({ delivered: 'green', on_the_way: 'dark', paid: 'latte', packing: 'warn', awaiting_rider: 'red', pending_payment: 'latte', cancelled: 'red' }[s] || 'latte');
 const ticketPill = (s) => ({ open: 'red', in_review: 'warn', waiting: 'latte', resolved: 'green' }[s] || 'latte');
@@ -213,6 +214,9 @@ export function ProductEdit() {
   const stalls = meta.data?.stalls || [];
   const cats = meta.data?.categories || [];
   const stallName = useMemo(() => stalls.find((s) => String(s.id) === String(f?.stall_id)), [stalls, f?.stall_id]);
+  // A vendor sells one kind of thing: the category comes from the vendor.
+  const vendorCat = stallName?.category_id ? cats.find((c) => String(c.id) === String(stallName.category_id)) : null;
+  const catNow = vendorCat || cats.find((c) => String(c.id) === String(f?.category_id));
   if (!f || !meta.data) return <PageLoader />;
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setErrors({ ...errors, [k]: null }); };
   const setVar = (i, k, v) => setF({ ...f, variants: f.variants.map((x, j) => (j === i ? { ...x, [k]: v } : x)) });
@@ -298,10 +302,18 @@ export function ProductEdit() {
           </div>
           <div className="kpi g14">
             <b className="t16">Product details</b>
-            <Field label="Product name" name="name" value={f.name} onChange={set('name')} error={errors.name} />
+            <Field label="Product name" name="name" value={f.name} onChange={set('name')} error={errors.name} list="type-names" placeholder={catNow?.types?.[0] ? `e.g. ${catNow.types[0]}` : 'Choose the vendor first'} />
+            <datalist id="type-names">{(catNow?.types || []).map((t) => <option key={t} value={t} />)}</datalist>
+            {catNow?.types?.length > 0 && (
+              <div className="row g6" style={{ flexWrap: 'wrap', marginTop: -6 }}>
+                {catNow.types.map((t) => <button type="button" key={t} className={`chip sm ${f.name === t ? 'on' : ''}`} onClick={() => setF({ ...f, name: t })}>{t}</button>)}
+              </div>
+            )}
             <Field label="Description"><textarea value={f.description || ''} onChange={set('description')} placeholder="What makes it good? Where is it from? What is it best for?" /></Field>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
-              <Field label="Category"><select value={f.category_id} onChange={set('category_id')}><option value="">Choose…</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
+              {vendorCat
+                ? <Field label="Category (from the vendor)" name="cat-locked" value={vendorCat.name} readOnly disabled />
+                : <Field label="Category" error={errors.category_id}><select value={f.category_id} onChange={set('category_id')}><option value="">Choose…</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
               <Field label="Origin" name="origin" value={f.origin || ''} onChange={set('origin')} placeholder="e.g. Kano" />
               <Field label="Search tags" name="tags" value={f.tags || ''} onChange={set('tags')} placeholder="beans, oloyin" />
               <Field label="Compare group" name="group_key" value={f.group_key || ''} onChange={set('group_key')} placeholder="e.g. palm-oil-5l" />
@@ -318,7 +330,7 @@ export function ProductEdit() {
                   {f.variants.map((v, i) => (
                     <tr key={i}>
                       {['measure', 'price', 'price_max', 'stock', 'bulk_price'].map((k) => (
-                        <td key={k}><div className="input" style={{ minHeight: 40 }}><input value={v[k]} onChange={(e) => setVar(i, k, e.target.value)} inputMode={k === 'measure' ? 'text' : 'numeric'} placeholder={k === 'measure' ? 'Paint bucket, basket, 1kg' : k === 'price_max' ? 'optional' : ''} style={{ minHeight: 38, fontSize: 14 }} /></div></td>
+                        <td key={k}><div className="input" style={{ minHeight: 40 }}><input value={v[k]} onChange={(e) => setVar(i, k, k === 'measure' ? e.target.value : e.target.value.replace(/[^\d]/g, ''))} inputMode={k === 'measure' ? 'text' : 'numeric'} list={k === 'measure' ? 'unit-names' : undefined} placeholder={k === 'measure' ? 'Choose: Paint bucket, Half bag…' : k === 'price_max' ? 'optional' : ''} style={{ minHeight: 38, fontSize: 14 }} /></div></td>
                       ))}
                       <td><button aria-label="Remove measure" onClick={() => setF({ ...f, variants: f.variants.filter((_, j) => j !== i) })}><X size={16} className="muted" /></button></td>
                     </tr>
@@ -326,13 +338,14 @@ export function ProductEdit() {
                 </tbody>
               </table>
             </div>
+            <datalist id="unit-names">{(meta.data.units || []).map((u) => <option key={u} value={u} />)}</datalist>
             <button className="t14 w6 leaf" style={{ textAlign: 'left' }} onClick={() => setF({ ...f, variants: [...f.variants, { measure: '', price: '', price_max: '', stock: '', bulk_price: '' }] })}>+ Add measure</button>
           </div>
         </div>
         <div className="col g20">
           <div className="kpi g14">
             <b className="t16">Store &amp; delivery</b>
-            <Field label="Sold by" error={errors.stall_id}><select value={f.stall_id} onChange={(e) => setF({ ...f, stall_id: e.target.value, ships_from: f.ships_from || '' })}><option value="">Choose a store…</option>{stalls.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+            <Field label="Sold by (vendor)" error={errors.stall_id}><select value={f.stall_id} onChange={(e) => { const s = stalls.find((x) => String(x.id) === e.target.value); setF({ ...f, stall_id: e.target.value, ships_from: f.ships_from || '', ...(s?.category_id ? { category_id: s.category_id } : {}) }); }}><option value="">Choose a vendor…</option>{stalls.map((s) => <option key={s.id} value={s.id}>{s.name}{s.category_id && cats.find((c) => c.id === s.category_id) ? ` · ${cats.find((c) => c.id === s.category_id).name}` : ''}</option>)}</select></Field>
             <Field label="Ships from" name="ships_from" value={f.ships_from || ''} onChange={set('ships_from')} placeholder={stallName ? `${stallName.name}` : 'Market, city'} />
           </div>
           <div className="kpi g14">
@@ -644,7 +657,7 @@ function TicketPanel({ id, onChange }) {
 }
 
 /* ================= Reference lists ================= */
-const STORE_BLANK = { name: '', short_name: '', market: '', city: '', specialties: '', hours: 'Mon–Sat, 7am – 6pm', story: '', rating: '5.0', delivery_min: 1, delivery_max: 2, active: true, image: '' };
+const STORE_BLANK = { name: '', short_name: '', category_id: '', market: '', city: '', specialties: '', hours: 'Mon–Sat, 7am – 6pm', story: '', rating: '5.0', delivery_min: 1, delivery_max: 2, active: true, image: '' };
 
 export function AdminStalls() {
   const { can } = useAuth();
@@ -659,13 +672,14 @@ export function AdminStalls() {
         right={can('products.edit') && <button className="btn primary sm" onClick={() => setForm({ ...STORE_BLANK })}><Plus size={16} />Add store</button>} />
       <ErrorBox error={error} />
       {note && <div className="form-note">{note}</div>}
-      {form && <StoreForm initial={form} onClose={() => setForm(null)} onSaved={(d) => { setData(d); setForm(null); }} />}
+      {form && <StoreForm categories={data?.categories || []} initial={form} onClose={() => setForm(null)} onSaved={(d) => { setData(d); setForm(null); }} />}
       <div className="tablewrap">{!data ? <PageLoader /> : (
-        <table className="stack"><thead><tr><th>Code</th><th>Store</th><th>Market</th><th>Quality rating</th><th>Delivery</th><th className="num">Products</th><th /></tr></thead>
+        <table className="stack"><thead><tr><th>Code</th><th>Store</th><th>Sells</th><th>Market</th><th>Quality rating</th><th>Delivery</th><th className="num">Products</th><th /></tr></thead>
           <tbody>{data.stalls.map((s) => (
             <tr key={s.id} style={{ opacity: s.active ? 1 : .5 }}>
               <td className="w6 nowrap">{s.code}</td>
               <td><Link to={`/stall/${s.slug}`} className="row g10"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 36, height: 36 }} /><b>{s.name}</b></Link></td>
+              <td>{s.category_id ? (data.categories.find((c) => +c.id === s.category_id)?.name || '—') : <span className="danger t13 w6">Choose</span>}</td>
               <td className="muted">{s.market}, {s.city}</td><td>★ {s.rating} <span className="muted">({s.reviews_count})</span></td><td>{s.delivery_label}</td><td className="num">{s.products_count}</td>
               <td>{can('products.edit') && <span className="row g4 nowrap"><button aria-label="Edit store" onClick={() => setForm({ ...STORE_BLANK, ...s, specialties: s.specialties_text || '', story: s.story || '', hours: s.hours || '', rating: String(s.rating), image: s.image_path || '', image_url: s.image })}><Pencil size={16} className="muted" /></button><button className="btn ghost sm danger" aria-label={`Delete ${s.name}`} onClick={() => remove(s)}><Trash2 size={15} /></button></span>}</td>
             </tr>
@@ -675,7 +689,8 @@ export function AdminStalls() {
   );
 }
 
-function StoreForm({ initial, onClose, onSaved }) {
+function StoreForm({ initial, onClose, onSaved, categories = [] }) {
+  const L = useLocationPick();
   const [f, setF] = useState(initial);
   const [errors, setErrors] = useState({});
   const [err, setErr] = useState(null);
@@ -698,10 +713,15 @@ function StoreForm({ initial, onClose, onSaved }) {
       <div className="row between"><b className="t18">{f.id ? `Edit ${f.code || 'store'}` : 'Add a store'}</b><button type="button" aria-label="Close" onClick={onClose}><X size={18} /></button></div>
       <div className="grid-2">
         <Field label="Store name" name="store-name" value={f.name} onChange={set('name')} error={errors.name} placeholder="e.g. Iya Bisi Fresh Produce" />
+        <Field label="What they sell (one kind only)" error={errors.category_id}>
+          <select value={f.category_id || ''} onChange={set('category_id')}><option value="">Choose…</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        </Field>
         <Field label="Short name (optional)" name="store-short" value={f.short_name} onChange={set('short_name')} placeholder="e.g. Iya Bisi" />
-        <Field label="Market / stall" name="store-market" value={f.market} onChange={set('market')} error={errors.market} placeholder="e.g. Stall 14, Oyingbo Market" />
+        <Field label="Market / stall" name="store-market" value={f.market} onChange={set('market')} error={errors.market} placeholder="e.g. Stall 14, Oyingbo Market" list="market-names" />
+        <datalist id="market-names">{L.markets.map((m) => <option key={m.name} value={m.name} />)}</datalist>
+        {L.markets.length > 0 && <span className="t12 muted lh" style={{ marginTop: -8 }}>Include the market's name so customers who choose it see this store: {L.markets.map((m) => m.name).join(', ')}.</span>}
         <Field label="City" name="store-city" value={f.city} onChange={set('city')} error={errors.city} placeholder="e.g. Lagos" />
-        <Field label="What they sell" name="store-spec" value={f.specialties} onChange={set('specialties')} placeholder="Pepper, Tomatoes, Onions" />
+        <Field label="Speciality (shown to customers)" name="store-spec" value={f.specialties} onChange={set('specialties')} placeholder="e.g. Ofada rice, Basmati rice" />
         <Field label="Opening hours" name="store-hours" value={f.hours} onChange={set('hours')} />
         <Field label="Quality rating (1–5)" name="store-rating" inputMode="decimal" value={f.rating} onChange={set('rating')} error={errors.rating} />
         <div className="row g10">
@@ -1001,7 +1021,7 @@ export function AdminCategories() {
   const editable = can('products.edit');
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setErr(null);
-    try { await api(edit.id ? `/admin/categories/${edit.id}` : '/admin/categories', { method: edit.id ? 'PUT' : 'POST', body: { name: edit.name, sort: String(edit.sort ?? '') } }); setEdit(null); setNote(`${edit.name} saved.`); reload(); }
+    try { await api(edit.id ? `/admin/categories/${edit.id}` : '/admin/categories', { method: edit.id ? 'PUT' : 'POST', body: { name: edit.name, sort: String(edit.sort ?? ''), types: edit.types || '' } }); setEdit(null); setNote(`${edit.name} saved.`); reload(); }
     catch (x) { setErr(x.message); } finally { setBusy(false); }
   };
   const remove = async (c) => {
@@ -1011,31 +1031,165 @@ export function AdminCategories() {
   };
   return (
     <>
-      <Head title="Categories" sub="The groups customers browse by (Grains & Rice, Hamper Packages…). Lower numbers show first."
-        right={editable && <button className="btn primary sm" onClick={() => { setErr(null); setEdit({ name: '', sort: '' }); }}><Plus size={16} />Add category</button>} />
+      <Head title="Categories" sub="What customers browse by. Each vendor sells one category; its types are the choices when you add a product."
+        right={editable && <button className="btn primary sm" onClick={() => { setErr(null); setEdit({ name: '', sort: '', types: '' }); }}><Plus size={16} />Add category</button>} />
       <ErrorBox error={error} retry={reload} />
       {note && <div className="form-note">{note}</div>}
       {edit && (
         <form className="kpi g12" onSubmit={save} style={{ maxWidth: 520 }}>
           <b className="t16">{edit.id ? 'Edit category' : 'New category'}</b>
           <Field label="Name" name="cat-name" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required autoFocus />
+          <div className="field"><label htmlFor="cat-types">Types sold in it (separate with commas)</label>
+            <textarea id="cat-types" className="textarea" rows={3} value={edit.types} onChange={(e) => setEdit({ ...edit, types: e.target.value })} placeholder="e.g. Parboiled rice, Ofada rice, Basmati rice" /></div>
           <Field label="Order (lower shows first)" name="cat-sort" inputMode="numeric" value={edit.sort} onChange={(e) => setEdit({ ...edit, sort: e.target.value.replace(/\D/g, '') })} placeholder="Leave empty to put it last" />
           {err && <div className="form-error">{err}</div>}
           <div className="row g10"><button className="btn primary" disabled={busy || edit.name.trim().length < 2}>{busy && <Spinner />}Save</button><button type="button" className="btn ghost" onClick={() => setEdit(null)}>Cancel</button></div>
         </form>
       )}
       <div className="tablewrap">{!data ? <PageLoader /> : (
-        <table className="stack"><thead><tr><th className="num">Order</th><th>Category</th><th>Link</th><th className="num">Products</th><th /></tr></thead>
+        <table className="stack"><thead><tr><th className="num">Order</th><th>Category</th><th>Types</th><th className="num">Vendors</th><th className="num">Products</th><th /></tr></thead>
           <tbody>{data.categories.map((c) => (
             <tr key={c.id}>
               <td className="num muted">{c.sort}</td>
               <td className="w6">{c.name}</td>
-              <td><Link to={`/market?category=${c.slug}`} className="t13 coffee">/market?category={c.slug}</Link></td>
+              <td className="t13 muted" style={{ maxWidth: 380 }}>{c.types.length ? c.types.join(', ') : '—'}</td>
+              <td className="num">{c.vendors}</td>
               <td className="num">{c.products}</td>
-              <td>{editable && <span className="row g4 nowrap"><button className="btn ghost sm" aria-label={`Edit ${c.name}`} onClick={() => { setErr(null); setEdit({ id: c.id, name: c.name, sort: String(c.sort) }); }}><Pencil size={15} /></button><button className="btn ghost sm danger" aria-label={`Delete ${c.name}`} disabled={c.products > 0} title={c.products ? 'Move its products to another category first' : 'Delete'} onClick={() => remove(c)}><Trash2 size={15} /></button></span>}</td>
+              <td>{editable && <span className="row g4 nowrap"><button className="btn ghost sm" aria-label={`Edit ${c.name}`} onClick={() => { setErr(null); setEdit({ id: c.id, name: c.name, sort: String(c.sort), types: c.types.join(', ') }); }}><Pencil size={15} /></button><button className="btn ghost sm danger" aria-label={`Delete ${c.name}`} disabled={c.products > 0} title={c.products ? 'Move its products to another category first' : 'Delete'} onClick={() => remove(c)}><Trash2 size={15} /></button></span>}</td>
             </tr>
           ))}</tbody></table>
       )}</div>
+    </>
+  );
+}
+
+/* ================= Prices: every price on one page ================= */
+const pct = (a, b) => (a ? Math.round(((b - a) / a) * 100) : 0);
+const isBig = (a, b) => a > 0 && (b > a * 1.5 || b < a * 0.5);
+const fmtN = (v) => (v === '' ? '' : Number(v).toLocaleString('en-NG'));
+
+export function AdminPrices() {
+  const { can } = useAuth();
+  const editable = can('products.edit');
+  const [q, setQ] = useState('');
+  const [qq, setQq] = useState('');
+  const [stall, setStall] = useState('');
+  const [cat, setCat] = useState('');
+  useEffect(() => { const t = setTimeout(() => setQq(q.trim()), 300); return () => clearTimeout(t); }, [q]);
+  const qs = new URLSearchParams({ ...(qq && { q: qq }), ...(stall && { stall }), ...(cat && { category: cat }) }).toString();
+  const { data, error, reload } = useApi(`/admin/prices${qs ? `?${qs}` : ''}`);
+  const [edits, setEdits] = useState({}); // id -> {price, price_max}
+  const [review, setReview] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [rowErr, setRowErr] = useState({});
+  const [msg, setMsg] = useState(null);
+
+  // Rows we know about, including edited ones that a filter has hidden, so a review always shows everything.
+  const [known, setKnown] = useState({});
+  useEffect(() => { if (data) setKnown((k) => ({ ...k, ...Object.fromEntries(data.prices.map((r) => [r.id, r])) })); }, [data]);
+
+  const val = (r, k) => (edits[r.id]?.[k] ?? (r[k] ?? '')) + '';
+  const setVal = (r, k, v) => {
+    const clean = v.replace(/[^\d]/g, '').slice(0, 8);
+    setRowErr((e) => ({ ...e, [r.id]: null })); setMsg(null);
+    setEdits((e) => {
+      const next = { ...e, [r.id]: { price: String(e[r.id]?.price ?? r.price), price_max: String(e[r.id]?.price_max ?? (r.price_max ?? '')), [k]: clean } };
+      const n = next[r.id];
+      if (+n.price === r.price && (+n.price_max || 0) === (r.price_max || 0)) delete next[r.id]; // back to what it was
+      return next;
+    });
+  };
+  const changes = Object.entries(edits).map(([id, e]) => ({ row: known[id], id: +id, price: +e.price || 0, price_max: +e.price_max || null })).filter((c) => c.row);
+  const big = changes.filter((c) => isBig(c.row.price, c.price));
+  const save = async () => {
+    setBusy(true); setRowErr({});
+    try {
+      const r = await api('/admin/prices', { method: 'PUT', body: { changes: changes.map(({ id, price, price_max }) => ({ id, price, price_max })), confirm_big: checked } });
+      setMsg(`Saved ${r.saved} price${r.saved === 1 ? '' : 's'}. Customers see them now.`);
+      setEdits({}); setReview(false); setChecked(false); reload();
+    } catch (x) {
+      setRowErr(x.status === 422 ? x.errors : {}); setMsg(x.message); if (x.status === 422) setReview(false);
+    } finally { setBusy(false); }
+  };
+  useEffect(() => {
+    if (!changes.length) return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [changes.length]);
+
+  let lastStall = null;
+  return (
+    <>
+      <Head title="Prices" sub="Type the new price in the box. Nothing changes until you press Review and save, and check the list." />
+      <div className="row g10 prices-filters">
+        <div className="input grow" style={{ minWidth: 200 }}><Search size={18} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a product, vendor or unit" aria-label="Search prices" /></div>
+        <div className="input" style={{ minWidth: 170 }}><select value={stall} onChange={(e) => setStall(e.target.value)} aria-label="Vendor"><option value="">All vendors</option>{data?.stalls.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+        <div className="input" style={{ minWidth: 150 }}><select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category"><option value="">All categories</option>{data?.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+      </div>
+      {msg && <div className={Object.keys(rowErr).length || /fix|check/i.test(msg) ? 'form-error' : 'form-note'} style={{ marginTop: 12 }}>{msg}</div>}
+      <ErrorBox error={error} retry={reload} />
+      {!data ? <PageLoader /> : !data.prices.length ? <Empty icon={Search} title="No prices found" text="Try another search, or add products first." /> : (
+        <div className="tablewrap" style={{ marginTop: 14 }}>
+          <table className="prices-table">
+            <thead><tr><th>Product</th><th>Unit</th><th>Price (₦)</th><th>Up to (₦) <span className="muted w4">for a range, optional</span></th></tr></thead>
+            <tbody>{data.prices.map((r) => {
+              const head = r.stall_id !== lastStall; lastStall = r.stall_id;
+              const changed = !!edits[r.id];
+              const p = +val(r, 'price');
+              return [
+                head && <tr key={`s${r.stall_id}`} className="prices-vendor"><td colSpan={4}>{r.stall}{r.stall_category ? <span className="muted w4"> · sells {r.stall_category}</span> : null}</td></tr>,
+                <tr key={r.id} className={changed ? 'changed' : ''}>
+                  <td><b className="t14">{r.product}</b>{!r.live && <span className="t12 muted"> · hidden</span>}{!r.in_stock && <span className="t12 danger"> · out of stock</span>}</td>
+                  <td className="t14">{r.measure}</td>
+                  <td>
+                    <div className={`input sm ${rowErr[r.id] ? 'err' : ''}`}><span className="muted">₦</span><input inputMode="numeric" value={fmtN(val(r, 'price'))} onChange={(e) => setVal(r, 'price', e.target.value)} disabled={!editable} aria-label={`Price of ${r.product}, ${r.measure}`} /></div>
+                    {changed && <span className={`t12 ${isBig(r.price, p) ? 'danger w6' : 'muted'}`}>was {naira(r.price)}{p ? ` (${pct(r.price, p) > 0 ? '+' : ''}${pct(r.price, p)}%)` : ''}</span>}
+                    {rowErr[r.id] && <span className="t12 danger" style={{ display: 'block' }}>{rowErr[r.id]}</span>}
+                  </td>
+                  <td><div className="input sm"><span className="muted">₦</span><input inputMode="numeric" value={fmtN(val(r, 'price_max'))} onChange={(e) => setVal(r, 'price_max', e.target.value)} disabled={!editable} placeholder="—" aria-label={`Top of the price range for ${r.product}, ${r.measure}`} /></div></td>
+                </tr>,
+              ];
+            })}</tbody>
+          </table>
+        </div>
+      )}
+      {changes.length > 0 && (
+        <div className="prices-bar">
+          <span className="grow t15"><b>{changes.length}</b> price{changes.length === 1 ? '' : 's'} changed{big.length ? <span className="danger w6"> · {big.length} big change{big.length === 1 ? '' : 's'}</span> : null}</span>
+          <button className="btn ghost" onClick={() => { setEdits({}); setRowErr({}); setMsg(null); }}>Undo all</button>
+          <button className="btn primary" onClick={() => { setChecked(false); setReview(true); }}>Review and save</button>
+        </div>
+      )}
+      <Sheet open={review} onClose={() => setReview(false)} label="Check the new prices">
+        {review && (
+          <div className="col g14" style={{ padding: 4 }}>
+            <b className="t20">Check the new prices</b>
+            <span className="t13 muted">Customers will pay these as soon as you save. Every change is recorded in the activity log with your name.</span>
+            <div className="col g8" style={{ maxHeight: '45vh', overflow: 'auto' }}>
+              {changes.map((c) => (
+                <div key={c.id} className={`review-row ${isBig(c.row.price, c.price) ? 'big' : ''}`}>
+                  <span className="col grow" style={{ minWidth: 0 }}><b className="t14 ellipsis">{c.row.product}</b><span className="t12 muted">{c.row.stall} · {c.row.measure}</span></span>
+                  <span className="t14 nowrap" style={{ textAlign: 'right' }}>
+                    <s className="muted">{naira(c.row.price)}{c.row.price_max ? `–${naira(c.row.price_max)}` : ''}</s><br />
+                    <b>{naira(c.price)}{c.price_max ? `–${naira(c.price_max)}` : ''}</b>
+                    <span className={`t12 ${isBig(c.row.price, c.price) ? 'danger w6' : 'muted'}`}> {pct(c.row.price, c.price) > 0 ? '+' : ''}{pct(c.row.price, c.price)}%</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+            {big.length > 0 && (
+              <label className="row g10 t14 big-check"><input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+                <span>{big.length === 1 ? 'One price' : `${big.length} prices`} changed by more than half. I’ve checked {big.length === 1 ? 'it' : 'them'} (no missing or extra zero).</span></label>
+            )}
+            <div className="row g10">
+              <button className="btn primary grow" disabled={busy || (big.length > 0 && !checked)} onClick={save}>{busy && <Spinner />}Save {changes.length} price{changes.length === 1 ? '' : 's'}</button>
+              <button className="btn ghost" onClick={() => setReview(false)}>Back</button>
+            </div>
+          </div>
+        )}
+      </Sheet>
     </>
   );
 }
