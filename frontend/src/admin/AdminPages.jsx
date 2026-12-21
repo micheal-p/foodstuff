@@ -275,6 +275,8 @@ export function ProductEdit() {
         <div className="col g20">
           <div className="kpi g14">
             <b className="t16">Photos</b>
+            <span className="t12 muted">Real photos only: the vendor’s actual goods. A product needs at least one photo before it goes on sale.</span>
+            {errors.images && <span className="ferr">{errors.images}</span>}
             <div className="imgs">
               {room > 0 && (
                 <label className={`drop ${uploading ? 'busy' : ''}`} style={{ flex: '1 1 220px' }}

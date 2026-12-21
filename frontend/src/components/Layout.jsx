@@ -9,7 +9,7 @@ import { api } from '../lib/api';
 import { DeliverTo } from '../context/LocationContext';
 import { Seo } from '../lib/seo';
 
-const CATS = [['', 'All categories'], ['grains', 'Rice'], ['beans', 'Beans'], ['garri', 'Garri'], ['tubers', 'Yam & Potatoes'], ['plantain', 'Plantain'],
+const CATS = [['', 'All categories'], ['grains', 'Rice'], ['beans', 'Beans'], ['garri', 'Garri'], ['tubers', 'Yam'], ['potatoes', 'Potatoes'], ['plantain', 'Plantain'],
   ['veg', 'Pepper & Tomatoes'], ['fish', 'Fish'], ['crayfish', 'Crayfish'], ['oils', 'Oils'], ['spices', 'Spices'],
   ['hampers', 'Hamper Packages'], ['bulk', 'Bulk Buy']];
 

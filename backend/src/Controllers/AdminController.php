@@ -244,6 +244,7 @@ final class AdminController
         foreach ($variants as $v) if ((int) ($v['price'] ?? 0) <= 0) abort(422, 'Every measure needs a price.', ['variants' => 'Price required']);
         $images = array_values(array_unique(array_filter((array) input('images', []), fn($p) => is_string($p) && str_starts_with($p, 'uploads/') && !str_contains($p, '..'))));
         if (count($images) > self::MAX_PHOTOS) abort(422, 'A product can have up to ' . self::MAX_PHOTOS . ' photos.', ['images' => 'Too many photos']);
+        if ((input('status', 'live') === 'live') && !$images) abort(422, 'Add at least one real photo of the product before it goes on sale. You can save it as a draft for now.', ['images' => 'A real photo is needed']);
 
         $data = [
             'name' => $d['name'], 'stall_id' => $d['stall_id'], 'category_id' => $d['category_id'] ?? null,

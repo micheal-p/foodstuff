@@ -6,7 +6,7 @@ $t = now();
 // Real market photos where we have them; the rest are placeholders until real ones are uploaded.
 $real = ['hero' => 'hero', 'tomato' => 'tomato', 'pepper' => 'pepper', 'yam' => 'yam',
     'bisi' => 'tomato-trader', 'funke' => 'yam-market', 'rukky' => 'pepper-market', 'ihedioha' => 'yam-seller'];
-$img = fn(string $n) => isset($real[$n]) ? "uploads/photos/{$real[$n]}.jpg" : "uploads/seed/$n.jpg";
+$img = fn(string $n) => isset($real[$n]) ? "uploads/photos/{$real[$n]}.jpg" : null;
 
 tx(function () use ($t, $img) {
     $catId = []; $i = 0;
@@ -92,8 +92,10 @@ tx(function () use ($t, $img) {
             'delivery_min' => $days[$s][0], 'delivery_max' => $days[$s][1], 'tags' => strtolower("$name, $cat"),
             'featured' => $feat, 'sold_count' => $sold, 'rating' => $rating, 'reviews_count' => intdiv($sold, 3), 'created_at' => now(),
             'delivery_zones' => $zones[$s],
+            // Live only with a real photo, and only if it is the vendor's one kind of thing.
+            'status' => $img($image) && Kinds::VENDORS[$stalls[$s][0]] === $cat ? 'live' : 'draft',
         ]);
-        insert('product_images', ['product_id' => $pid, 'path' => $img($image), 'sort' => 0]);
+        if ($img($image)) insert('product_images', ['product_id' => $pid, 'path' => $img($image), 'sort' => 0]);
         insert('product_images', ['product_id' => $pid, 'path' => $img($s), 'sort' => 1]); // a second photo: the store it comes from
         foreach ($vars as $k => [$measure, $price, $stock, $bulk]) {
             insert('product_variants', ['product_id' => $pid, 'measure' => $measure, 'price' => $price, 'stock' => $stock, 'bulk_price' => $bulk, 'sort' => $k]);

@@ -139,6 +139,13 @@ function upgrade(string $sql, bool $mysql): void
             $p += q('UPDATE product_images SET path = ? WHERE path = ?', ["uploads/photos/$f.jpg", "uploads/seed/$old.jpg"])->rowCount();
         }
         if ($p) $done[] = "$p real photos";
+        // No AI pictures: products still showing one are hidden until a real photo is added (Admin → Products).
+        $n = q("UPDATE products SET status = 'draft' WHERE status = 'live' AND image LIKE 'uploads/seed/%'")->rowCount();
+        q("UPDATE products SET image = NULL WHERE image LIKE 'uploads/seed/%'");
+        q("DELETE FROM product_images WHERE path LIKE 'uploads/seed/%'");
+        q("UPDATE stalls SET image = 'uploads/brand/store.svg' WHERE image LIKE 'uploads/seed/%'");
+        q("UPDATE stalls SET cover = NULL WHERE cover LIKE 'uploads/seed/%'");
+        if ($n) $done[] = "$n products hidden until they have a real photo";
     }
     $n = q("UPDATE users SET name = REPLACE(name, ' (Foodstuff)', '') WHERE role <> 'customer' AND name LIKE '% (Foodstuff)'")->rowCount();
     if ($n) $done[] = "$n staff names tidied";
@@ -191,10 +198,19 @@ if ($seed) {
     else require __DIR__ . '/seed.php';
 }
 
+// The AI-made pictures are gone for good: delete the files (and their copies) wherever they still are.
+$aiDir = BASE_PATH . '/public/uploads/seed';
+if (is_dir($aiDir)) {
+    $gone = 0;
+    foreach (glob($aiDir . '/*.{jpg,jpeg,png,webp}', GLOB_BRACE) ?: [] as $f) if (@unlink($f)) $gone++;
+    @rmdir($aiDir);
+    if ($gone) echo "Removed $gone AI pictures.\n";
+}
+
 // Fast-loading WebP copies of every product and store photo (only makes the missing ones).
 if (Images::supported()) {
     $paths = array_merge(array_column(all('SELECT path FROM product_images'), 'path'), array_column(all('SELECT image FROM products'), 'image'),
-        array_column(all('SELECT image FROM stalls'), 'image'), array_column(all('SELECT cover FROM stalls'), 'cover'), ['uploads/photos/hero.jpg', 'uploads/seed/rider.jpg']);
+        array_column(all('SELECT image FROM stalls'), 'image'), array_column(all('SELECT cover FROM stalls'), 'cover'), ['uploads/photos/hero.jpg']);
     $n = 0;
     foreach (array_unique(array_filter($paths)) as $p) if (Images::variants($p)) $n++;
     echo "Photos ready: $n.\n";
