@@ -6,7 +6,9 @@ $t = now();
 // Real market photos where we have them; the rest are placeholders until real ones are uploaded.
 $real = ['hero' => 'hero', 'tomato' => 'tomato', 'pepper' => 'pepper', 'yam' => 'yam',
     'bisi' => 'tomato-trader', 'funke' => 'yam-market', 'rukky' => 'pepper-market', 'ihedioha' => 'yam-seller'];
-$img = fn(string $n) => isset($real[$n]) ? "uploads/photos/{$real[$n]}.jpg" : null;
+// Free-licensed real photos from the photo library (credited on /photo-credits).
+$library = ['rice' => 'uploads/library/rice.jpg', 'fish' => 'uploads/library/fish.jpg'];
+$img = fn(string $n) => isset($real[$n]) ? "uploads/photos/{$real[$n]}.jpg" : (isset($library[$n]) && is_file(BASE_PATH . '/public/' . $library[$n]) ? $library[$n] : null);
 
 tx(function () use ($t, $img) {
     $catId = []; $i = 0;

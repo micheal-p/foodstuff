@@ -650,7 +650,7 @@ final class AdminController
             'image_path' => $s['image'], 'specialties_text' => $s['specialties'], 'category_id' => $s['category_id'] ? (int) $s['category_id'] : null, 'delivery_min' => (int) $s['delivery_min'], 'delivery_max' => (int) $s['delivery_max'],
             'products_count' => (int) one('SELECT COUNT(*) c FROM products WHERE stall_id = ?', [$s['id']])['c']],
             all('SELECT * FROM stalls ORDER BY name')),
-            'categories' => all('SELECT id, name FROM categories ORDER BY sort')];
+            'categories' => all('SELECT id, slug, name FROM categories ORDER BY sort')];
     }
 
     /** Add or edit a store (vendor profile). Each gets a public code (V-001...) and a quality rating set by the team. */
@@ -679,7 +679,7 @@ final class AdminController
             abort(422, "This vendor still has {$other['name']} on sale. A vendor sells one kind of thing: move or remove those products first.", ['category_id' => 'Products in another category']);
         }
         if ($img = trim((string) input('image', ''))) {
-            if (!preg_match('#^(uploads/)?products/[A-Za-z0-9_./-]+$#', $img) || str_contains($img, '..')) abort(422, 'Upload the photo again.');
+            if ((!preg_match('#^(uploads/)?products/[A-Za-z0-9_./-]+$#', $img) && !PhotoLibrary::has($img)) || str_contains($img, '..')) abort(422, 'Upload the photo again.');
             $row['image'] = $img;
         }
         if ($id) {

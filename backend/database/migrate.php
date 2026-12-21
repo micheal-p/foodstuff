@@ -146,6 +146,25 @@ function upgrade(string $sql, bool $mysql): void
         q("UPDATE stalls SET image = 'uploads/brand/store.svg' WHERE image LIKE 'uploads/seed/%'");
         q("UPDATE stalls SET cover = NULL WHERE cover LIKE 'uploads/seed/%'");
         if ($n) $done[] = "$n products hidden until they have a real photo";
+        // Real, free-licensed photos from the photo library for vendors and sample items that had none.
+        $lib = ['grains' => 'rice', 'potatoes' => 'potatoes', 'fish' => 'fish', 'spices' => 'spices', 'beans' => 'beans', 'garri' => 'garri-yellow'];
+        $l = 0;
+        foreach (['mama-nkechi' => 'stockfish', 'abdulahi-farms' => 'fish'] as $slug => $key) {
+            $path = PhotoLibrary::PHOTOS[$key][2];
+            if (is_file(BASE_PATH . '/public/' . $path))
+                $l += q("UPDATE stalls SET image = ?, cover = ? WHERE slug = ? AND (image IS NULL OR image = '' OR image = 'uploads/brand/store.svg' OR image = 'uploads/library/fish.jpg')", [$path, $path, $slug])->rowCount();
+        }
+        $sample = implode(',', array_fill(0, count(Cleanup::SAMPLE_STALLS), '?'));
+        foreach (all("SELECT p.id, c.slug cat FROM products p JOIN stalls s ON s.id = p.stall_id JOIN categories c ON c.id = p.category_id
+            WHERE p.image IS NULL AND p.category_id = s.category_id AND s.slug IN ($sample)", Cleanup::SAMPLE_STALLS) as $p) {
+            if (!isset($lib[$p['cat']])) continue;
+            $path = PhotoLibrary::PHOTOS[$lib[$p['cat']]][2];
+            if (!is_file(BASE_PATH . '/public/' . $path)) continue;
+            update('products', ['image' => $path, 'status' => 'live'], 'id = :id', ['id' => $p['id']]);
+            insert('product_images', ['product_id' => $p['id'], 'path' => $path, 'sort' => 0]);
+            $l++;
+        }
+        if ($l) $done[] = "$l photos from the photo library";
     }
     $n = q("UPDATE users SET name = REPLACE(name, ' (Foodstuff)', '') WHERE role <> 'customer' AND name LIKE '% (Foodstuff)'")->rowCount();
     if ($n) $done[] = "$n staff names tidied";
@@ -210,7 +229,7 @@ if (is_dir($aiDir)) {
 // Fast-loading WebP copies of every product and store photo (only makes the missing ones).
 if (Images::supported()) {
     $paths = array_merge(array_column(all('SELECT path FROM product_images'), 'path'), array_column(all('SELECT image FROM products'), 'image'),
-        array_column(all('SELECT image FROM stalls'), 'image'), array_column(all('SELECT cover FROM stalls'), 'cover'), ['uploads/photos/hero.jpg']);
+        array_column(all('SELECT image FROM stalls'), 'image'), array_column(all('SELECT cover FROM stalls'), 'cover'), ['uploads/photos/hero.jpg'], array_column(PhotoLibrary::PHOTOS, 2));
     $n = 0;
     foreach (array_unique(array_filter($paths)) as $p) if (Images::variants($p)) $n++;
     echo "Photos ready: $n.\n";

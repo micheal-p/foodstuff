@@ -201,6 +201,7 @@ export function ProductEdit() {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [lib, setLib] = useState(false);
 
   useEffect(() => {
     const p = existing.data?.product;
@@ -277,6 +278,8 @@ export function ProductEdit() {
             <b className="t16">Photos</b>
             <span className="t12 muted">Real photos only: the vendor’s actual goods. A product needs at least one photo before it goes on sale.</span>
             {errors.images && <span className="ferr">{errors.images}</span>}
+            {room > 0 && <button type="button" className="btn soft sm" style={{ alignSelf: 'flex-start' }} onClick={() => setLib(true)}><ImagePlus size={16} />Choose from photo library</button>}
+            <PhotoLibraryPicker open={lib} onClose={() => setLib(false)} category={catNow?.slug} onPick={(p) => { setF((x) => (x.images.some((i) => i.path === p.path) ? x : { ...x, images: [...x.images, { path: p.path, url: p.url }] })); setErrors((e) => ({ ...e, images: null })); setLib(false); }} />
             <div className="imgs">
               {room > 0 && (
                 <label className={`drop ${uploading ? 'busy' : ''}`} style={{ flex: '1 1 220px' }}
@@ -693,6 +696,7 @@ export function AdminStalls() {
 
 function StoreForm({ initial, onClose, onSaved, categories = [] }) {
   const L = useLocationPick();
+  const [lib, setLib] = useState(false);
   const [f, setF] = useState(initial);
   const [errors, setErrors] = useState({});
   const [err, setErr] = useState(null);
@@ -735,6 +739,8 @@ function StoreForm({ initial, onClose, onSaved, categories = [] }) {
       <div className="row g12 wrap" style={{ alignItems: 'center' }}>
         {f.image_url && <img className="av" src={f.image_url} alt="" style={{ width: 56, height: 56 }} />}
         <label className="btn soft sm"><ImagePlus size={16} />{f.image_url ? 'Change photo' : 'Add a real photo'}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => photo(e.target.files[0])} /></label>
+        <button type="button" className="btn ghost sm" onClick={() => setLib(true)}>Photo library</button>
+        <PhotoLibraryPicker open={lib} onClose={() => setLib(false)} category={categories.find((c) => String(c.id) === String(f.category_id))?.slug} onPick={(p) => { setF((x) => ({ ...x, image: p.path, image_url: p.url })); setLib(false); }} />
         <label className="row g8 t14"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />Live on the site</label>
       </div>
       {err && <div className="form-error">{err}</div>}
@@ -1193,5 +1199,42 @@ export function AdminPrices() {
         )}
       </Sheet>
     </>
+  );
+}
+
+/* Real, free-licensed photos to choose from (no AI). Photos for the vendor's category show first. */
+function PhotoLibraryPicker({ open, onClose, onPick, category }) {
+  const { data, error } = useApi(open ? '/admin/photo-library' : null);
+  const [all, setAll] = useState(false);
+  const photos = data?.photos || [];
+  const mine = category ? photos.filter((p) => p.category === category) : [];
+  const shown = all || !mine.length ? photos : mine;
+  return (
+    <Sheet open={open} onClose={onClose} label="Photo library">
+      {open && (
+        <div className="col g12" style={{ padding: 4 }}>
+          <b className="t20">Photo library</b>
+          <span className="t13 muted">Real photos we’re allowed to use. A photo of the vendor’s own goods is always better: upload one when you can.</span>
+          <ErrorBox error={error} />
+          {!data ? <PageLoader /> : (
+            <>
+              {mine.length > 0 && (
+                <div className="row g8"><button type="button" className={`chip sm ${!all ? 'on' : ''}`} onClick={() => setAll(false)}>For this category ({mine.length})</button>
+                  <button type="button" className={`chip sm ${all ? 'on' : ''}`} onClick={() => setAll(true)}>All photos ({photos.length})</button></div>
+              )}
+              <div className="lib-grid">
+                {shown.map((p) => (
+                  <button type="button" key={p.key} className="lib-it" onClick={() => onPick(p)}>
+                    <img src={p.url} alt={p.label} loading="lazy" />
+                    <span className="t13 w6">{p.label}</span>
+                    <span className="t12 muted">{p.credit === 'Foodstuff' ? 'Our photo' : `${p.credit} · ${p.license}`}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </Sheet>
   );
 }

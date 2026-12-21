@@ -131,6 +131,8 @@ $r->delete('/api/admin/products/{id}', [AdminController::class, 'deleteProduct']
 $r->post('/api/admin/products/{id}/stock', [AdminController::class, 'setStock']);
 $r->post('/api/admin/variants/{id}/price', [AdminController::class, 'quickPrice']);
 $r->get('/api/admin/prices', [AdminController::class, 'prices']);
+$r->get('/api/admin/photo-library', function () { Auth::requirePerm('products.view'); return ['photos' => PhotoLibrary::all()]; });
+$r->get('/api/photo-credits', fn() => ['photos' => array_values(array_filter(PhotoLibrary::all(), fn($p) => $p['credit'] !== 'Foodstuff'))]);
 $r->put('/api/admin/prices', [AdminController::class, 'savePrices']);
 $r->post('/api/admin/uploads', [AdminController::class, 'upload']);
 $r->get('/api/admin/orders', [AdminController::class, 'orders']);

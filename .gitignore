@@ -15,3 +15,4 @@ backend/storage/vapid.json
 backend/storage/mail/
 backend/storage/*.lock
 backend/public/uploads/photos/*.webp
+backend/public/uploads/library/*.webp

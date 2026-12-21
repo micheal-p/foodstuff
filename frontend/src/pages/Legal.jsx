@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { MHead, WHead } from '../components/ui';
+import { MHead, WHead, useApi } from '../components/ui';
 import { useSeo } from '../lib/seo';
 
 /*
@@ -39,10 +39,27 @@ const DOCS = {
   ]],
 };
 
+/** Who took the free-licensed photos we use, and under what licence. */
+function PhotoCredits() {
+  const { data } = useApi('/photo-credits');
+  return (
+    <div className="legal">
+      <section><h2>Photo credits</h2><p>Most photos on Foodstuff are our own, taken at the market. Some product photos come from free photo libraries and are used under the licences below.</p></section>
+      {data?.photos.map((p) => (
+        <section key={p.key}><p><b>{p.label}</b>: photo by {p.credit}{p.source && <>, <a href={p.source} target="_blank" rel="noopener noreferrer">source</a></>}. Licence: {p.license_url ? <a href={p.license_url} target="_blank" rel="noopener noreferrer">{p.license}</a> : p.license}.</p></section>
+      ))}
+    </div>
+  );
+}
+
 export default function Legal() {
   const { doc = 'terms' } = useParams();
-  const [title, sections] = DOCS[doc] || DOCS.terms;
+  const credits = doc === 'photo-credits';
+  const [title, sections] = credits ? ['Photo credits', []] : DOCS[doc] || DOCS.terms;
   useSeo({ title, path: `/legal/${doc}`, description: `${title} for Foodstuff, the online food market in Nigeria.` });
+  if (credits) {
+    return (<><MHead title="Photo credits" /><div className="page" style={{ maxWidth: 780 }}><WHead title="Photo credits" /><PhotoCredits /></div></>);
+  }
   return (
     <>
       <MHead title={title} sub={`Last updated ${UPDATED}`} />
