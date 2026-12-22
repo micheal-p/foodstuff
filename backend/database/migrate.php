@@ -168,6 +168,13 @@ function upgrade(string $sql, bool $mysql): void
         // The demo stores that were hidden because of a test order count as archived.
         $in = implode(',', array_fill(0, count(Cleanup::SAMPLE_STALLS), '?'));
         q("UPDATE stalls SET archived = 1 WHERE active = 0 AND archived = 0 AND slug IN ($in) AND id IN (SELECT stall_id FROM order_items)", Cleanup::SAMPLE_STALLS);
+        $h = 0;
+        foreach (all("SELECT p.id, p.name, c.slug cat FROM products p JOIN stalls s ON s.id = p.stall_id JOIN categories c ON c.id = s.category_id WHERE p.status = 'live'") as $p) {
+            if (in_array($p['cat'], Kinds::MIXED, true)) continue;
+            $is = Kinds::guess($p['name']);
+            if ($is && $is !== $p['cat']) { update('products', ['status' => 'draft'], 'id = :id', ['id' => $p['id']]); $h++; }
+        }
+        if ($h) $done[] = "$h products hidden: not what their vendor sells";
         $c = 0;
         foreach (all('SELECT id FROM stalls WHERE archived = 1') as $s) $c += Cleanup::clearArchived((int) $s['id']);
         if ($c) $done[] = "$c leftover products of archived vendors removed";

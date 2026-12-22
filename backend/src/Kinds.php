@@ -33,6 +33,32 @@ final class Kinds
         'bisi-fresh-produce' => 'veg', 'funke-provisions' => 'grains', 'rukky-pantry' => 'oils', 'ihedioha-farm-foods' => 'tubers',
     ];
 
+    /** Words that tell us what a product is, checked in this order (crayfish before fish, potato before others). */
+    public const WORDS = [
+        'crayfish' => ['crayfish', 'cray fish'],
+        'spices'   => ['iru', 'ogiri', 'uziza', 'ehuru', 'curry', 'thyme', 'spice', 'seasoning'],
+        'potatoes' => ['potato'],
+        'plantain' => ['plantain', 'dodo'],
+        'grains'   => ['rice', 'ofada', 'basmati'],
+        'beans'    => ['beans', 'oloyin', 'olotu', 'black-eyed', 'black eyed'],
+        'garri'    => ['garri', 'gari'],
+        'tubers'   => ['yam'],
+        'veg'      => ['tomato', 'pepper', 'tatashe', 'rodo', 'shombo', 'onion'],
+        'fish'     => ['catfish', 'stockfish', 'okporoko', 'panla', 'titus', 'mackerel', 'bonga', 'croaker', 'fish'],
+        'oils'     => ['oil'],
+    ];
+    /** Vendors in these categories sell mixed packs on purpose. */
+    public const MIXED = ['hampers', 'bulk'];
+
+    /** What a product name says it is (category slug), or null when it doesn't say. */
+    public static function guess(string $name): ?string
+    {
+        $n = mb_strtolower($name);
+        // A word must start where a word starts: "pure" is not "iru", but "tomatoes" is "tomato".
+        foreach (self::WORDS as $slug => $words) foreach ($words as $w) if (preg_match('/(^|[^a-z])' . preg_quote($w, '/') . '/u', $n)) return $slug;
+        return null;
+    }
+
     /** @return string[] */
     public static function types(?string $text): array
     {

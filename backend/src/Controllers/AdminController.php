@@ -235,7 +235,13 @@ final class AdminController
             'group_key' => 'max:120', 'tags' => 'max:255', 'low_stock_at' => 'int',
         ]);
         if ($d['delivery_max'] < $d['delivery_min']) abort(422, 'Maximum delivery days must be at least the minimum.', ['delivery_max' => 'Too small']);
-        $stallRow = one('SELECT id, name, category_id FROM stalls WHERE id = ?', [$d['stall_id']]) ?? abort(422, 'Choose a vendor.', ['stall_id' => 'Required']);
+        $stallRow = one('SELECT s.id, s.name, s.category_id, c.slug cat_slug, c.name cat_name FROM stalls s LEFT JOIN categories c ON c.id = s.category_id WHERE s.id = ?', [$d['stall_id']]) ?? abort(422, 'Choose a vendor.', ['stall_id' => 'Required']);
+        // One vendor sells one thing: "Ripe Plantain" can't go on sale under a tomato and pepper vendor.
+        $is = Kinds::guess($d['name']);
+        if ($stallRow['cat_slug'] && !in_array($stallRow['cat_slug'], Kinds::MIXED, true) && $is && $is !== $stallRow['cat_slug']) {
+            $other = Kinds::CATEGORIES[$is][0] ?? $is;
+            abort(422, "{$stallRow['name']} sells {$stallRow['cat_name']} only. “{$d['name']}” is {$other}: add it under a {$other} vendor instead.", ['name' => 'Not what this vendor sells']);
+        }
         // A vendor sells one kind of thing: the product's category is the vendor's.
         if ($stallRow['category_id']) $d['category_id'] = (int) $stallRow['category_id'];
         elseif (empty($d['category_id'])) abort(422, 'Choose a category.', ['category_id' => 'Required']);
