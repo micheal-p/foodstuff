@@ -43,6 +43,7 @@ CREATE TABLE stalls (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   slug VARCHAR(120) NOT NULL UNIQUE,
   code VARCHAR(20),                                   -- public vendor code, e.g. V-007
+  archived INTEGER NOT NULL DEFAULT 0,                -- deleted but kept for past orders (not the same as paused)
   name VARCHAR(160) NOT NULL,
   short_name VARCHAR(80) NOT NULL,
   market VARCHAR(160) NOT NULL,

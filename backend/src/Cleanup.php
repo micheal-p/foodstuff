@@ -16,7 +16,7 @@ final class Cleanup
     {
         $s = one('SELECT id FROM stalls WHERE id = ?', [$id]) ?? abort(404, 'Store not found.');
         if (one('SELECT id FROM order_items WHERE stall_id = ? LIMIT 1', [$id])) {
-            update('stalls', ['active' => 0], 'id = :id', ['id' => $id]);
+            update('stalls', ['active' => 0, 'archived' => 1], 'id = :id', ['id' => $id]);
             self::clearArchived($id);
             return 'archived';
         }
@@ -57,13 +57,20 @@ final class Cleanup
      * orders stay (with no name) so the accounts add up. Refused while an order of theirs is still in progress.
      * @return 'deleted'|'anonymised'
      */
-    public static function customer(int $id): string
+    public static function customer(int $id, bool $forfeitWallet = false): string
     {
         $u = one('SELECT * FROM users WHERE id = ?', [$id]) ?? abort(404, 'Customer not found.');
         if ($u['role'] !== 'customer') abort(422, 'Only customer accounts can be deleted here. Staff are removed in Staff & access.');
         if (one("SELECT id FROM orders WHERE user_id = ? AND payment_status = 'paid' AND status NOT IN ('delivered', 'cancelled') LIMIT 1", [$id]))
             abort(422, 'This customer has an order in progress. Finish or cancel it first.');
-        $hasOrders = (bool) one('SELECT id FROM orders WHERE user_id = ? LIMIT 1', [$id]);
+        // Money they are owed is never lost by accident: the admin has to say so.
+        if ((int) $u['wallet_balance'] > 0 && !$forfeitWallet)
+            abort(409, 'This customer has ₦' . number_format((int) $u['wallet_balance']) . ' in their wallet. Refund it to them first, or confirm that it will be lost.', ['wallet' => (int) $u['wallet_balance']]);
+        // Anything that has to stay readable (orders, support tickets, wallet history) keeps the account row, without the person's details.
+        $hasOrders = (bool) one('SELECT id FROM orders WHERE user_id = ? LIMIT 1', [$id])
+            || (bool) one('SELECT id FROM tickets WHERE user_id = ? LIMIT 1', [$id])
+            || (bool) one('SELECT id FROM ticket_messages WHERE user_id = ? LIMIT 1', [$id])
+            || (bool) one('SELECT id FROM wallet_transactions WHERE user_id = ? LIMIT 1', [$id]);
         tx(function () use ($u, $hasOrders) { self::forget($u, !$hasOrders); });
         return $hasOrders ? 'anonymised' : 'deleted';
     }

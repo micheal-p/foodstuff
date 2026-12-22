@@ -307,7 +307,7 @@ export function ProductEdit() {
           </div>
           <div className="kpi g14">
             <b className="t16">Product details</b>
-            <Field label="Sold by (vendor)" error={errors.stall_id}><select value={f.stall_id} onChange={(e) => { const s = stalls.find((x) => String(x.id) === e.target.value); setF({ ...f, stall_id: e.target.value, ships_from: f.ships_from || '', ...(s?.category_id ? { category_id: s.category_id } : {}) }); }}><option value="">Choose a vendor…</option>{stalls.map((s) => <option key={s.id} value={s.id}>{s.name}{s.category_id && cats.find((c) => c.id === s.category_id) ? ` · ${cats.find((c) => c.id === s.category_id).name}` : ''}</option>)}</select></Field>
+            <Field label="Sold by (vendor)" error={errors.stall_id}><select value={f.stall_id} onChange={(e) => { const s = stalls.find((x) => String(x.id) === e.target.value); setF({ ...f, stall_id: e.target.value, ships_from: f.ships_from || '', ...(s?.category_id ? { category_id: s.category_id } : {}) }); }}><option value="">Choose a vendor…</option>{stalls.map((s) => <option key={s.id} value={s.id}>{s.name}{s.category_id && cats.find((c) => c.id === s.category_id) ? ` · ${cats.find((c) => c.id === s.category_id).name}` : ''}{+s.active ? '' : ' (paused)'}</option>)}</select></Field>
             <Field label="Product name" name="name" value={f.name} onChange={set('name')} error={errors.name} list="type-names" placeholder={catNow?.types?.[0] ? `e.g. ${catNow.types[0]}` : 'Choose the vendor first'} />
             <datalist id="type-names">{(catNow?.types || []).map((t) => <option key={t} value={t} />)}</datalist>
             {catNow?.types?.length > 0 && (

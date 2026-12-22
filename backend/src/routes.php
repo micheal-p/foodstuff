@@ -203,9 +203,10 @@ $r->put('/api/admin/stalls/{id}', fn($id) => AdminController::saveStall($id));
 $r->get('/api/admin/customers', [AdminController::class, 'customers']);
 $r->delete('/api/admin/customers/{id}', function ($id) {
     $staff = Auth::requirePerm('customers.delete');
-    $c = one('SELECT name FROM users WHERE id = ?', [(int) $id]);
-    $result = Cleanup::customer((int) $id);
-    Privacy::audit($staff, 'customer_deleted', "customer #$id", $result === 'deleted' ? 'removed' : 'personal details removed, orders kept');
+    $c = one('SELECT name, wallet_balance FROM users WHERE id = ?', [(int) $id]);
+    $result = Cleanup::customer((int) $id, (bool) input('forfeit_wallet', false));
+    $lost = (int) ($c['wallet_balance'] ?? 0);
+    Privacy::audit($staff, 'customer_deleted', "customer #$id", ($result === 'deleted' ? 'removed' : 'personal details removed, history kept') . ($lost > 0 ? ", wallet ₦$lost forfeited" : ''));
     return ['ok' => true, 'result' => $result, 'name' => $c['name'] ?? ''];
 });
 $r->get('/api/admin/riders', [AdminController::class, 'riders']);

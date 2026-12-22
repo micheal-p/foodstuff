@@ -92,9 +92,14 @@ export function AdminCustomers() {
   const [err, setErr] = useState(null);
   const [note, setNote] = useState(null);
   const removeCustomer = async (c) => {
-    if (!window.confirm(`Delete ${c.name}?\n\n${c.orders ? 'Their name, phone, email and addresses are removed. Their past orders stay (with no name) so your sales records add up.' : 'Their account is removed completely.'}\n\nThis cannot be undone.`)) return;
+    if (!window.confirm(`Delete ${c.name}?\n\nTheir name, phone, email and addresses are removed. Any past orders or support tickets stay (with no name) so your records add up.\n\nThis cannot be undone.`)) return;
     setNote(null);
-    try { await api(`/admin/customers/${c.id}`, { method: 'DELETE' }); setNote(`${c.name} was deleted.`); reload(); } catch (x) { setNote(x.message); }
+    try { await api(`/admin/customers/${c.id}`, { method: 'DELETE' }); setNote(`${c.name} was deleted.`); reload(); }
+    catch (x) {
+      if (x.status !== 409 || !x.errors?.wallet) { setNote(x.message); return; }
+      if (!window.confirm(`${c.name} has ${naira(x.errors.wallet)} in their wallet.\n\nRefund it to them first if you can. Delete anyway and lose the ${naira(x.errors.wallet)}?`)) return;
+      try { await api(`/admin/customers/${c.id}?forfeit_wallet=1`, { method: 'DELETE' }); setNote(`${c.name} was deleted. Their ${naira(x.errors.wallet)} wallet credit was written off.`); reload(); } catch (y) { setNote(y.message); }
+    }
   };
   const reveal = async (e) => {
     e.preventDefault(); setErr(null);
@@ -327,7 +332,7 @@ export function AdminSettings() {
                     </select>
                   </Field>
                 ) : s.kind === 'list' ? (
-                  <MarketList label={s.label} value={v[s.key] ?? ''} error={errors[s.key]} onChange={change} renames={renames} setRenames={setRenames} />
+                  <MarketList key={s.value} label={s.label} value={v[s.key] ?? ''} error={errors[s.key]} onChange={change} setRenames={setRenames} />
                 ) : (
                   <Field label={s.label} name={s.key} inputMode={s.kind === 'int' ? 'numeric' : s.kind === 'phone' ? 'tel' : 'text'} value={v[s.key] ?? ''} error={errors[s.key]}
                     onChange={(e) => change(e.target.value)} />
@@ -378,29 +383,38 @@ function SampleData() {
 
 const hourLabel = (h) => (h === 12 ? '12 noon' : h < 12 ? `${h}:00 am` : `${h - 12}:00 pm`);
 
-/** The markets customers can pick: add, rename, move up or down, remove. Saved as one list. */
-function MarketList({ label, value, error, onChange, renames, setRenames }) {
-  const items = value.split(',').map((x) => x.trim()).filter(Boolean);
-  const [orig] = useState(items); // names as saved, to spot renames
+/**
+ * The markets customers can pick: add, rename, move up or down, remove.
+ * Rows are kept as a list here (an empty box while retyping stays put); each row remembers its saved name,
+ * so a rename moves that market's vendors with it.
+ */
+function MarketList({ label, value, error, onChange, setRenames }) {
+  const [rows, setRows] = useState(() => value.split(',').map((x) => x.trim()).filter(Boolean).map((name) => ({ name, saved: name })));
   const [add, setAdd] = useState('');
-  const set = (list) => onChange(list.join(', '));
-  const rename = (i, name) => {
-    const old = items[i]; const list = [...items]; list[i] = name; set(list);
-    const first = Object.keys(renames).find((k) => renames[k] === old) || (orig.includes(old) ? old : null);
-    if (first) setRenames({ ...renames, [first]: name });
+  const update = (next) => {
+    setRows(next);
+    onChange(next.map((r) => r.name.trim()).filter(Boolean).join(', '));
+    const ren = {};
+    for (const r of next) if (r.saved && r.name.trim() && r.name.trim() !== r.saved) ren[r.saved] = r.name.trim();
+    setRenames(ren);
   };
-  const move = (i, d) => { const list = [...items]; [list[i], list[i + d]] = [list[i + d], list[i]]; set(list); };
-  const addOne = () => { const n = add.trim().replace(/\s+/g, ' '); if (!n || items.some((x) => x.toLowerCase() === n.toLowerCase())) return; set([...items, /market$/i.test(n) ? n : `${n} Market`]); setAdd(''); };
+  const rename = (i, name) => update(rows.map((r, j) => (j === i ? { ...r, name: name.replace(/,/g, '') } : r)));
+  const move = (i, d) => { const next = [...rows]; [next[i], next[i + d]] = [next[i + d], next[i]]; update(next); };
+  const addOne = () => {
+    const n = add.trim().replace(/,/g, '').replace(/\s+/g, ' ');
+    if (!n || rows.some((r) => r.name.trim().toLowerCase() === n.toLowerCase())) return;
+    update([...rows, { name: /market$/i.test(n) ? n : `${n} Market`, saved: null }]); setAdd('');
+  };
   return (
     <div className="field">
       <label>{label}</label>
       <div className="col g8">
-        {items.map((m, i) => (
+        {rows.map((r, i) => (
           <div key={i} className="row g8 market-row">
-            <div className="input grow"><input value={m} onChange={(e) => rename(i, e.target.value)} aria-label={`Market ${i + 1}`} /></div>
-            <button type="button" className="ibtn" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${m} up`}>↑</button>
-            <button type="button" className="ibtn" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${m} down`}>↓</button>
-            <button type="button" className="ibtn danger" disabled={items.length < 2} onClick={() => window.confirm(`Remove ${m}? Its vendors stay, and show under "Any market".`) && set(items.filter((_, j) => j !== i))} aria-label={`Remove ${m}`}><Trash2 size={16} /></button>
+            <div className="input grow"><input value={r.name} onChange={(e) => rename(i, e.target.value)} placeholder="Market name" aria-label={`Market ${i + 1}`} /></div>
+            <button type="button" className="ibtn" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${r.name} up`}>↑</button>
+            <button type="button" className="ibtn" disabled={i === rows.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${r.name} down`}>↓</button>
+            <button type="button" className="ibtn danger" disabled={rows.length < 2} onClick={() => window.confirm(`Remove ${r.name || 'this market'}? Its vendors stay, and show under "Any market".`) && update(rows.filter((_, j) => j !== i))} aria-label={`Remove ${r.name}`}><Trash2 size={16} /></button>
           </div>
         ))}
         <div className="row g8">

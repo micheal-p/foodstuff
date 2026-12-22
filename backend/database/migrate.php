@@ -78,7 +78,7 @@ function upgrade(string $sql, bool $mysql): void
         ['stalls', 'lat', 'DECIMAL(9,6)'], ['stalls', 'lng', 'DECIMAL(9,6)'], ['users', 'google_id', 'VARCHAR(64)'],
         ['users', 'whatsapp', 'VARCHAR(20)'], ['users', 'marketing_email', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'marketing_sms', 'INTEGER NOT NULL DEFAULT 0'],
         ['riders', 'whatsapp', 'VARCHAR(20)'], ['riders', 'user_id', 'INTEGER'],
-        ['users', 'is_guest', 'INTEGER NOT NULL DEFAULT 0'], ['product_variants', 'price_max', 'INTEGER'], ['product_variants', 'stock_before', 'INTEGER'], ['stalls', 'code', 'VARCHAR(20)'], ['orders', 'code_tries', 'INTEGER NOT NULL DEFAULT 0'], ['categories', 'types', 'TEXT'], ['stalls', 'category_id', 'INTEGER']] as [$t, $c, $def]) {
+        ['users', 'is_guest', 'INTEGER NOT NULL DEFAULT 0'], ['product_variants', 'price_max', 'INTEGER'], ['product_variants', 'stock_before', 'INTEGER'], ['stalls', 'code', 'VARCHAR(20)'], ['orders', 'code_tries', 'INTEGER NOT NULL DEFAULT 0'], ['categories', 'types', 'TEXT'], ['stalls', 'category_id', 'INTEGER'], ['stalls', 'archived', 'INTEGER NOT NULL DEFAULT 0']] as [$t, $c, $def]) {
         if (!$hasColumn($t, $c)) { db()->exec("ALTER TABLE $t ADD COLUMN $c $def"); $done[] = "$t.$c"; }
     }
     // Every vendor gets a public code (V-001...).
@@ -165,8 +165,11 @@ function upgrade(string $sql, bool $mysql): void
             $l++;
         }
         if ($l) $done[] = "$l photos from the photo library";
+        // The demo stores that were hidden because of a test order count as archived.
+        $in = implode(',', array_fill(0, count(Cleanup::SAMPLE_STALLS), '?'));
+        q("UPDATE stalls SET archived = 1 WHERE active = 0 AND archived = 0 AND slug IN ($in) AND id IN (SELECT stall_id FROM order_items)", Cleanup::SAMPLE_STALLS);
         $c = 0;
-        foreach (all('SELECT id FROM stalls WHERE active = 0') as $s) $c += Cleanup::clearArchived((int) $s['id']);
+        foreach (all('SELECT id FROM stalls WHERE archived = 1') as $s) $c += Cleanup::clearArchived((int) $s['id']);
         if ($c) $done[] = "$c leftover products of archived vendors removed";
     }
     $n = q("UPDATE users SET name = REPLACE(name, ' (Foodstuff)', '') WHERE role <> 'customer' AND name LIKE '% (Foodstuff)'")->rowCount();

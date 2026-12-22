@@ -187,7 +187,7 @@ final class AdminController
     public static function products(): array
     {
         Auth::requirePerm('products.view');
-        $where = ['s.active = 1']; $params = []; // archived vendors' products stay out of the way
+        $where = ['s.archived = 0']; $params = []; // deleted (archived) vendors stay out of the way; paused ones stay manageable
         if ($q = trim((string) input('q', ''))) { $where[] = 'LOWER(p.name) LIKE ?'; $params[] = '%' . mb_strtolower($q) . '%'; }
         if ($s = input('stall')) { $where[] = 'p.stall_id = ?'; $params[] = (int) $s; }
         $rows = all('SELECT p.*, s.short_name, s.image stall_image, c.name category,
@@ -209,7 +209,7 @@ final class AdminController
                     all('SELECT * FROM product_variants WHERE product_id = ? ORDER BY sort, id', [$p['id']]))];
         }, $rows);
         if ($f = input('state')) $list = array_values(array_filter($list, fn($p) => $p['state'] === $f));
-        return ['products' => $list, 'stalls' => all('SELECT id, name, short_name, category_id FROM stalls WHERE active = 1 ORDER BY name'),
+        return ['products' => $list, 'stalls' => all('SELECT id, name, short_name, category_id, active FROM stalls WHERE archived = 0 ORDER BY name'),
             'categories' => array_map(fn($c) => ['id' => (int) $c['id'], 'slug' => $c['slug'], 'name' => $c['name'], 'types' => Kinds::types($c['types'])],
                 all('SELECT id, slug, name, types FROM categories ORDER BY sort')),
             'units' => Units::SUGGEST];
@@ -315,7 +315,7 @@ final class AdminController
     public static function prices(): array
     {
         Auth::requirePerm('products.view');
-        $where = ['s.active = 1']; $params = [];
+        $where = ['s.archived = 0']; $params = [];
         if ($q = trim((string) input('q', ''))) { $where[] = '(LOWER(p.name) LIKE ? OR LOWER(s.name) LIKE ? OR LOWER(v.measure) LIKE ?)'; $l = '%' . mb_strtolower($q) . '%'; array_push($params, $l, $l, $l); }
         if ($st = (int) input('stall', 0)) { $where[] = 's.id = ?'; $params[] = $st; }
         if ($cat = (int) input('category', 0)) { $where[] = 'p.category_id = ?'; $params[] = $cat; }
@@ -325,7 +325,7 @@ final class AdminController
         return ['prices' => array_map(fn($r) => ['id' => (int) $r['id'], 'measure' => $r['measure'], 'price' => (int) $r['price'],
             'price_max' => $r['price_max'] ? (int) $r['price_max'] : null, 'in_stock' => (int) $r['stock'] > 0, 'product_id' => (int) $r['product_id'],
             'product' => $r['product'], 'live' => $r['status'] === 'live', 'stall_id' => (int) $r['stall_id'], 'stall' => $r['stall'], 'category' => $r['category'], 'stall_category' => $r['stall_category']], $rows),
-            'stalls' => all('SELECT id, name FROM stalls WHERE active = 1 ORDER BY name'), 'categories' => all('SELECT id, name FROM categories ORDER BY sort')];
+            'stalls' => all('SELECT id, name FROM stalls WHERE archived = 0 ORDER BY name'), 'categories' => all('SELECT id, name FROM categories ORDER BY sort')];
     }
 
     /**
@@ -649,7 +649,7 @@ final class AdminController
         return ['stalls' => array_map(fn($s) => CatalogController::stall($s) + ['code' => $s['code'] ?: sprintf('V-%03d', $s['id']), 'active' => (bool) $s['active'],
             'image_path' => $s['image'], 'specialties_text' => $s['specialties'], 'category_id' => $s['category_id'] ? (int) $s['category_id'] : null, 'delivery_min' => (int) $s['delivery_min'], 'delivery_max' => (int) $s['delivery_max'],
             'products_count' => (int) one('SELECT COUNT(*) c FROM products WHERE stall_id = ?', [$s['id']])['c']],
-            all('SELECT * FROM stalls ORDER BY name')),
+            all('SELECT * FROM stalls WHERE archived = 0 ORDER BY name')),
             'categories' => all('SELECT id, slug, name FROM categories ORDER BY sort')];
     }
 
