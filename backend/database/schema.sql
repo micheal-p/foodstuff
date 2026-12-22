@@ -200,6 +200,7 @@ CREATE TABLE orders (
 
 CREATE TABLE order_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sale_item_id INTEGER,                               -- bought at a sale price
   order_id INTEGER NOT NULL,
   product_id INTEGER NOT NULL,
   variant_id INTEGER NOT NULL,
@@ -286,6 +287,32 @@ CREATE TABLE delivery_surges (
   ends_at VARCHAR(32),
   active INTEGER NOT NULL DEFAULT 1,
   created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE sales (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  slug VARCHAR(120) NOT NULL UNIQUE,
+  name VARCHAR(120) NOT NULL,                         -- e.g. "Farmers Monday"
+  tagline VARCHAR(200),
+  image VARCHAR(255),
+  days VARCHAR(20),                                   -- weekdays it runs, 1 = Monday ... 7 = Sunday, e.g. "1"
+  starts_on VARCHAR(10),                              -- optional first and last date (YYYY-MM-DD)
+  ends_on VARCHAR(10),
+  open_from VARCHAR(5) NOT NULL DEFAULT '06:00',      -- Lagos time
+  open_to VARCHAR(5) NOT NULL DEFAULT '20:00',
+  active INTEGER NOT NULL DEFAULT 0,
+  created_at VARCHAR(32) NOT NULL
+);
+
+CREATE TABLE sale_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sale_id INTEGER NOT NULL,
+  variant_id INTEGER NOT NULL,
+  price INTEGER NOT NULL,                             -- the sale price
+  qty_limit INTEGER NOT NULL DEFAULT 0,               -- how many are for sale each time it runs
+  sold INTEGER NOT NULL DEFAULT 0,                    -- sold in the current run
+  run_key VARCHAR(10),                                -- date of the run "sold" counts for
+  sort INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE settings (

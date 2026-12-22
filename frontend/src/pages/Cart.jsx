@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertTriangle, BadgeCheck, ShoppingBasket, Tag, Trash2, Truck, Zap } from 'lucide-react';
 import { MHead, WHead, Qty, Empty, ErrorBox, Spinner } from '../components/ui';
-import { useCart } from '../context/CartContext';
+import { useCart, lineKey } from '../context/CartContext';
 import { api, naira } from '../lib/api';
 import { DeliverTo, NotServedBanner, useLocationPick } from '../context/LocationContext';
 
@@ -81,7 +81,7 @@ export default function Cart() {
     );
   }
 
-  const problems = Object.fromEntries((quote?.problems || []).map((p) => [p.variant_id, p.message]));
+  const problems = Object.fromEntries((quote?.problems || []).map((p) => [lineKey(p), p.message]));
   const groups = quote?.groups || [];
 
   const Lines = (
@@ -95,20 +95,22 @@ export default function Cart() {
             <span className="row g4 t12 w5 leaf nowrap"><Truck size={14} />{g.delivery_label}</span>
           </div>
           {g.items.map((it) => (
-            <div key={it.variant_id} className="col g6">
+            <div key={lineKey(it)} className="col g6">
               <div className="row g12">
                 <Link to={`/product/${it.slug}`}><img decoding="async" loading="lazy" className="thumb" src={it.image} alt="" style={{ width: 64, height: 64 }} /></Link>
                 <div className="col g4 grow">
                   <Link to={`/product/${it.slug}`} className="t14 w6">{it.name}</Link>
                   <span className="t12 muted">{it.measure}</span>
-                  <b className="t15 brown">{naira(it.price)}</b>
+                  {it.sale ? (
+                    <span className="row g6" style={{ alignItems: 'baseline', flexWrap: 'wrap' }}><b className="t15 brown">{naira(it.price)}</b><s className="t12 muted">{naira(it.sale.was)}</s><Link to={`/sales/${it.sale.slug}`} className="pill green t12">{it.sale.name}</Link></span>
+                  ) : <b className="t15 brown">{naira(it.price)}</b>}
                 </div>
                 <div className="col g8" style={{ alignItems: 'flex-end' }}>
-                  <Qty value={it.qty} onChange={(n) => cart.setQty(it.variant_id, n)} />
-                  <button className="row g4 t12 muted" onClick={() => cart.remove(it.variant_id)}><Trash2 size={13} />Remove</button>
+                  <Qty value={it.qty} onChange={(n) => cart.setQty(lineKey(it), n)} />
+                  <button className="row g4 t12 muted" onClick={() => cart.remove(lineKey(it))}><Trash2 size={13} />Remove</button>
                 </div>
               </div>
-              {problems[it.variant_id] && <span className="row g6 t12 danger w6"><AlertTriangle size={14} />{problems[it.variant_id]} — <Link to={`/product/${it.slug}`} className="link">see other stores</Link></span>}
+              {problems[lineKey(it)] && <span className="row g6 t12 danger w6"><AlertTriangle size={14} />{problems[lineKey(it)]}{!it.sale_item_id && <> — <Link to={`/product/${it.slug}`} className="link">see other stores</Link></>}</span>}
             </div>
           ))}
         </div>

@@ -78,7 +78,7 @@ function upgrade(string $sql, bool $mysql): void
         ['stalls', 'lat', 'DECIMAL(9,6)'], ['stalls', 'lng', 'DECIMAL(9,6)'], ['users', 'google_id', 'VARCHAR(64)'],
         ['users', 'whatsapp', 'VARCHAR(20)'], ['users', 'marketing_email', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'marketing_sms', 'INTEGER NOT NULL DEFAULT 0'],
         ['riders', 'whatsapp', 'VARCHAR(20)'], ['riders', 'user_id', 'INTEGER'],
-        ['users', 'is_guest', 'INTEGER NOT NULL DEFAULT 0'], ['product_variants', 'price_max', 'INTEGER'], ['product_variants', 'stock_before', 'INTEGER'], ['stalls', 'code', 'VARCHAR(20)'], ['orders', 'code_tries', 'INTEGER NOT NULL DEFAULT 0'], ['categories', 'types', 'TEXT'], ['stalls', 'category_id', 'INTEGER'], ['stalls', 'archived', 'INTEGER NOT NULL DEFAULT 0']] as [$t, $c, $def]) {
+        ['users', 'is_guest', 'INTEGER NOT NULL DEFAULT 0'], ['product_variants', 'price_max', 'INTEGER'], ['product_variants', 'stock_before', 'INTEGER'], ['stalls', 'code', 'VARCHAR(20)'], ['orders', 'code_tries', 'INTEGER NOT NULL DEFAULT 0'], ['categories', 'types', 'TEXT'], ['stalls', 'category_id', 'INTEGER'], ['stalls', 'archived', 'INTEGER NOT NULL DEFAULT 0'], ['order_items', 'sale_item_id', 'INTEGER']] as [$t, $c, $def]) {
         if (!$hasColumn($t, $c)) { db()->exec("ALTER TABLE $t ADD COLUMN $c $def"); $done[] = "$t.$c"; }
     }
     // Every vendor gets a public code (V-001...).
@@ -168,6 +168,11 @@ function upgrade(string $sql, bool $mysql): void
         // The demo stores that were hidden because of a test order count as archived.
         $in = implode(',', array_fill(0, count(Cleanup::SAMPLE_STALLS), '?'));
         q("UPDATE stalls SET archived = 1 WHERE active = 0 AND archived = 0 AND slug IN ($in) AND id IN (SELECT stall_id FROM order_items)", Cleanup::SAMPLE_STALLS);
+        if (!one('SELECT id FROM sales LIMIT 1')) {
+            insert('sales', ['slug' => 'farmers-monday', 'name' => 'Farmers Monday', 'tagline' => 'Fresh from the farm at farm prices, every Monday.',
+                'image' => 'uploads/photos/yam-market.jpg', 'days' => '1', 'open_from' => '06:00', 'open_to' => '20:00', 'active' => 0, 'created_at' => now()]);
+            $done[] = 'Farmers Monday (switched off until you add items)';
+        }
         $h = 0;
         foreach (all("SELECT p.id, p.name, c.slug cat FROM products p JOIN stalls s ON s.id = p.stall_id JOIN categories c ON c.id = s.category_id WHERE p.status = 'live'") as $p) {
             if (in_array($p['cat'], Kinds::MIXED, true)) continue;

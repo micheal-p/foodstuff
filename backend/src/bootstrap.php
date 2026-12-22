@@ -291,6 +291,7 @@ require __DIR__ . '/Markets.php';
 require __DIR__ . '/Units.php';
 require __DIR__ . '/Kinds.php';
 require __DIR__ . '/PhotoLibrary.php';
+require __DIR__ . '/Sales.php';
 require __DIR__ . '/MailboxLogin.php';
 require __DIR__ . '/Cleanup.php';
 foreach (glob(__DIR__ . '/Controllers/*.php') as $f) require $f;

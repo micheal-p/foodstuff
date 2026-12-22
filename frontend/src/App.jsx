@@ -18,6 +18,7 @@ const loaders = {
   stall: () => import('./pages/Stall'),
   product: () => import('./pages/Product'),
   cart: () => import('./pages/Cart'),
+  sale: () => import('./pages/Sale'),
   checkout: () => import('./pages/Checkout'),
   payment: () => import('./pages/Payment'),
   auth: () => import('./pages/Auth'),
@@ -38,6 +39,7 @@ const Vendors = pick(loaders.stall, 'Vendors');
 const SavedStores = pick(loaders.stall, 'SavedStores');
 const Product = pick(loaders.product, 'default');
 const Cart = pick(loaders.cart, 'default');
+const Sale = pick(loaders.sale, 'default');
 const Checkout = pick(loaders.checkout, 'default');
 const [TestPayment, PaymentCallback, PaymentDone] = ['TestPayment', 'PaymentCallback', 'PaymentDone'].map((n) => pick(loaders.payment, n));
 const [Onboarding, SignIn, SignUp, Verify, ForgotPassword] = ['Onboarding', 'SignIn', 'SignUp', 'Verify', 'ForgotPassword'].map((n) => pick(loaders.auth, n));
@@ -49,8 +51,8 @@ const Track = pick(loaders.track, 'default');
 const AdminLayout = pick(loaders.adminLayout, 'default');
 const Rider = pick(loaders.rider, 'default');
 const [NotificationSettings, Unsubscribe, ConfirmSubscribe] = ['NotificationSettings', 'Unsubscribe', 'ConfirmSubscribe'].map((n) => pick(loaders.subs, n));
-const [Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminSeasons, AdminDelivery, AdminCategories, AdminPrices] =
-  ['Dashboard', 'Products', 'ProductEdit', 'AdminOrders', 'AdminTickets', 'AdminStalls', 'AdminSeasons', 'AdminDelivery', 'AdminCategories', 'AdminPrices'].map((n) => pick(loaders.admin, n));
+const [Dashboard, Products, ProductEdit, AdminOrders, AdminTickets, AdminStalls, AdminSeasons, AdminDelivery, AdminCategories, AdminPrices, AdminSales] =
+  ['Dashboard', 'Products', 'ProductEdit', 'AdminOrders', 'AdminTickets', 'AdminStalls', 'AdminSeasons', 'AdminDelivery', 'AdminCategories', 'AdminPrices', 'AdminSales'].map((n) => pick(loaders.admin, n));
 const [AdminRiders, AdminCustomers, AdminStaff, AdminMessages, AdminAudit, AdminSettings] =
   ['AdminRiders', 'AdminCustomers', 'AdminStaff', 'AdminMessages', 'AdminAudit', 'AdminSettings'].map((n) => pick(loaders.team, n));
 
@@ -144,6 +146,7 @@ export default function App() {
           <Route path="stores" element={<Stalls />} />
           <Route path="stalls" element={<Navigate to="/stores" replace />} />
           <Route path="vendors" element={<Vendors />} />
+          <Route path="sales/:slug" element={<Sale />} />
           <Route path="stall/:slug" element={<Stall />} />
           <Route path="saved" element={<SavedStores />} />
           <Route path="my-mamas" element={<Navigate to="/saved" replace />} />
@@ -192,6 +195,7 @@ export default function App() {
           <Route path="settings" element={<AdminSettings />} />
           <Route path="categories" element={<AdminCategories />} />
           <Route path="prices" element={<AdminPrices />} />
+          <Route path="sales" element={<AdminSales />} />
           <Route path="*" element={<ErrorPage kind={404} />} />
         </Route>
       </Routes>

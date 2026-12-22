@@ -1252,3 +1252,128 @@ function PhotoLibraryPicker({ open, onClose, onPick, category }) {
     </Sheet>
   );
 }
+
+/* ================= Sales days (e.g. Farmers Monday) ================= */
+const WEEK = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
+const SALE_BLANK = { name: '', tagline: '', image: '', image_url: '', days: [1], starts_on: '', ends_on: '', open_from: '06:00', open_to: '20:00', active: false, items: [] };
+
+export function AdminSales() {
+  const { can } = useAuth();
+  const { data, error, reload } = useApi('/admin/sales');
+  const [form, setForm] = useState(null);
+  const [note, setNote] = useState(null);
+  const editable = can('products.edit');
+  const remove = async (s) => {
+    if (!window.confirm(`Delete ${s.name}? Orders already placed keep their prices.`)) return;
+    try { await api(`/admin/sales/${s.id}`, { method: 'DELETE' }); setNote(`${s.name} deleted.`); reload(); } catch (x) { setNote(x.message); }
+  };
+  const edit = (s) => setForm({ ...SALE_BLANK, ...s, image: s.image_path || '', image_url: s.image || '', starts_on: s.starts_on || '', ends_on: s.ends_on || '',
+    items: s.items.map((i) => ({ variant_id: i.variant_id, name: i.product.name, stall: i.stall.short_name, measure: i.measure, was: i.was, price: String(i.price), qty_limit: String(i.qty_limit), left: i.remaining })) });
+  return (
+    <>
+      <Head title="Sales days" sub="Special prices on chosen days, like Farmers Monday. Customers see a banner on the home page while it’s on."
+        right={editable && !form && <button className="btn primary sm" onClick={() => setForm({ ...SALE_BLANK })}><Plus size={16} />New sale</button>} />
+      {note && <div className="form-note">{note}</div>}
+      <ErrorBox error={error} retry={reload} />
+      {form && <SaleForm initial={form} onClose={() => setForm(null)} onSaved={(s) => { setForm(null); setNote(`${s.name} saved.${s.active ? (s.live ? ' It’s on now.' : ' It will open on time.') : ' It’s switched off.'}`); reload(); }} />}
+      {!data ? <PageLoader /> : !data.sales.length ? <Empty icon={Ticket} title="No sales yet" text="Create one, for example Farmers Monday: yam, garri and tomatoes at farm prices every Monday." /> : (
+        <div className="col g12" style={{ marginTop: 12 }}>
+          {data.sales.map((s) => (
+            <div key={s.id} className="sale-row">
+              {s.image && <img src={s.image} alt="" style={{ width: 84, height: 60, borderRadius: 12, objectFit: 'cover' }} />}
+              <div className="col g4 grow" style={{ minWidth: 200 }}>
+                <span className="row g8" style={{ alignItems: 'center' }}><b className="t16">{s.name}</b>
+                  <span className={`pill ${s.live ? 'green solid' : s.active ? 'green' : ''}`}>{s.live ? 'On now' : s.active ? 'Switched on' : 'Off'}</span></span>
+                <span className="t13 muted">{s.when} · {s.items.length} item{s.items.length === 1 ? '' : 's'}</span>
+                {s.items.length > 0 && <span className="t12 muted">{s.items.map((i) => `${i.product.name} ₦${i.price.toLocaleString()} (${i.remaining}/${i.qty_limit} left)`).join(' · ')}</span>}
+              </div>
+              <Link to={`/sales/${s.slug}`} className="btn ghost sm">View</Link>
+              {editable && <><button className="btn soft sm" onClick={() => edit(s)}><Pencil size={15} />Edit</button>
+                <button className="btn ghost sm danger" aria-label={`Delete ${s.name}`} onClick={() => remove(s)}><Trash2 size={15} /></button></>}
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function SaleForm({ initial, onClose, onSaved }) {
+  const [f, setF] = useState(initial);
+  const [errors, setErrors] = useState({});
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [lib, setLib] = useState(false);
+  const [q, setQ] = useState('');
+  const found = useApi(q.trim().length >= 2 ? `/admin/prices?q=${encodeURIComponent(q.trim())}` : null);
+  const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setErrors({ ...errors, [k]: null }); };
+  const setItem = (i, k, v) => setF({ ...f, items: f.items.map((x, j) => (j === i ? { ...x, [k]: v.replace(/[^\d]/g, '') } : x)) });
+  const addItem = (r) => { if (f.items.some((x) => x.variant_id === r.id)) return; setF({ ...f, items: [...f.items, { variant_id: r.id, name: r.product, stall: r.stall, measure: r.measure, was: r.price_max || r.price, price: '', qty_limit: '' }] }); setQ(''); };
+  const toggleDay = (d) => setF({ ...f, days: f.days.includes(d) ? f.days.filter((x) => x !== d) : [...f.days, d].sort() });
+  const save = async (e) => {
+    e.preventDefault(); setBusy(true); setErr(null); setErrors({});
+    try {
+      const body = { ...f, items: f.items.map(({ variant_id, price, qty_limit }) => ({ variant_id, price, qty_limit })) };
+      const r = await api(f.id ? `/admin/sales/${f.id}` : '/admin/sales', { method: f.id ? 'PUT' : 'POST', body });
+      onSaved(r.sale);
+    } catch (x) { setErr(x.message); setErrors(x.errors || {}); setBusy(false); }
+  };
+  return (
+    <form className="kpi g14" onSubmit={save} style={{ marginTop: 12 }}>
+      <div className="row between"><b className="t18">{f.id ? `Edit ${f.name}` : 'New sale'}</b><button type="button" aria-label="Close" onClick={onClose}><X size={18} /></button></div>
+      <div className="grid-2">
+        <Field label="Name" name="sale-name" value={f.name} onChange={set('name')} error={errors.name} placeholder="e.g. Farmers Monday" />
+        <Field label="Short line for customers (optional)" name="sale-tag" value={f.tagline || ''} onChange={set('tagline')} placeholder="e.g. Farm prices, every Monday" />
+      </div>
+      <div className="col g8">
+        <span className="t13 w6">When does it run?</span>
+        <div className="chips wrap">{WEEK.map(([d, l]) => <button type="button" key={d} className={`chip ${f.days.includes(d) ? 'on' : ''}`} onClick={() => toggleDay(d)}>{l}</button>)}</div>
+        {errors.days && <span className="ferr">{errors.days}</span>}
+        <div className="grid-2">
+          <Field label="Opens at" type="time" name="sale-from" value={f.open_from} onChange={set('open_from')} />
+          <Field label="Closes at" type="time" name="sale-to" value={f.open_to} onChange={set('open_to')} error={errors.open_to} />
+        </div>
+        <details className="more"><summary>Only between certain dates (optional)</summary>
+          <div className="grid-2" style={{ marginTop: 10 }}>
+            <Field label="First day" type="date" name="sale-start" value={f.starts_on || ''} onChange={set('starts_on')} />
+            <Field label="Last day" type="date" name="sale-end" value={f.ends_on || ''} onChange={set('ends_on')} error={errors.ends_on} />
+          </div>
+          <span className="t12 muted">For a one-off sale, untick all days and set the same first and last day.</span>
+        </details>
+      </div>
+      <div className="row g12 wrap" style={{ alignItems: 'center' }}>
+        {f.image_url && <img src={f.image_url} alt="" style={{ width: 96, height: 64, borderRadius: 12, objectFit: 'cover' }} />}
+        <button type="button" className="btn soft sm" onClick={() => setLib(true)}><ImagePlus size={16} />{f.image_url ? 'Change photo' : 'Choose a photo'}</button>
+        <PhotoLibraryPicker open={lib} onClose={() => setLib(false)} onPick={(p) => { setF({ ...f, image: p.path, image_url: p.url }); setLib(false); }} />
+      </div>
+      <div className="col g8">
+        <span className="t13 w6">What’s on sale</span>
+        {errors.items && <span className="ferr">{errors.items}</span>}
+        {f.items.map((it, i) => (
+          <div key={it.variant_id} className="sale-item">
+            <div className="col grow" style={{ minWidth: 160 }}><b className="t14">{it.name}</b><span className="t12 muted">{it.stall} · {it.measure} · normally {naira(it.was)}</span>
+              {it.left !== undefined && <span className="t12 muted">{it.left} left today</span>}</div>
+            <Field label="Sale price (₦)" name={`sp-${i}`} inputMode="numeric" value={it.price} onChange={(e) => setItem(i, 'price', e.target.value)} />
+            <Field label="How many for sale" name={`sq-${i}`} inputMode="numeric" value={it.qty_limit} onChange={(e) => setItem(i, 'qty_limit', e.target.value)} />
+            <button type="button" className="ibtn danger" aria-label={`Remove ${it.name}`} onClick={() => setF({ ...f, items: f.items.filter((_, j) => j !== i) })}><Trash2 size={16} /></button>
+            {errors[`items.${i}`] && <span className="ferr" style={{ flexBasis: '100%' }}>{errors[`items.${i}`]}</span>}
+          </div>
+        ))}
+        <div className="input"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Add an item: type yam, garri, tomatoes…" aria-label="Find an item to add" /></div>
+        {q.trim().length >= 2 && (
+          <div className="col g4 sale-find">
+            {(found.data?.prices || []).filter((r) => r.live).slice(0, 8).map((r) => (
+              <button type="button" key={r.id} className="row between t14" onClick={() => addItem(r)} disabled={f.items.some((x) => x.variant_id === r.id)}>
+                <span>{r.product} · <span className="muted">{r.stall} · {r.measure}</span></span><span className="w6">{naira(r.price)} <Plus size={14} /></span>
+              </button>
+            ))}
+            {found.data && !found.data.prices.filter((r) => r.live).length && <span className="t13 muted">Nothing on sale matches “{q}”. Add the product first in Products.</span>}
+          </div>
+        )}
+      </div>
+      <label className="row g10 t14"><input type="checkbox" checked={!!f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />Switched on (customers see it on its days)</label>
+      {err && <div className="form-error">{err}</div>}
+      <button className="btn primary" disabled={busy}>{busy && <Spinner />}{f.id ? 'Save sale' : 'Create sale'}</button>
+    </form>
+  );
+}

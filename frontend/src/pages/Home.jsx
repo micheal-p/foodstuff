@@ -1,4 +1,5 @@
 import ComingSoon from '../components/ComingSoon';
+import { SaleBanner } from './Sale';
 import { Link } from 'react-router-dom';
 import { SeasonBanner } from '../context/SeasonContext';
 import { Bell, Headset, Leaf, MapPin, Repeat, ShieldCheck, SlidersHorizontal, Truck } from 'lucide-react';
@@ -53,6 +54,7 @@ export default function Home() {
             <Link to="/market" className="ibtn dark" style={{ width: 50, height: 50, borderRadius: 16 }} aria-label="Filters"><SlidersHorizontal size={20} /></Link>
           </div>
           <NotServedBanner />
+          <SaleBanner />
           <MarketBar />
           <SeasonBanner />
           {data && (
@@ -115,6 +117,7 @@ export default function Home() {
             ))}
           </div>
           <NotServedBanner style={{ marginTop: 24 }} />
+          <SaleBanner style={{ marginTop: 24 }} />
           <MarketBar style={{ marginTop: 24 }} />
           {RecentOrders && <section className="section">{RecentOrders}</section>}
           {BuyAgain && <section className="section">{BuyAgain}</section>}

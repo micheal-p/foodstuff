@@ -140,6 +140,37 @@ $r->delete('/api/admin/products/{id}', [AdminController::class, 'deleteProduct']
 $r->post('/api/admin/products/{id}/stock', [AdminController::class, 'setStock']);
 $r->post('/api/admin/variants/{id}/price', [AdminController::class, 'quickPrice']);
 $r->get('/api/admin/prices', [AdminController::class, 'prices']);
+// Sales days (e.g. Farmers Monday)
+$r->get('/api/sales', function () {
+    // On now, or opening within two weeks. Switched-off sales never show.
+    $out = [];
+    foreach (all('SELECT * FROM sales WHERE active = 1 ORDER BY id') as $s) {
+        $p = Sales::present($s);
+        if ($p['live'] || ($p['next_at'] && strtotime($p['next_at']) - time() < 14 * 86400)) $out[] = $p;
+    }
+    usort($out, fn($a, $b) => [$b['live'], $a['next_at']] <=> [$a['live'], $b['next_at']]);
+    return ['sales' => $out];
+});
+$r->get('/api/sales/{slug}', function ($slug) {
+    $s = one('SELECT * FROM sales WHERE slug = ? AND active = 1', [$slug]) ?? abort(404, 'This sale is not on.');
+    $p = Sales::present($s, true);
+    $p['items'] = array_values(array_filter($p['items'], fn($i) => $i['product']['live']));
+    return ['sale' => $p];
+});
+$r->get('/api/admin/sales', function () {
+    Auth::requirePerm('products.view');
+    return ['sales' => array_map(fn($s) => Sales::present($s, true), all('SELECT * FROM sales ORDER BY active DESC, id DESC'))];
+});
+$r->post('/api/admin/sales', fn() => ['sale' => Sales::save(Auth::requirePerm('products.edit'), null)]);
+$r->put('/api/admin/sales/{id}', fn($id) => ['sale' => Sales::save(Auth::requirePerm('products.edit'), (int) $id)]);
+$r->delete('/api/admin/sales/{id}', function ($id) {
+    $staff = Auth::requirePerm('products.edit');
+    $s = one('SELECT * FROM sales WHERE id = ?', [(int) $id]) ?? abort(404, 'Sale not found.');
+    // Orders keep their own copy of the price, so a sale can always be removed.
+    tx(function () use ($id) { q('DELETE FROM sale_items WHERE sale_id = ?', [(int) $id]); q('DELETE FROM sales WHERE id = ?', [(int) $id]); });
+    Privacy::audit($staff, 'sale_deleted', $s['name'], '');
+    return ['ok' => true];
+});
 $r->get('/api/admin/photo-library', function () { Auth::requirePerm('products.view'); return ['photos' => PhotoLibrary::all()]; });
 $r->get('/api/photo-credits', fn() => ['photos' => array_values(array_filter(PhotoLibrary::all(), fn($p) => $p['credit'] !== 'Foodstuff'))]);
 $r->put('/api/admin/prices', [AdminController::class, 'savePrices']);

@@ -39,34 +39,47 @@ final class Orders
     /** @param array|null $to where to deliver (Delivery::target): prices delivery by distance from each store. */
     public static function quote(array $items, ?string $promo, ?array $user, ?string $state = null, ?array $to = null): array
     {
-        $qtys = [];
+        // A basket line is a unit (variant), or a unit bought in a sale (variant + sale item).
+        $qtys = []; $vids = [];
         foreach ($items as $it) {
             $vid = (int) ($it['variant_id'] ?? 0);
+            $sid = (int) ($it['sale_item_id'] ?? 0);
             $qty = max(1, min(99, (int) ($it['qty'] ?? 1)));
-            if ($vid) $qtys[$vid] = ($qtys[$vid] ?? 0) + $qty;
+            if ($vid) { $qtys["$vid|$sid"] = ($qtys["$vid|$sid"] ?? 0) + $qty; $vids[$vid] = true; }
         }
         if (!$qtys) abort(422, 'Your basket is empty.');
 
-        $in = implode(',', array_fill(0, count($qtys), '?'));
+        $in = implode(',', array_fill(0, count($vids), '?'));
         $rows = all("SELECT v.id variant_id, v.measure, COALESCE(NULLIF(v.price_max, 0), v.price) price, v.price price_min, v.stock, p.id product_id, p.name, p.slug, p.image,
                 p.status, p.delivery_min, p.delivery_max, p.delivery_zones, s.id stall_id, s.name stall_name, s.short_name, s.image stall_image, s.slug stall_slug, s.active, s.lat stall_lat, s.lng stall_lng, s.city stall_city
             FROM product_variants v JOIN products p ON p.id = v.product_id JOIN stalls s ON s.id = p.stall_id
-            WHERE v.id IN ($in)", array_keys($qtys));
+            WHERE v.id IN ($in)", array_keys($vids));
+        $byVariant = []; foreach ($rows as $r) $byVariant[(int) $r['variant_id']] = $r;
 
         $groups = []; $subtotal = 0; $problems = [];
-        foreach ($rows as $r) {
-            $qty = $qtys[$r['variant_id']];
+        foreach ($qtys as $key => $qty) {
+            [$vid, $saleItemId] = array_map('intval', explode('|', $key));
+            $r = $byVariant[$vid] ?? null;
+            if (!$r) continue;
             $delivers = Locations::delivers($r['delivery_zones'], $state);
             $available = $r['status'] === 'live' && $r['active'] && $r['stock'] >= $qty && $delivers;
+            $price = (int) $r['price']; $sale = null; $why = null;
+            if ($saleItemId) {
+                // Sale price only while the sale is on and there are enough left: checked here, never trusted from the browser.
+                $si = Sales::liveItem($saleItemId, $vid);
+                if (!$si) { $available = false; $why = 'The sale has ended. Remove it and add it again at today’s price.'; }
+                elseif ($si['remaining'] < $qty) { $available = false; $why = $si['remaining'] > 0 ? "Only {$si['remaining']} left in {$si['sale_name']}" : "Sold out in {$si['sale_name']}"; }
+                else { $price = (int) $si['price']; $sale = ['id' => (int) $si['id'], 'name' => $si['sale_name'], 'slug' => $si['sale_slug'], 'was' => (int) $r['price']]; }
+            }
             if (!$available) {
-                $problems[] = ['variant_id' => (int) $r['variant_id'], 'name' => $r['name'],
-                    'message' => !$delivers ? "{$r['short_name']} doesn't deliver to $state yet" : ($r['stock'] > 0 ? "Only {$r['stock']} left" : 'Sold out')];
+                $problems[] = ['variant_id' => $vid, 'sale_item_id' => $saleItemId ?: null, 'name' => $r['name'],
+                    'message' => $why ?? (!$delivers ? "{$r['short_name']} doesn't deliver to $state yet" : ($r['stock'] > 0 ? "Only {$r['stock']} left" : 'Sold out'))];
             }
             $line = [
-                'variant_id' => (int) $r['variant_id'], 'product_id' => (int) $r['product_id'],
+                'variant_id' => $vid, 'sale_item_id' => $saleItemId ?: null, 'sale' => $sale, 'product_id' => (int) $r['product_id'],
                 'name' => $r['name'], 'slug' => $r['slug'], 'measure' => $r['measure'],
-                'image' => img_url($r['image']), 'price' => (int) $r['price'], 'price_min' => (int) $r['price_min'], 'qty' => $qty,
-                'line_total' => (int) $r['price'] * $qty, 'stock' => (int) $r['stock'], 'available' => $available, 'delivers' => $delivers,
+                'image' => img_url($r['image']), 'price' => $price, 'price_min' => $sale ? $price : (int) $r['price_min'], 'qty' => $qty,
+                'line_total' => $price * $qty, 'stock' => (int) $r['stock'], 'available' => $available, 'delivers' => $delivers,
             ];
             $sid = (int) $r['stall_id'];
             $groups[$sid] ??= ['stall' => ['id' => $sid, 'name' => $r['stall_name'], 'short_name' => $r['short_name'],
@@ -168,6 +181,7 @@ final class Orders
                     'order_id' => $orderId, 'product_id' => $it['product_id'], 'variant_id' => $it['variant_id'],
                     'stall_id' => $g['stall']['id'], 'name' => $it['name'], 'measure' => $it['measure'],
                     'image' => parse_url((string) $it['image'], PHP_URL_PATH), 'price' => $it['price'], 'qty' => $it['qty'],
+                    'sale_item_id' => $it['sale_item_id'] ?? null,
                 ]);
             }
             self::event($orderId, 'pending_payment', 'Order created');
@@ -357,6 +371,7 @@ final class Orders
             foreach (all('SELECT * FROM order_items WHERE order_id = ?', [$order['id']]) as $it) {
                 q('UPDATE product_variants SET stock = CASE WHEN stock >= ? THEN stock - ? ELSE 0 END WHERE id = ?', [$it['qty'], $it['qty'], $it['variant_id']]);
                 q('UPDATE products SET sold_count = sold_count + ? WHERE id = ?', [$it['qty'], $it['product_id']]);
+                if (!empty($it['sale_item_id'])) Sales::sold((int) $it['sale_item_id'], (int) $it['qty']);
             }
             q('UPDATE users SET points = points + ? WHERE id = ?', [intdiv((int) $fresh['total'], 100), $fresh['user_id']]);
             self::event((int) $order['id'], 'paid', "Paid with $via");
