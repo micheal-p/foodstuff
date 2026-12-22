@@ -46,8 +46,9 @@ export default function Market() {
       </div>
 
       <div className="chips" style={{ marginTop: 14 }}>
-        {SORTS.map(([k, l]) => <button key={k} className={`chip ${sort === k ? 'on' : ''}`} onClick={() => set('sort', k)}>{l}</button>)}
-        <span style={{ width: 1, background: 'var(--line)', flex: 'none', margin: '4px 2px' }} />
+        <label className="sort-pick"><span className="t13 muted">Sort</span>
+          <select value={sort} onChange={(e) => set('sort', e.target.value)} aria-label="Sort by">{SORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        </label>
         <button className={`chip ${!category ? 'on' : ''}`} onClick={() => set('category', '')}>All</button>
         {cats.data?.categories.filter((c) => c.count).map((c) => (
           <button key={c.slug} className={`chip ${category === c.slug ? 'on' : ''}`} onClick={() => set('category', c.slug)}>{c.name}</button>

@@ -187,7 +187,7 @@ function StockToggle({ p, onDone }) {
 /** Same limit as the server (AdminController::MAX_PHOTOS). */
 const MAX_PHOTOS = 8;
 
-const blank = { name: '', stall_id: '', category_id: '', description: '', origin: '', ships_from: '', delivery_min: 1, delivery_max: 2, status: 'live', group_key: '', tags: '', low_stock_at: 10, featured: false, allow_swap: true, delivery_zones: ['Lagos', 'Ogun', 'Oyo'], variants: [{ measure: '', price: '', price_max: '', stock: '', bulk_price: '' }], images: [] };
+const blank = { name: '', stall_id: '', category_id: '', description: '', origin: '', ships_from: '', delivery_min: 1, delivery_max: 2, status: 'live', group_key: '', tags: '', low_stock_at: 10, featured: false, allow_swap: true, delivery_zones: ['Lagos'], variants: [{ measure: '', price: '', price_max: '', stock: '', bulk_price: '' }], images: [] };
 const ZONES = ['Lagos']; // states we deliver to (server: Locations::SERVED)
 
 export function ProductEdit() {
@@ -307,6 +307,7 @@ export function ProductEdit() {
           </div>
           <div className="kpi g14">
             <b className="t16">Product details</b>
+            <Field label="Sold by (vendor)" error={errors.stall_id}><select value={f.stall_id} onChange={(e) => { const s = stalls.find((x) => String(x.id) === e.target.value); setF({ ...f, stall_id: e.target.value, ships_from: f.ships_from || '', ...(s?.category_id ? { category_id: s.category_id } : {}) }); }}><option value="">Choose a vendor…</option>{stalls.map((s) => <option key={s.id} value={s.id}>{s.name}{s.category_id && cats.find((c) => c.id === s.category_id) ? ` · ${cats.find((c) => c.id === s.category_id).name}` : ''}</option>)}</select></Field>
             <Field label="Product name" name="name" value={f.name} onChange={set('name')} error={errors.name} list="type-names" placeholder={catNow?.types?.[0] ? `e.g. ${catNow.types[0]}` : 'Choose the vendor first'} />
             <datalist id="type-names">{(catNow?.types || []).map((t) => <option key={t} value={t} />)}</datalist>
             {catNow?.types?.length > 0 && (
@@ -319,18 +320,26 @@ export function ProductEdit() {
               {vendorCat
                 ? <Field label="Category (from the vendor)" name="cat-locked" value={vendorCat.name} readOnly disabled />
                 : <Field label="Category" error={errors.category_id}><select value={f.category_id} onChange={set('category_id')}><option value="">Choose…</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+            </div>
+            <details className="more">
+              <summary>More options (optional)</summary>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginTop: 12 }}>
               <Field label="Origin" name="origin" value={f.origin || ''} onChange={set('origin')} placeholder="e.g. Kano" />
               <Field label="Search tags" name="tags" value={f.tags || ''} onChange={set('tags')} placeholder="beans, oloyin" />
               <Field label="Compare group" name="group_key" value={f.group_key || ''} onChange={set('group_key')} placeholder="e.g. palm-oil-5l" />
-            </div>
-            <span className="t12 muted">Products with the same compare group are shown side by side, so customers can buy from another store when one is sold out.</span>
+                <Field label="Ships from" name="ships_from" value={f.ships_from || ''} onChange={set('ships_from')} placeholder={stallName ? `${stallName.name}` : 'Market, city'} />
+                <Field label="Low-stock alert at (units)" type="number" name="low_stock_at" value={f.low_stock_at} onChange={set('low_stock_at')} />
+              </div>
+              <button type="button" className="row between t14" style={{ textAlign: 'left', gap: 12, width: '100%', marginTop: 12 }} onClick={() => setF({ ...f, allow_swap: !f.allow_swap })}><span>If sold out, let another vendor fill the order</span><span className={`toggle ${f.allow_swap ? 'on' : ''}`} /></button>
+              <span className="t12 muted">Compare group: products with the same group show side by side, e.g. palm-oil-5l.</span>
+            </details>
           </div>
           <div className="kpi g14">
             <b className="t16">Prices &amp; measures</b>
             {errors.variants && <span className="ferr">{errors.variants}</span>}
             <div className="tablewrap" style={{ border: 0 }}>
-              <table>
-                <thead><tr><th>Unit</th><th>Price (₦)</th><th>Top of range (₦, perishables)</th><th>Stock</th><th>Bulk price (10+)</th><th /></tr></thead>
+              <table className="units-table">
+                <thead><tr><th>Unit</th><th>Price (₦)</th><th>Up to (₦) <span className="muted w4">optional</span></th><th>In stock</th><th>Bulk price <span className="muted w4">10+</span></th><th /></tr></thead>
                 <tbody>
                   {f.variants.map((v, i) => (
                     <tr key={i}>
@@ -349,26 +358,20 @@ export function ProductEdit() {
         </div>
         <div className="col g20">
           <div className="kpi g14">
-            <b className="t16">Store &amp; delivery</b>
-            <Field label="Sold by (vendor)" error={errors.stall_id}><select value={f.stall_id} onChange={(e) => { const s = stalls.find((x) => String(x.id) === e.target.value); setF({ ...f, stall_id: e.target.value, ships_from: f.ships_from || '', ...(s?.category_id ? { category_id: s.category_id } : {}) }); }}><option value="">Choose a vendor…</option>{stalls.map((s) => <option key={s.id} value={s.id}>{s.name}{s.category_id && cats.find((c) => c.id === s.category_id) ? ` · ${cats.find((c) => c.id === s.category_id).name}` : ''}</option>)}</select></Field>
-            <Field label="Ships from" name="ships_from" value={f.ships_from || ''} onChange={set('ships_from')} placeholder={stallName ? `${stallName.name}` : 'Market, city'} />
-          </div>
-          <div className="kpi g14">
             <b className="t16">Delivery</b>
             <div className="row g14">
               <div className="grow"><Field label="Days to deliver (min)" type="number" min="0" name="delivery_min" value={f.delivery_min} onChange={set('delivery_min')} error={errors.delivery_min} /></div>
               <div className="grow"><Field label="Days to deliver (max)" type="number" min="0" name="delivery_max" value={f.delivery_max} onChange={set('delivery_max')} error={errors.delivery_max} /></div>
             </div>
             <span className="t12 muted">0 days = same day.</span>
-            <span className="t13 muted">Delivers to</span>
-            <div className="chips wrap">{ZONES.map((z) => { const on = f.delivery_zones.includes(z); return <button key={z} className={`chip ${on ? 'on' : ''}`} onClick={() => setF({ ...f, delivery_zones: on ? f.delivery_zones.filter((x) => x !== z) : [...f.delivery_zones, z] })}>{z}</button>; })}</div>
+            {ZONES.length > 1 && <span className="t13 muted">Delivers to</span>}
+            {ZONES.length > 1 && <div className="chips wrap">{ZONES.map((z) => { const on = f.delivery_zones.includes(z); return <button key={z} className={`chip ${on ? 'on' : ''}`} onClick={() => setF({ ...f, delivery_zones: on ? f.delivery_zones.filter((x) => x !== z) : [...f.delivery_zones, z] })}>{z}</button>; })}</div>}
           </div>
           <div className="kpi g14">
             <b className="t16">Visibility</b>
-            {[['featured', 'Feature on Home'], ['allow_swap', 'Allow swap from another store when sold out']].map(([k, l]) => (
+            {[['featured', 'Show on the home page']].map(([k, l]) => (
               <button key={k} className="row between t14" style={{ textAlign: 'left', gap: 12 }} onClick={() => setF({ ...f, [k]: !f[k] })}><span>{l}</span><span className={`toggle ${f[k] ? 'on' : ''}`} /></button>
             ))}
-            <Field label="Low-stock alert at (units)" type="number" name="low_stock_at" value={f.low_stock_at} onChange={set('low_stock_at')} />
             <span className="t13 muted">Status: <b className={f.status === 'live' ? 'leaf' : 'warn'}>{f.status === 'live' ? 'Live in the shop' : 'Draft (hidden)'}</b></span>
           </div>
         </div>
@@ -662,7 +665,7 @@ function TicketPanel({ id, onChange }) {
 }
 
 /* ================= Reference lists ================= */
-const STORE_BLANK = { name: '', short_name: '', category_id: '', market: '', city: '', specialties: '', hours: 'Mon–Sat, 7am – 6pm', story: '', rating: '5.0', delivery_min: 1, delivery_max: 2, active: true, image: '' };
+const STORE_BLANK = { name: '', short_name: '', category_id: '', market: '', city: 'Lagos', specialties: '', hours: 'Mon–Sat, 7am – 6pm', story: '', rating: '5.0', delivery_min: 1, delivery_max: 2, active: true, image: '' };
 
 export function AdminStalls() {
   const { can } = useAuth();
@@ -673,13 +676,13 @@ export function AdminStalls() {
   const live = data?.stalls.filter((s) => s.active).length || 0;
   return (
     <>
-      <Head title="Stores" sub={data ? `${live} live store${live === 1 ? '' : 's'}${live < 20 ? ` · ${20 - live} more to reach 20 at launch` : ''}` : 'The storefronts customers shop from.'}
-        right={can('products.edit') && <button className="btn primary sm" onClick={() => setForm({ ...STORE_BLANK })}><Plus size={16} />Add store</button>} />
+      <Head title="Vendors" sub={data ? `${live} vendor${live === 1 ? '' : 's'}${live < 20 ? ` · ${20 - live} more to reach 20 at launch` : ''}. Each vendor sells one thing.` : 'The vendors customers buy from.'}
+        right={can('products.edit') && <button className="btn primary sm" onClick={() => setForm({ ...STORE_BLANK })}><Plus size={16} />Add vendor</button>} />
       <ErrorBox error={error} />
       {note && <div className="form-note">{note}</div>}
       {form && <StoreForm categories={data?.categories || []} initial={form} onClose={() => setForm(null)} onSaved={(d) => { setData(d); setForm(null); }} />}
       <div className="tablewrap">{!data ? <PageLoader /> : (
-        <table className="stack"><thead><tr><th>Code</th><th>Store</th><th>Sells</th><th>Market</th><th>Quality rating</th><th>Delivery</th><th className="num">Products</th><th /></tr></thead>
+        <table className="stack"><thead><tr><th>Code</th><th>Vendor</th><th>Sells</th><th>Market</th><th>Quality rating</th><th>Delivery</th><th className="num">Products</th><th /></tr></thead>
           <tbody>{data.stalls.map((s) => (
             <tr key={s.id} style={{ opacity: s.active ? 1 : .5 }}>
               <td className="w6 nowrap">{s.code}</td>
@@ -697,11 +700,16 @@ export function AdminStalls() {
 function StoreForm({ initial, onClose, onSaved, categories = [] }) {
   const L = useLocationPick();
   const [lib, setLib] = useState(false);
+  // "Stall 14, Oyingbo Market" is kept as one line on the server; here it is a market list plus an optional stall number.
+  const known = L.markets.find((m) => (initial.market || '').toLowerCase().includes(m.name.toLowerCase().replace(/ market$/, '')));
+  const [marketName, setMarketName] = useState(known ? known.name : (initial.market || '').split(',').pop().trim());
+  const [stall, setStall] = useState(known ? (initial.market || '').replace(new RegExp(`,?\\s*${known.name}\\s*$`, 'i'), '').trim() : (initial.market || '').includes(',') ? initial.market.split(',').slice(0, -1).join(',').trim() : '');
   const [f, setF] = useState(initial);
   const [errors, setErrors] = useState({});
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setErrors({ ...errors, [k]: null }); };
+  const setMarket = (m, st) => { setMarketName(m); setStall(st); setF((x) => ({ ...x, market: [st.trim(), m].filter(Boolean).join(', ') })); setErrors((e) => ({ ...e, market: null })); };
   const photo = async (file) => {
     if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 5 * 1024 * 1024) { setErr('Use a JPG, PNG or WebP photo under 5MB.'); return; }
@@ -716,26 +724,32 @@ function StoreForm({ initial, onClose, onSaved, categories = [] }) {
   };
   return (
     <form className="kpi g14" onSubmit={save}>
-      <div className="row between"><b className="t18">{f.id ? `Edit ${f.code || 'store'}` : 'Add a store'}</b><button type="button" aria-label="Close" onClick={onClose}><X size={18} /></button></div>
+      <div className="row between"><b className="t18">{f.id ? `Edit ${f.code || 'vendor'}` : 'Add a vendor'}</b><button type="button" aria-label="Close" onClick={onClose}><X size={18} /></button></div>
       <div className="grid-2">
-        <Field label="Store name" name="store-name" value={f.name} onChange={set('name')} error={errors.name} placeholder="e.g. Iya Bisi Fresh Produce" />
-        <Field label="What they sell (one kind only)" error={errors.category_id}>
+        <Field label="Vendor name" name="store-name" value={f.name} onChange={set('name')} error={errors.name} placeholder="e.g. Iya Bisi" />
+        <Field label="What they sell (one thing only)" error={errors.category_id}>
           <select value={f.category_id || ''} onChange={set('category_id')}><option value="">Choose…</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         </Field>
-        <Field label="Short name (optional)" name="store-short" value={f.short_name} onChange={set('short_name')} placeholder="e.g. Iya Bisi" />
-        <Field label="Market / stall" name="store-market" value={f.market} onChange={set('market')} error={errors.market} placeholder="e.g. Stall 14, Oyingbo Market" list="market-names" />
-        <datalist id="market-names">{L.markets.map((m) => <option key={m.name} value={m.name} />)}</datalist>
-        {L.markets.length > 0 && <span className="t12 muted lh" style={{ marginTop: -8 }}>Include the market's name so customers who choose it see this store: {L.markets.map((m) => m.name).join(', ')}.</span>}
-        <Field label="City" name="store-city" value={f.city} onChange={set('city')} error={errors.city} placeholder="e.g. Lagos" />
-        <Field label="Speciality (shown to customers)" name="store-spec" value={f.specialties} onChange={set('specialties')} placeholder="e.g. Ofada rice, Basmati rice" />
-        <Field label="Opening hours" name="store-hours" value={f.hours} onChange={set('hours')} />
-        <Field label="Quality rating (1–5)" name="store-rating" inputMode="decimal" value={f.rating} onChange={set('rating')} error={errors.rating} />
-        <div className="row g10">
-          <Field label="Delivery from (days)" name="store-dmin" inputMode="numeric" value={f.delivery_min} onChange={set('delivery_min')} />
-          <Field label="to (days)" name="store-dmax" inputMode="numeric" value={f.delivery_max} onChange={set('delivery_max')} />
-        </div>
+        <Field label="Market" error={errors.market}>
+          <select value={marketName} onChange={(e) => setMarket(e.target.value, stall)}><option value="">Choose…</option>{L.markets.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}{marketName && !L.markets.some((m) => m.name === marketName) && <option value={marketName}>{marketName}</option>}</select>
+        </Field>
+        <Field label="Stall or shop number (optional)" name="store-stall" value={stall} onChange={(e) => setMarket(marketName, e.target.value)} placeholder="e.g. Stall 14" />
       </div>
-      <Field label="About the store (optional)" name="store-story" value={f.story} onChange={set('story')} placeholder="A line customers will see on the store page" />
+      <details className="more">
+        <summary>More details (optional)</summary>
+        <div className="grid-2" style={{ marginTop: 12 }}>
+          <Field label="Short name" name="store-short" value={f.short_name} onChange={set('short_name')} placeholder="e.g. Iya Bisi" />
+          <Field label="City" name="store-city" value={f.city} onChange={set('city')} error={errors.city} />
+          <Field label="Speciality (shown to customers)" name="store-spec" value={f.specialties} onChange={set('specialties')} placeholder="e.g. Ofada rice, Basmati rice" />
+          <Field label="Opening hours" name="store-hours" value={f.hours} onChange={set('hours')} />
+          <Field label="Quality rating (1–5)" name="store-rating" inputMode="decimal" value={f.rating} onChange={set('rating')} error={errors.rating} />
+          <div className="row g10">
+            <Field label="Delivery from (days)" name="store-dmin" inputMode="numeric" value={f.delivery_min} onChange={set('delivery_min')} />
+            <Field label="to (days)" name="store-dmax" inputMode="numeric" value={f.delivery_max} onChange={set('delivery_max')} />
+          </div>
+        </div>
+        <Field label="About the vendor" name="store-story" value={f.story} onChange={set('story')} placeholder="A line customers will see on the vendor page" />
+      </details>
       <div className="row g12 wrap" style={{ alignItems: 'center' }}>
         {f.image_url && <img className="av" src={f.image_url} alt="" style={{ width: 56, height: 56 }} />}
         <label className="btn soft sm"><ImagePlus size={16} />{f.image_url ? 'Change photo' : 'Add a real photo'}<input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => photo(e.target.files[0])} /></label>
@@ -744,7 +758,7 @@ function StoreForm({ initial, onClose, onSaved, categories = [] }) {
         <label className="row g8 t14"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />Live on the site</label>
       </div>
       {err && <div className="form-error">{err}</div>}
-      <button className="btn primary" disabled={busy}>{busy && <Spinner />}{f.id ? 'Save store' : 'Add store'}</button>
+      <button className="btn primary" disabled={busy}>{busy && <Spinner />}{f.id ? 'Save vendor' : 'Add vendor'}</button>
     </form>
   );
 }

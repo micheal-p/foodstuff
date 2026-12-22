@@ -59,12 +59,6 @@ export default function Home() {
               <div className="txt"><span className="pill solid">{data.banner.badge}</span><b>{data.banner.title}</b><span className="t12 w5" style={{ color: 'var(--latte)' }}>{data.banner.subtitle}</span></div>
             </div>
           )}
-          {data && (
-            <div className="chips">
-              <Link to="/market" className="chip on">All</Link>
-              {data.categories.filter((c) => c.count).map((c) => <Link key={c.slug} to={`/market?category=${c.slug}`} className="chip">{c.name}</Link>)}
-            </div>
-          )}
 {data && (
             <div>
               <div className="sec-h"><h3>Shop by category</h3><Link to="/market">See all</Link></div>
