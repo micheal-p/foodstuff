@@ -2,6 +2,7 @@
 #   list-files          show what is in the home folder and public_html
 #   remove-upload-zips  delete the .zip files left in the home folder from the first manual upload
 #   mail-check          test the email settings: logs in to the mail server (sends nothing) and shows recent email activity
+#   remove-sample-data  clear the demo shop: sample stores, their products and test riders (real orders are kept)
 # Uses the same FTP secrets as the deploy.
 name: Server tasks
 
@@ -12,7 +13,7 @@ on:
         description: What to do
         required: true
         type: choice
-        options: [list-files, remove-upload-zips, mail-check]
+        options: [list-files, remove-upload-zips, mail-check, remove-sample-data]
 
 jobs:
   run:
@@ -26,12 +27,19 @@ jobs:
         run: |
           curl -sS --max-time 60 -X POST -H "X-Deploy-Key: $CRON_KEY" "https://foodstuffng.com/api/deploy/mail-check" | python3 -m json.tool
 
+      - name: Remove the sample data
+        if: inputs.task == 'remove-sample-data'
+        env:
+          CRON_KEY: ${{ secrets.CRON_KEY }}
+        run: |
+          curl -sS --fail-with-body --max-time 120 -X POST -H "X-Deploy-Key: $CRON_KEY" "https://foodstuffng.com/api/deploy/remove-samples" | python3 -m json.tool
+
       - name: Install lftp
-        if: inputs.task != 'mail-check'
+        if: inputs.task != 'mail-check' && inputs.task != 'remove-sample-data'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp >/dev/null
 
       - name: ${{ inputs.task }}
-        if: inputs.task != 'mail-check'
+        if: inputs.task != 'mail-check' && inputs.task != 'remove-sample-data'
         env:
           FTP_SERVER: ${{ secrets.FTP_SERVER }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}

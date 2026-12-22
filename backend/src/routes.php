@@ -58,6 +58,15 @@ $r->post('/api/deploy/migrate', function () {
     return ['ok' => true, 'log' => $log];
 });
 // Email troubleshooting, run from GitHub (Actions → Server tasks → mail-check). Same key as cron. Never shows the password.
+// Owner-approved one-off: clear the demo shop (sample stores, their products, test riders). Same as Admin → Settings → Remove sample data.
+$r->post('/api/deploy/remove-samples', function () {
+    $key = (string) env('CRON_KEY', '');
+    if (strlen($key) < 20 || !hash_equals($key, (string) ($_SERVER['HTTP_X_DEPLOY_KEY'] ?? ''))) abort(404, 'Not found.');
+    $before = Cleanup::sampleCounts();
+    $result = Cleanup::removeSamples();
+    log_line('cleanup', 'sample data removed from the server task: ' . json_encode($result));
+    return ['before' => $before, 'result' => $result, 'after' => Cleanup::sampleCounts()];
+});
 $r->post('/api/deploy/mail-check', function () {
     $key = (string) env('CRON_KEY', '');
     if (strlen($key) < 20 || !hash_equals($key, (string) ($_SERVER['HTTP_X_DEPLOY_KEY'] ?? ''))) abort(404, 'Not found.');
