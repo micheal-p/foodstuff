@@ -1,3 +1,4 @@
+import ComingSoon from '../components/ComingSoon';
 import ErrorPage from '../components/ErrorPage';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -74,7 +75,7 @@ export default function Stall() {
             <button className={`chip ${!cat ? 'on' : ''}`} onClick={() => setCat('')}>All items</button>
             {data.categories.map((c) => <button key={c.slug} className={`chip ${cat === c.name ? 'on' : ''}`} onClick={() => setCat(c.name)}>{c.name}</button>)}
           </div>
-          <div className="pgrid">{products.map((p) => <ProductCard key={p.id} p={p} />)}</div>
+          {data.products.length ? <div className="pgrid">{products.map((p) => <ProductCard key={p.id} p={p} />)}</div> : <ComingSoon title={`${s.name} is adding products`} text="Their goods will be here soon. You can already order from them on WhatsApp." message={`Hello Foodstuff, I would like to order from ${s.name} (${s.market}):`} vendors={false} />}
         </div>
       </div>
 
@@ -97,7 +98,7 @@ export default function Stall() {
           </div>
           <div className="col g20">
             <span className="t24 w7">{cat || 'All items'}</span>
-            <div className="pgrid">{products.map((p) => <ProductCard key={p.id} p={p} />)}</div>
+            {data.products.length ? <div className="pgrid">{products.map((p) => <ProductCard key={p.id} p={p} />)}</div> : <ComingSoon title={`${s.name} is adding products`} text="Their goods will be here soon. You can already order from them on WhatsApp." message={`Hello Foodstuff, I would like to order from ${s.name} (${s.market}):`} vendors={false} />}
           </div>
         </div>
       </div>
@@ -120,7 +121,8 @@ export function Stalls() {
         <div className="w-only" style={{ padding: '32px 0 20px' }}><h1 style={{ fontSize: 34 }}>Our stores</h1><p className="muted">Each store is curated and quality checked by Foodstuff, with its own speciality. Save your favourites so they always show first.</p></div>
         <MarketBar style={{ margin: '12px 0 16px' }} />
         <ErrorBox error={error} retry={reload} />
-        <div className="sgrid">{data ? data.stalls.map((s) => <StallCard key={s.id} s={s} onStar={onStar} />) : <Skeletons n={4} h={240} />}</div>
+        {data && !data.stalls.length ? <ComingSoon />
+          : <div className="sgrid">{data ? data.stalls.map((s) => <StallCard key={s.id} s={s} onStar={onStar} />) : <Skeletons n={4} h={240} />}</div>}
       </div>
     </>
   );

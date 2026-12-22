@@ -69,6 +69,7 @@ final class Auth
         'orders.dispatch' => ['admin', 'dispatch'],       // assign riders, change status
         'tickets' => ['admin', 'support'],
         'customers.view' => ['admin', 'support'],
+        'customers.delete' => ['admin'],
         'pii.reveal' => ['admin', 'support', 'dispatch'], // show a hidden phone / address (logged)
         'riders.view' => ['admin', 'dispatch'],
         'riders.manage' => ['admin'],                     // only the admin creates staff and rider accounts

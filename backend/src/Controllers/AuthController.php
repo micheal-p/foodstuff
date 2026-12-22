@@ -233,17 +233,8 @@ final class AuthController
         $d = validate(['password' => 'required']);
         if (!password_verify($d['password'], $u['password_hash'])) abort(422, 'Password is not correct.');
         if ($u['role'] !== 'customer') abort(422, 'Staff accounts are removed by an admin.');
-        tx(function () use ($u) {
-            // Orders are kept for accounting but personal details are removed.
-            update('users', [
-                'name' => 'Deleted user', 'phone' => 'deleted-' . $u['id'], 'email' => null, 'whatsapp' => null, 'google_id' => null,
-                'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), 'city' => null, 'state' => null,
-                'marketing_email' => 0, 'marketing_sms' => 0,
-            ], 'id = :id', ['id' => $u['id']]);
-            foreach (['tokens', 'addresses', 'stars', 'notifications', 'restock_alerts', 'otp_codes', 'push_subscriptions'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$u['id']]);
-            q("DELETE FROM outbox WHERE user_id = ? AND status = 'queued'", [$u['id']]);
-            if ($u['email']) { q('DELETE FROM subscribers WHERE email = ?', [strtolower($u['email'])]); q("DELETE FROM outbox WHERE recipient = ? AND status = 'queued'", [$u['email']]); }
-        });
+        // Orders are kept for accounting but personal details are removed.
+        tx(function () use ($u) { Cleanup::forget($u); });
         // A last email to the old address, so they know it worked (and can act if it wasn't them).
         if ($u['email']) Notify::email($u['email'], Emails::accountDeleted(strtok($u['name'], ' ')));
         Notify::sms($u['phone'], 'Foodstuff: your account has been deleted as you asked. If this wasn\'t you, contact support now.');

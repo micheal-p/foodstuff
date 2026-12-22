@@ -17,7 +17,7 @@ final class Cleanup
         $s = one('SELECT id FROM stalls WHERE id = ?', [$id]) ?? abort(404, 'Store not found.');
         if (one('SELECT id FROM order_items WHERE stall_id = ? LIMIT 1', [$id])) {
             update('stalls', ['active' => 0], 'id = :id', ['id' => $id]);
-            q("UPDATE products SET status = 'draft' WHERE stall_id = ?", [$id]);
+            self::clearArchived($id);
             return 'archived';
         }
         tx(function () use ($id) {
@@ -50,6 +50,47 @@ final class Cleanup
             else q('DELETE FROM riders WHERE id = ?', [$id]);
         });
         return $used ? 'archived' : 'deleted';
+    }
+
+    /**
+     * Delete a customer. No orders: removed completely. With orders: their personal details are wiped and the
+     * orders stay (with no name) so the accounts add up. Refused while an order of theirs is still in progress.
+     * @return 'deleted'|'anonymised'
+     */
+    public static function customer(int $id): string
+    {
+        $u = one('SELECT * FROM users WHERE id = ?', [$id]) ?? abort(404, 'Customer not found.');
+        if ($u['role'] !== 'customer') abort(422, 'Only customer accounts can be deleted here. Staff are removed in Staff & access.');
+        if (one("SELECT id FROM orders WHERE user_id = ? AND payment_status = 'paid' AND status NOT IN ('delivered', 'cancelled') LIMIT 1", [$id]))
+            abort(422, 'This customer has an order in progress. Finish or cancel it first.');
+        $hasOrders = (bool) one('SELECT id FROM orders WHERE user_id = ? LIMIT 1', [$id]);
+        tx(function () use ($u, $hasOrders) { self::forget($u, !$hasOrders); });
+        return $hasOrders ? 'anonymised' : 'deleted';
+    }
+
+    /** Remove a person's details (used by "delete my account" and by admins). */
+    public static function forget(array $u, bool $removeRow = false): void
+    {
+        foreach (['tokens', 'addresses', 'stars', 'notifications', 'restock_alerts', 'otp_codes', 'push_subscriptions'] as $t) q("DELETE FROM $t WHERE user_id = ?", [$u['id']]);
+        q("DELETE FROM outbox WHERE user_id = ? AND status = 'queued'", [$u['id']]);
+        if ($u['email']) { q('DELETE FROM subscribers WHERE email = ?', [strtolower($u['email'])]); q("DELETE FROM outbox WHERE recipient = ? AND status = 'queued'", [$u['email']]); }
+        if ($removeRow) { q('DELETE FROM users WHERE id = ?', [$u['id']]); return; }
+        update('users', [
+            'name' => 'Deleted user', 'phone' => 'deleted-' . $u['id'], 'email' => null, 'whatsapp' => null, 'google_id' => null,
+            'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT), 'city' => null, 'state' => null,
+            'marketing_email' => 0, 'marketing_sms' => 0,
+        ], 'id = :id', ['id' => $u['id']]);
+    }
+
+    /** An archived vendor keeps only the products real orders point to (hidden); the rest are removed. */
+    public static function clearArchived(int $stallId): int
+    {
+        $n = 0;
+        tx(function () use ($stallId, &$n) {
+            foreach (all('SELECT id FROM products WHERE stall_id = ? AND id NOT IN (SELECT product_id FROM order_items)', [$stallId]) as $p) { self::productRows((int) $p['id']); $n++; }
+            q("UPDATE products SET status = 'draft' WHERE stall_id = ?", [$stallId]);
+        });
+        return $n;
     }
 
     private static function productRows(int $pid): void

@@ -1,3 +1,4 @@
+import ComingSoon from '../components/ComingSoon';
 import { Link } from 'react-router-dom';
 import { SeasonBanner } from '../context/SeasonContext';
 import { Bell, Headset, Leaf, MapPin, Repeat, ShieldCheck, SlidersHorizontal, Truck } from 'lucide-react';
@@ -69,7 +70,8 @@ export default function Home() {
           )}
           {RecentOrders}
           {BuyAgain}
-          <div>
+          {data && !stalls.length && !data.popular.length && <ComingSoon />}
+          {(!data || stalls.length > 0) && <div>
             <div className="sec-h"><h3>{stalls.some((s) => s.starred) ? 'Your stores' : 'Shop by store'}</h3><Link to="/stores">See all</Link></div>
             <div className="stores-row">
               {stalls.map((s) => (
@@ -79,11 +81,11 @@ export default function Home() {
                 </Link>
               ))}
             </div>
-          </div>
-          <div>
+          </div>}
+          {(!data || data.popular.length > 0) && <div>
             <div className="sec-h"><h3>Popular this week</h3><Link to="/market">See all</Link></div>
             <div className="hscroll">{data ? data.popular.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} />) : <Skeletons n={3} />}</div>
-          </div>
+          </div>}
           <ErrorBox error={error} retry={reload} />
         </div>
       </div>
@@ -122,14 +124,15 @@ export default function Home() {
               <Link key={c.slug} to={`/market?category=${c.slug}`} className="cat-tile"><img src={c.image} alt="" loading="lazy" /><span>{c.name}</span></Link>
             ))}</div>
           </section>
-          <section className="section">
+          {data && !stalls.length && !data.popular.length && <section className="section"><ComingSoon /></section>}
+          {(!data || stalls.length > 0) && <section className="section">
             <div className="sec-h"><h2>{stalls.some((s) => s.starred) ? 'Your stores' : 'Shop by store'}</h2><Link to="/stores">All stores →</Link></div>
             <div className="sgrid">{data ? stalls.slice(0, 4).map((s) => <StallCard key={s.id} s={s} onStar={onStar} />) : <Skeletons n={4} h={240} />}</div>
-          </section>
-          <section className="section">
+          </section>}
+          {(!data || data.popular.length > 0) && <section className="section">
             <div className="sec-h"><h2>Popular this week</h2><Link to="/market">Shop the market →</Link></div>
             <div className="pgrid g5">{data ? data.popular.slice(0, 10).map((p) => <ProductCard key={p.id} p={p} />) : <Skeletons n={5} />}</div>
-          </section>
+          </section>}
           <ErrorBox error={error} retry={reload} />
         </div>
       </div>

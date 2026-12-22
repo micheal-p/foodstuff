@@ -109,7 +109,7 @@ export function Products() {
         <span className="grow" />
         <div className="input" style={{ minHeight: 40, width: 240 }}><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" style={{ minHeight: 38, fontSize: 14 }} /></div>
         <div className="input" style={{ minHeight: 40 }}>
-          <select value={stall} onChange={(e) => setP('stall', e.target.value)} style={{ minHeight: 38, fontSize: 14 }}><option value="">All stores</option>{data?.stalls.map((s) => <option key={s.id} value={s.id}>{s.short_name}</option>)}</select>
+          <select value={stall} onChange={(e) => setP('stall', e.target.value)} style={{ minHeight: 38, fontSize: 14 }}><option value="">All vendors</option>{data?.stalls.map((s) => <option key={s.id} value={s.id}>{s.short_name}</option>)}</select>
         </div>
       </div>
       <ErrorBox error={error} retry={reload} />
@@ -688,7 +688,7 @@ export function AdminStalls() {
               <td className="w6 nowrap">{s.code}</td>
               <td><Link to={`/stall/${s.slug}`} className="row g10"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 36, height: 36 }} /><b>{s.name}</b></Link></td>
               <td>{s.category_id ? (data.categories.find((c) => +c.id === s.category_id)?.name || '—') : <span className="danger t13 w6">Choose</span>}</td>
-              <td className="muted">{s.market}, {s.city}</td><td>★ {s.rating} <span className="muted">({s.reviews_count})</span></td><td>{s.delivery_label}</td><td className="num">{s.products_count}</td>
+              <td className="muted">{s.market}, {s.city}</td><td>★ {s.rating} <span className="muted">({s.reviews_count})</span></td><td data-l="Delivery">{s.delivery_label}</td><td className="num" data-l="Products">{s.products_count}</td>
               <td>{can('products.edit') && <span className="row g4 nowrap"><button aria-label="Edit store" onClick={() => setForm({ ...STORE_BLANK, ...s, specialties: s.specialties_text || '', story: s.story || '', hours: s.hours || '', rating: String(s.rating), image: s.image_path || '', image_url: s.image })}><Pencil size={16} className="muted" /></button><button className="btn ghost sm danger" aria-label={`Delete ${s.name}`} onClick={() => remove(s)}><Trash2 size={15} /></button></span>}</td>
             </tr>
           ))}</tbody></table>
@@ -1072,11 +1072,11 @@ export function AdminCategories() {
         <table className="stack"><thead><tr><th className="num">Order</th><th>Category</th><th>Types</th><th className="num">Vendors</th><th className="num">Products</th><th /></tr></thead>
           <tbody>{data.categories.map((c) => (
             <tr key={c.id}>
-              <td className="num muted">{c.sort}</td>
+              <td className="num muted" data-l="Order">{c.sort}</td>
               <td className="w6">{c.name}</td>
               <td className="t13 muted" style={{ maxWidth: 380 }}>{c.types.length ? c.types.join(', ') : '—'}</td>
-              <td className="num">{c.vendors}</td>
-              <td className="num">{c.products}</td>
+              <td className="num" data-l="Vendors">{c.vendors}</td>
+              <td className="num" data-l="Products">{c.products}</td>
               <td>{editable && <span className="row g4 nowrap"><button className="btn ghost sm" aria-label={`Edit ${c.name}`} onClick={() => { setErr(null); setEdit({ id: c.id, name: c.name, sort: String(c.sort), types: c.types.join(', ') }); }}><Pencil size={15} /></button><button className="btn ghost sm danger" aria-label={`Delete ${c.name}`} disabled={c.products > 0} title={c.products ? 'Move its products to another category first' : 'Delete'} onClick={() => remove(c)}><Trash2 size={15} /></button></span>}</td>
             </tr>
           ))}</tbody></table>

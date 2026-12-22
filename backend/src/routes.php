@@ -185,11 +185,29 @@ $r->put('/api/admin/settings', function () {
     $staff = Auth::requirePerm('settings');
     $changed = Settings::save(body()['settings'] ?? []);
     foreach ($changed as $k => $what) Privacy::audit($staff, 'setting', $k, $what);
+    // A renamed market keeps its vendors: "Stall 14, Iyanoba Market" becomes "Stall 14, Iyana Oba Market".
+    foreach ((array) (body()['market_renames'] ?? []) as $old => $new) {
+        $old = trim((string) $old); $new = trim((string) $new);
+        if ($old === '' || $new === '' || $old === $new || !in_array($new, Markets::names(), true)) continue;
+        foreach (all('SELECT id, market FROM stalls') as $st) {
+            if (Markets::key($st['market']) === '' || !str_contains(Markets::key($st['market']), Markets::key($old))) continue;
+            $m = preg_replace('/' . preg_quote($old, '/') . '/i', $new, $st['market'], 1, $hit);
+            update('stalls', ['market' => $hit ? $m : $new], 'id = :id', ['id' => $st['id']]);
+        }
+        Privacy::audit($staff, 'setting', 'MARKETS', "renamed $old → $new");
+    }
     return ['settings' => Settings::all(), 'changed' => count($changed)];
 });
 $r->post('/api/admin/stalls', fn() => AdminController::saveStall());
 $r->put('/api/admin/stalls/{id}', fn($id) => AdminController::saveStall($id));
 $r->get('/api/admin/customers', [AdminController::class, 'customers']);
+$r->delete('/api/admin/customers/{id}', function ($id) {
+    $staff = Auth::requirePerm('customers.delete');
+    $c = one('SELECT name FROM users WHERE id = ?', [(int) $id]);
+    $result = Cleanup::customer((int) $id);
+    Privacy::audit($staff, 'customer_deleted', "customer #$id", $result === 'deleted' ? 'removed' : 'personal details removed, orders kept');
+    return ['ok' => true, 'result' => $result, 'name' => $c['name'] ?? ''];
+});
 $r->get('/api/admin/riders', [AdminController::class, 'riders']);
 // Delete: anything real orders point to is archived (hidden) instead, so receipts and history stay correct.
 $r->delete('/api/admin/riders/{id}', function ($id) {

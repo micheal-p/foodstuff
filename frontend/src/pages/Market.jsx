@@ -1,3 +1,4 @@
+import ComingSoon from '../components/ComingSoon';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Search, Star, Tag, Truck } from 'lucide-react';
 import { useApi, ErrorBox, Empty, BackButton } from '../components/ui';
@@ -75,7 +76,8 @@ export default function Market() {
 
       {!data && !error && <div className="pgrid" style={{ marginTop: 16 }}><Skeletons n={6} /></div>}
 
-      {data && !products.length && (
+      {data && !products.length && !q && !L.market && <ComingSoon title={catName ? `${catName} is coming soon` : undefined} message={`Hello Foodstuff, I would like to order${catName ? ` ${catName.toLowerCase()}` : ''}:`} />}
+      {data && !products.length && (q || L.market) && (
         <Empty icon={Search} title="Nothing found" text={L.market ? `${q ? `No store in ${L.market} sells “${q}” yet.` : `Nothing from ${L.market} here yet.`} Try another market, or choose “Any market”.` : q ? `No store delivering to ${stateLabel(L.state)} sells “${q}” yet. Try another word, or browse the categories.` : `Nothing here delivers to ${stateLabel(L.state)} yet.`} action={L.market ? <button className="btn outline" onClick={L.openMarkets}>Choose another market</button> : <Link to="/market" className="btn outline">Browse the market</Link>} />
       )}
 

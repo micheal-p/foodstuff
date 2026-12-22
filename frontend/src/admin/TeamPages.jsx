@@ -90,6 +90,12 @@ export function AdminCustomers() {
   const [ask, setAsk] = useState(null);
   const [reason, setReason] = useState('');
   const [err, setErr] = useState(null);
+  const [note, setNote] = useState(null);
+  const removeCustomer = async (c) => {
+    if (!window.confirm(`Delete ${c.name}?\n\n${c.orders ? 'Their name, phone, email and addresses are removed. Their past orders stay (with no name) so your sales records add up.' : 'Their account is removed completely.'}\n\nThis cannot be undone.`)) return;
+    setNote(null);
+    try { await api(`/admin/customers/${c.id}`, { method: 'DELETE' }); setNote(`${c.name} was deleted.`); reload(); } catch (x) { setNote(x.message); }
+  };
   const reveal = async (e) => {
     e.preventDefault(); setErr(null);
     try { const r = await api(`/admin/customers/${ask.id}/reveal`, { method: 'POST', body: { reason } }); setShown({ ...shown, [ask.id]: r.customer }); setAsk(null); setReason(''); }
@@ -98,9 +104,10 @@ export function AdminCustomers() {
   return (
     <>
       <Head title="Customers" sub="Phone numbers and emails are hidden. Showing one needs a reason and is written to the activity log." />
+      {note && <div className="form-note">{note}</div>}
       <ErrorBox error={error} retry={reload} />
       <div className="tablewrap">{!data ? <PageLoader /> : (
-        <table className="stack"><thead><tr><th>Name</th><th>Contact</th><th>State</th><th className="num">Orders</th><th className="num">Spent</th><th>Deals</th><th>Joined</th></tr></thead>
+        <table className="stack"><thead><tr><th>Name</th><th>Contact</th><th>State</th><th className="num">Orders</th><th className="num">Spent</th><th>Deals</th><th>Joined</th>{can('customers.delete') && <th />}</tr></thead>
           <tbody>{data.customers.map((c) => {
             const full = shown[c.id];
             return (
@@ -110,7 +117,8 @@ export function AdminCustomers() {
                   : <span className="row g8"><span className="t13 muted">{c.phone}</span>{can('pii.reveal') && <button className="t12 w6 leaf" onClick={() => { setAsk(c); setErr(null); }}>Show</button>}</span>}</td>
                 <td className="muted">{c.state ? stateLabel(c.state) : '—'}</td><td className="num">{c.orders}</td><td className="num">{naira(c.spent)}</td>
                 <td>{Number(c.marketing_email) ? <span className="pill green">Email</span> : <span className="muted t12">No</span>}</td>
-                <td className="muted">{dateLabel(c.created_at)}</td></tr>
+                <td className="muted">{dateLabel(c.created_at)}</td>
+                {can('customers.delete') && <td><button className="btn ghost sm danger" aria-label={`Delete ${c.name}`} onClick={() => removeCustomer(c)}><Trash2 size={15} /></button></td>}</tr>
             );
           })}</tbody></table>
       )}</div>
@@ -293,12 +301,13 @@ export function AdminSettings() {
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [renames, setRenames] = useState({}); // old market name -> new name
   const v = vals || Object.fromEntries((data?.settings || []).map((x) => [x.key, x.value]));
   const save = async (e) => {
     e.preventDefault(); setBusy(true); setMsg(null); setErrors({});
     try {
-      const r = await api('/admin/settings', { method: 'PUT', body: { settings: v } });
-      setData(r); setVals(null); setMsg(r.changed ? `Saved. ${r.changed} setting${r.changed > 1 ? 's' : ''} changed; customers see it straight away.` : 'Nothing changed.');
+      const r = await api('/admin/settings', { method: 'PUT', body: { settings: v, market_renames: renames } });
+      setData(r); setVals(null); setRenames({}); setMsg(r.changed ? `Saved. ${r.changed} setting${r.changed > 1 ? 's' : ''} changed; customers see it straight away.` : 'Nothing changed.');
     } catch (x) { setErrors(x.errors || {}); setMsg(x.message); } finally { setBusy(false); }
   };
   return (
@@ -307,13 +316,26 @@ export function AdminSettings() {
       <ErrorBox error={error} retry={reload} />
       {!data ? <PageLoader /> : (
         <form className="kpi g16" onSubmit={save} style={{ maxWidth: 640 }}>
-          {data.settings.map((s) => (
-            <div key={s.key} className="col g4">
-              <Field label={s.label} name={s.key} inputMode={s.kind === 'int' ? 'numeric' : s.kind === 'phone' ? 'tel' : 'text'} value={v[s.key] ?? ''} error={errors[s.key]}
-                onChange={(e) => { setVals({ ...v, [s.key]: e.target.value }); setErrors({ ...errors, [s.key]: null }); }} />
-              <span className="t12 muted lh">{s.help}</span>
-            </div>
-          ))}
+          {data.settings.map((s) => {
+            const change = (val) => { setVals({ ...v, [s.key]: val }); setErrors({ ...errors, [s.key]: null }); };
+            return (
+              <div key={s.key} className="col g4">
+                {s.kind === 'hour' ? (
+                  <Field label={s.label} error={errors[s.key]}>
+                    <select value={v[s.key] ?? ''} onChange={(e) => change(e.target.value)} aria-label={s.label}>
+                      {Array.from({ length: s.max - s.min + 1 }, (_, i) => s.min + i).map((h) => <option key={h} value={String(h)}>Orders before {hourLabel(h)}</option>)}
+                    </select>
+                  </Field>
+                ) : s.kind === 'list' ? (
+                  <MarketList label={s.label} value={v[s.key] ?? ''} error={errors[s.key]} onChange={change} renames={renames} setRenames={setRenames} />
+                ) : (
+                  <Field label={s.label} name={s.key} inputMode={s.kind === 'int' ? 'numeric' : s.kind === 'phone' ? 'tel' : 'text'} value={v[s.key] ?? ''} error={errors[s.key]}
+                    onChange={(e) => change(e.target.value)} />
+                )}
+                <span className="t12 muted lh">{s.help}</span>
+              </div>
+            );
+          })}
           {msg && <div className={Object.keys(errors).length ? 'form-error' : 't14 leaf w6'}>{msg}</div>}
           <button className="btn primary" disabled={busy}>{busy && <Spinner />}Save settings</button>
         </form>
@@ -330,6 +352,7 @@ function SampleData() {
   const [msg, setMsg] = useState(null);
   if (!data) return null;
   const left = data.stores.length + data.riders.length;
+  if (!left && !msg) return null; // nothing left to remove: no panel
   const remove = async () => {
     if (!window.confirm(`Remove the sample data?\n\n${data.stores.length} demo stores (${data.products} products) and ${data.riders.length} demo riders.\n\nYour real vendors, customers and orders are not touched.`)) return;
     setBusy(true); setMsg(null);
@@ -349,6 +372,43 @@ function SampleData() {
         </>
       ) : <span className="t14 leaf w6">No sample data left.</span>}
       {msg && <span className="t14 w6">{msg}</span>}
+    </div>
+  );
+}
+
+const hourLabel = (h) => (h === 12 ? '12 noon' : h < 12 ? `${h}:00 am` : `${h - 12}:00 pm`);
+
+/** The markets customers can pick: add, rename, move up or down, remove. Saved as one list. */
+function MarketList({ label, value, error, onChange, renames, setRenames }) {
+  const items = value.split(',').map((x) => x.trim()).filter(Boolean);
+  const [orig] = useState(items); // names as saved, to spot renames
+  const [add, setAdd] = useState('');
+  const set = (list) => onChange(list.join(', '));
+  const rename = (i, name) => {
+    const old = items[i]; const list = [...items]; list[i] = name; set(list);
+    const first = Object.keys(renames).find((k) => renames[k] === old) || (orig.includes(old) ? old : null);
+    if (first) setRenames({ ...renames, [first]: name });
+  };
+  const move = (i, d) => { const list = [...items]; [list[i], list[i + d]] = [list[i + d], list[i]]; set(list); };
+  const addOne = () => { const n = add.trim().replace(/\s+/g, ' '); if (!n || items.some((x) => x.toLowerCase() === n.toLowerCase())) return; set([...items, /market$/i.test(n) ? n : `${n} Market`]); setAdd(''); };
+  return (
+    <div className="field">
+      <label>{label}</label>
+      <div className="col g8">
+        {items.map((m, i) => (
+          <div key={i} className="row g8 market-row">
+            <div className="input grow"><input value={m} onChange={(e) => rename(i, e.target.value)} aria-label={`Market ${i + 1}`} /></div>
+            <button type="button" className="ibtn" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Move ${m} up`}>↑</button>
+            <button type="button" className="ibtn" disabled={i === items.length - 1} onClick={() => move(i, 1)} aria-label={`Move ${m} down`}>↓</button>
+            <button type="button" className="ibtn danger" disabled={items.length < 2} onClick={() => window.confirm(`Remove ${m}? Its vendors stay, and show under "Any market".`) && set(items.filter((_, j) => j !== i))} aria-label={`Remove ${m}`}><Trash2 size={16} /></button>
+          </div>
+        ))}
+        <div className="row g8">
+          <div className="input grow"><input value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOne(); } }} placeholder="Add a market, e.g. Daleko Market" aria-label="New market" /></div>
+          <button type="button" className="btn soft" onClick={addOne} disabled={!add.trim()}><Plus size={16} />Add</button>
+        </div>
+      </div>
+      {error && <span className="ferr">{error}</span>}
     </div>
   );
 }

@@ -2,16 +2,12 @@ import { NewsletterForm } from './Newsletter';
 import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check, Heart, House, LayoutGrid, Search, ShieldCheck, ShoppingCart, Store, User, X } from 'lucide-react';
-import { Logo, PageLoader, useApi } from './ui';
+import { Logo, PageLoader } from './ui';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { DeliverTo } from '../context/LocationContext';
 import { Seo } from '../lib/seo';
-
-const CATS = [['', 'All categories'], ['grains', 'Rice'], ['beans', 'Beans'], ['garri', 'Garri'], ['tubers', 'Yam'], ['potatoes', 'Potatoes'], ['plantain', 'Plantain'],
-  ['veg', 'Pepper & Tomatoes'], ['fish', 'Fish'], ['crayfish', 'Crayfish'], ['oils', 'Oils'], ['spices', 'Spices'],
-  ['hampers', 'Hamper Packages'], ['bulk', 'Bulk Buy']];
 
 export function SearchBox({ autoFocus, placeholder = 'Search rice, beans, palm oil…' }) {
   const [params] = useSearchParams();
@@ -37,10 +33,6 @@ export function SearchBox({ autoFocus, placeholder = 'Search rice, beans, palm o
 function WebNav() {
   const { user } = useAuth();
   const cart = useCart();
-  const [params] = useSearchParams();
-  const loc = useLocation();
-  const activeCat = loc.pathname === '/market' ? params.get('category') || '' : null;
-  const cats = useApi('/categories');
   return (
     <header className="w-only">
       <div className="wnav">
@@ -54,13 +46,6 @@ function WebNav() {
             : <Link to="/signin" className="row g8 t14 w5 nowrap"><User size={18} />Sign in</Link>}
           {user && ['admin', 'support'].includes(user.role) && <Link to="/admin" className="row g8 t14 w5 nowrap"><LayoutGrid size={18} />Dashboard</Link>}
           <Link to="/cart" className="btn primary sm" style={{ padding: '10px 16px' }}><ShoppingCart size={18} />Basket · <span className="cart-count" key={cart.count}>{cart.count}</span></Link>
-        </div>
-      </div>
-      <div className="wcat">
-        <div className="page inner chips">
-          {(cats.data ? [['', 'All categories'], ...cats.data.categories.map((c) => [c.slug, c.name])] : CATS).map(([slug, name]) => (
-            <Link key={slug} to={slug ? `/market?category=${slug}` : '/market'} className={`chip ${activeCat === slug ? 'on' : ''}`}>{name}</Link>
-          ))}
         </div>
       </div>
     </header>

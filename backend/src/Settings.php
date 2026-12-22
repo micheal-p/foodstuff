@@ -12,8 +12,8 @@ final class Settings
         'SERVICE_FEE' => ['Service fee (₦)', 'Added to every order. 0 = no service fee.', '0', 'int', 0, 20000],
         'DELIVERY_FEE_FLOOR' => ['Lowest delivery fee (₦)', 'Delivery never costs less than this. 0 = no minimum.', '1500', 'int', 0, 50000],
         'DELIVERY_FEE_CAP' => ['Highest delivery fee (₦)', 'Delivery never costs more than this. 0 = no maximum.', '2500', 'int', 0, 100000],
-        'SAME_DAY_CUTOFF' => ['Same-day cut-off (hour, 24h clock)', 'Orders before this hour (Lagos time) can come the same day. 14 = 2pm.', '14', 'int', 6, 22],
-        'MARKETS' => ['Markets customers buy from', 'Shown after a customer picks their location, in this order. Separate with commas. A store belongs to a market when its market name contains it.', 'Oyingbo Market, Mile 12 Market, Iyana Oba Market, Otto Market', 'list', 1, 20],
+        'SAME_DAY_CUTOFF' => ['Same-day delivery', 'Orders placed before this time arrive the same day. Later orders arrive the next morning.', '14', 'hour', 8, 20],
+        'MARKETS' => ['Markets', 'Customers choose one after picking their location. Link each vendor to a market on the Vendors page.', 'Oyingbo Market, Mile 12 Market, Iyana Oba Market, Otto Market', 'list', 1, 20],
         'WHATSAPP_NUMBER' => ['Business WhatsApp number', 'Used by the WhatsApp and Bulk buttons on product pages.', '09137976895', 'phone', 0, 0],
     ];
 
@@ -54,7 +54,7 @@ final class Settings
             if (!isset(self::DEFS[$k])) continue;
             [$label, , , $kind, $min, $max] = self::DEFS[$k];
             $v = trim((string) $v);
-            if ($kind === 'int') {
+            if ($kind === 'int' || $kind === 'hour') {
                 if (!preg_match('/^\d+$/', str_replace([',', '₦', ' '], '', $v))) { $errors[$k] = 'Enter a whole number.'; continue; }
                 $n = (int) str_replace([',', '₦', ' '], '', $v);
                 if ($n < $min || $n > $max) { $errors[$k] = "Between $min and $max."; continue; }

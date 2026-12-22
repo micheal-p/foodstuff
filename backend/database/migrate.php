@@ -165,6 +165,9 @@ function upgrade(string $sql, bool $mysql): void
             $l++;
         }
         if ($l) $done[] = "$l photos from the photo library";
+        $c = 0;
+        foreach (all('SELECT id FROM stalls WHERE active = 0') as $s) $c += Cleanup::clearArchived((int) $s['id']);
+        if ($c) $done[] = "$c leftover products of archived vendors removed";
     }
     $n = q("UPDATE users SET name = REPLACE(name, ' (Foodstuff)', '') WHERE role <> 'customer' AND name LIKE '% (Foodstuff)'")->rowCount();
     if ($n) $done[] = "$n staff names tidied";
