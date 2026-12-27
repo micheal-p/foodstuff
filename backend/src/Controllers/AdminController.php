@@ -8,10 +8,11 @@ final class AdminController
     /* ---------- dashboard ---------- */
     public static function dashboard(): array
     {
-        Auth::requirePerm('dashboard');
+        $staff = Auth::requirePerm('dashboard');
         $today = date('Y-m-d');
-        $paidToday = one("SELECT COALESCE(SUM(total),0) s, COUNT(*) c FROM orders WHERE payment_status = 'paid' AND paid_at >= ?", [$today]);
-        $yesterday = one("SELECT COALESCE(SUM(total),0) s FROM orders WHERE payment_status = 'paid' AND paid_at >= ? AND paid_at < ?",
+        // Same rule as the Orders page: a cancelled order is not a sale.
+        $paidToday = one("SELECT COALESCE(SUM(total),0) s, COUNT(*) c FROM orders WHERE payment_status = 'paid' AND status <> 'cancelled' AND paid_at >= ?", [$today]);
+        $yesterday = one("SELECT COALESCE(SUM(total),0) s FROM orders WHERE payment_status = 'paid' AND status <> 'cancelled' AND paid_at >= ? AND paid_at < ?",
             [date('Y-m-d', strtotime('-1 day')), $today]);
         $week = [];
         for ($i = 6; $i >= 0; $i--) {
@@ -20,23 +21,62 @@ final class AdminController
                 WHERE payment_status IN ('paid','refunded') AND status <> 'cancelled' AND paid_at >= ? AND paid_at < ?", [$d, date('Y-m-d', strtotime("$d +1 day"))]);
             $week[] = ['day' => date('D', strtotime($d)), 'date' => $d, 'total' => (int) $row['s'], 'orders' => (int) $row['c']];
         }
-        $topStalls = all("SELECT s.id, s.name, s.short_name, s.city, s.rating, s.image, COALESCE(SUM(i.price * i.qty),0) revenue
-            FROM stalls s LEFT JOIN order_items i ON i.stall_id = s.id LEFT JOIN orders o ON o.id = i.order_id AND o.payment_status = 'paid'
-              AND o.paid_at >= ? GROUP BY s.id, s.name, s.short_name, s.city, s.rating, s.image ORDER BY revenue DESC LIMIT 5", [date('Y-m-d', strtotime('-6 day'))]);
+        $topStalls = all("SELECT s.id, s.name, s.short_name, s.city, s.rating, s.image, SUM(i.price * i.qty) revenue
+            FROM stalls s JOIN order_items i ON i.stall_id = s.id JOIN orders o ON o.id = i.order_id
+            WHERE o.payment_status = 'paid' AND o.status <> 'cancelled' AND o.paid_at >= ?
+            GROUP BY s.id, s.name, s.short_name, s.city, s.rating, s.image ORDER BY revenue DESC LIMIT 5", [date('Y-m-d', strtotime('-6 day'))]);
         return [
             'revenue_today' => (int) $paidToday['s'],
             'revenue_change_pct' => $yesterday['s'] > 0 ? (int) round(($paidToday['s'] - $yesterday['s']) / $yesterday['s'] * 100) : null,
             'orders_today' => (int) $paidToday['c'],
-            'awaiting_rider' => (int) one("SELECT COUNT(*) c FROM orders WHERE status IN ('paid','packing','awaiting_rider') AND rider_id IS NULL")['c'],
+            'todo' => self::todo($staff),
             'customers' => (int) one("SELECT COUNT(*) c FROM users WHERE role = 'customer'")['c'],
             'new_customers_week' => (int) one("SELECT COUNT(*) c FROM users WHERE role = 'customer' AND created_at >= ?", [date('Y-m-d', strtotime('-7 day'))])['c'],
-            'low_stock' => (int) one('SELECT COUNT(*) c FROM products p WHERE (SELECT SUM(stock) FROM product_variants v WHERE v.product_id = p.id) <= p.low_stock_at')['c'],
-            'open_tickets' => (int) one("SELECT COUNT(*) c FROM tickets WHERE status <> 'resolved'")['c'],
             'week' => $week,
             'top_stalls' => array_map(fn($s) => ['name' => $s['name'], 'city' => $s['city'], 'rating' => (float) $s['rating'],
                 'image' => img_url($s['image']), 'revenue' => (int) $s['revenue']], $topStalls),
-            'latest_orders' => array_map([self::class, 'orderRow'], all('SELECT * FROM orders ORDER BY id DESC LIMIT 6')),
+            // Customers' names: only for staff who can open orders.
+            'latest_orders' => Auth::can($staff, 'orders.view') ? array_map([self::class, 'orderRow'], all('SELECT * FROM orders ORDER BY id DESC LIMIT 6')) : null,
         ];
+    }
+
+    /** What is waiting for this person right now, most urgent first. Only jobs they are allowed to do. */
+    private static function todo(array $staff): array
+    {
+        $n = fn(string $sql) => (int) one($sql)['c'];
+        $s = fn(int $c, string $one, string $many) => $c === 1 ? $one : $many;
+        $out = [];
+        $add = function (int $c, string $title, string $text, string $link, string $button, bool $urgent = false) use (&$out) {
+            if ($c > 0) $out[] = ['count' => $c, 'title' => $title, 'text' => $text, 'link' => $link, 'button' => $button, 'urgent' => $urgent];
+        };
+        if (Auth::can($staff, 'orders.dispatch')) {
+            $c = $n("SELECT COUNT(*) c FROM orders WHERE status = 'paid'");
+            $add($c, $s($c, 'new order to buy', 'new orders to buy'), 'Paid and waiting for you to start.', '/admin/orders?status=paid', 'Start buying', true);
+            $c = $n("SELECT COUNT(*) c FROM orders WHERE status = 'awaiting_rider'");
+            $add($c, $s($c, 'order needs a rider', 'orders need a rider'), 'Bought and ready to go.', '/admin/orders?status=awaiting_rider', 'Choose a rider', true);
+            $c = $n("SELECT COUNT(*) c FROM orders WHERE status = 'packing'");
+            $add($c, $s($c, 'order being bought', 'orders being bought'), 'Open it and press “Everything is bought” when done.', '/admin/orders?status=packing', 'Open');
+        }
+        if (Auth::can($staff, 'tickets')) {
+            $c = $n("SELECT COUNT(*) c FROM tickets WHERE status <> 'resolved'");
+            $add($c, $s($c, 'customer needs help', 'customers need help'), 'Open support tickets.', '/admin/tickets', 'Reply', true);
+        }
+        if (Auth::can($staff, 'products.edit')) {
+            $live = "FROM products p JOIN stalls s ON s.id = p.stall_id WHERE s.archived = 0 AND p.status = 'live' AND (SELECT COALESCE(SUM(stock), 0) FROM product_variants v WHERE v.product_id = p.id)";
+            $c = $n("SELECT COUNT(*) c $live = 0");
+            $add($c, $s($c, 'product sold out', 'products sold out'), 'Customers can’t buy these.', '/admin/products?state=sold_out', 'Restock');
+            $c = $n("SELECT COUNT(*) c $live BETWEEN 1 AND p.low_stock_at");
+            $add($c, $s($c, 'product running low', 'products running low'), 'Check with the vendor.', '/admin/products?state=low_stock', 'See them');
+            $c = $n("SELECT COUNT(*) c FROM products p JOIN stalls s ON s.id = p.stall_id WHERE s.archived = 0 AND p.status = 'draft'");
+            $add($c, $s($c, 'draft not on sale yet', 'drafts not on sale yet'), 'Finish and publish them.', '/admin/products?state=draft', 'Finish');
+            $c = $n('SELECT COUNT(*) c FROM stalls WHERE archived = 0 AND category_id IS NULL');
+            $add($c, $s($c, 'vendor has no category', 'vendors have no category'), 'Choose the one thing they sell.', '/admin/stalls', 'Choose');
+            $c = $n("SELECT COUNT(*) c FROM stalls s WHERE s.archived = 0 AND s.active = 1 AND NOT EXISTS (SELECT 1 FROM products p WHERE p.stall_id = s.id AND p.status = 'live')");
+            $add($c, $s($c, 'vendor has nothing on sale', 'vendors have nothing on sale'), 'Add at least one product each.', '/admin/products/new', 'Add product');
+        }
+        if (Auth::can($staff, 'riders.manage') && !$n('SELECT COUNT(*) c FROM riders WHERE active = 1'))
+            $out[] = ['count' => 0, 'title' => 'No riders yet', 'text' => 'You need a rider before you can deliver.', 'link' => '/admin/riders', 'button' => 'Add a rider', 'urgent' => true];
+        return $out;
     }
 
     /* ---------- delivery prices & surge ---------- */
@@ -425,12 +465,13 @@ final class AdminController
     public static function orderRow(array $o): array
     {
         $a = json_decode($o['address_json'], true);
-        $user = one('SELECT name, phone FROM users WHERE id = ?', [$o['user_id']]);
+        $user = one("SELECT name, CASE WHEN is_guest = 1 THEN whatsapp ELSE phone END phone FROM users WHERE id = ?", [$o['user_id']]);
+        $items = one('SELECT COALESCE(SUM(qty), 0) c FROM order_items WHERE order_id = ?', [$o['id']]);
         $stalls = all('SELECT DISTINCT s.short_name, s.image FROM order_items i JOIN stalls s ON s.id = i.stall_id WHERE i.order_id = ?', [$o['id']]);
         return ['id' => (int) $o['id'], 'ref' => $o['ref'], 'customer' => $user['name'] ?? '—', 'customer_phone' => Privacy::phone($user['phone'] ?? null),
             'area' => trim(($a['area'] ?? '') . ', ' . ($a['city'] ?? ''), ', '),
             'stalls' => array_map(fn($s) => ['short_name' => $s['short_name'], 'image' => img_url($s['image'])], $stalls),
-            'total' => (int) $o['total'], 'status' => $o['status'], 'status_label' => Orders::ADMIN_LABELS[$o['status']] ?? $o['status'],
+            'items' => (int) $items['c'], 'total' => (int) $o['total'], 'status' => $o['status'], 'status_label' => Orders::ADMIN_LABELS[$o['status']] ?? $o['status'],
             'payment_status' => $o['payment_status'], 'dispatch_no' => $o['dispatch_no'], 'delivery_slot' => $o['delivery_slot'],
             'created_at' => $o['created_at']];
     }
@@ -473,7 +514,7 @@ final class AdminController
     {
         $staff = Auth::requirePerm('orders.view');
         $o = one('SELECT * FROM orders WHERE id = ?', [(int) $id]) ?? abort(404, 'Order not found.');
-        $user = one('SELECT name, phone, email, whatsapp FROM users WHERE id = ?', [$o['user_id']]);
+        $user = one('SELECT name, CASE WHEN is_guest = 1 THEN whatsapp ELSE phone END phone, email, whatsapp FROM users WHERE id = ?', [$o['user_id']]);
         $a = json_decode($o['address_json'], true);
         $riders = all('SELECT r.*, (SELECT COUNT(*) FROM orders x WHERE x.rider_id = r.id AND x.status = \'on_the_way\') busy
             FROM riders r WHERE r.active = 1 ORDER BY (r.city = ?) DESC, busy, r.rating DESC', [$a['city'] ?? '']);
@@ -705,7 +746,7 @@ final class AdminController
     public static function customers(): array
     {
         Auth::requirePerm('customers.view');
-        $rows = all("SELECT u.id, u.name, u.phone, u.email, u.city, u.state, u.created_at, u.wallet_balance, u.marketing_email,
+        $rows = all("SELECT u.id, u.name, CASE WHEN u.is_guest = 1 THEN u.whatsapp ELSE u.phone END phone, u.email, u.city, u.state, u.created_at, u.wallet_balance, u.marketing_email,
             (SELECT COUNT(*) FROM orders o WHERE o.user_id = u.id AND o.payment_status = 'paid') orders,
             (SELECT COALESCE(SUM(total),0) FROM orders o WHERE o.user_id = u.id AND o.payment_status = 'paid') spent
             FROM users u WHERE u.role = 'customer' AND u.phone NOT LIKE 'deleted-%' ORDER BY u.id DESC LIMIT 200");
@@ -718,7 +759,7 @@ final class AdminController
         $staff = Auth::requirePerm('pii.reveal');
         if (!Auth::can($staff, 'customers.view')) abort(403, 'You do not have access to this area.');
         $d = validate(['reason' => 'required,min:3,max:200']);
-        $c = one("SELECT id, name, phone, email, whatsapp FROM users WHERE id = ? AND role = 'customer'", [(int) $id]) ?? abort(404, 'Customer not found.');
+        $c = one("SELECT id, name, CASE WHEN is_guest = 1 THEN whatsapp ELSE phone END phone, email, whatsapp FROM users WHERE id = ? AND role = 'customer'", [(int) $id]) ?? abort(404, 'Customer not found.');
         Privacy::audit($staff, 'reveal_customer_contact', "customer #{$c['id']} {$c['name']}", $d['reason']);
         return ['customer' => $c + ['whatsapp_link' => Notify::wa($c['whatsapp'] ?: $c['phone'])]];
     }

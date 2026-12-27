@@ -52,10 +52,10 @@ export function AdminRiders() {
             <tr key={r.id} style={{ opacity: Number(r.active) ? 1 : 0.5 }}>
               <td className="w6">{r.name}{!Number(r.active) && <span className="pill" style={{ marginLeft: 6 }}>Paused</span>}</td>
               <td><span className="col g6"><span className="t13">{r.phone}</span><ContactButtons phone={r.phone} whatsapp={waLink(r.whatsapp || r.phone)} label={r.name} /></span></td>
-              <td>{r.bike_plate}</td><td>{r.city}</td>
-              <td>{r.user_id ? <span className="pill green">Signed up</span> : <span className="pill">No sign-in</span>}</td>
-              <td className="num">{r.active_orders}</td><td className="num">{r.deliveries}</td>
-              <td>{can('riders.manage') && <span className="row g4 nowrap"><button className="btn ghost sm" onClick={() => open(r)} aria-label={`Edit ${r.name}`}><Pencil size={15} /></button><button className="btn ghost sm danger" onClick={() => remove(r)} aria-label={`Delete ${r.name}`}><Trash2 size={15} /></button></span>}</td>
+              <td data-l="Bike">{r.bike_plate}</td><td data-l="City">{r.city}</td>
+              <td data-l="Rider app">{r.user_id ? <span className="pill green">Signed up</span> : <span className="pill">No sign-in</span>}</td>
+              <td className="num" data-l="On a trip now">{r.active_orders}</td><td className="num" data-l="Delivered so far">{r.deliveries}</td>
+              <td>{can('riders.manage') && <span className="row g4 nowrap"><button className="btn ghost sm" onClick={() => open(r)} aria-label={`Edit ${r.name}`}><Pencil size={15} />Edit</button><button className="btn ghost sm danger" onClick={() => remove(r)} aria-label={`Delete ${r.name}`}><Trash2 size={15} /></button></span>}</td>
             </tr>
           ))}</tbody></table>
       )}</div>
@@ -112,7 +112,7 @@ export function AdminCustomers() {
       {note && <div className="form-note">{note}</div>}
       <ErrorBox error={error} retry={reload} />
       <div className="tablewrap">{!data ? <PageLoader /> : (
-        <table className="stack"><thead><tr><th>Name</th><th>Contact</th><th>State</th><th className="num">Orders</th><th className="num">Spent</th><th>Deals</th><th>Joined</th>{can('customers.delete') && <th />}</tr></thead>
+        <table className="stack"><thead><tr><th>Name</th><th>Contact</th><th>State</th><th className="num">Orders</th><th className="num">Spent</th><th>Deals by email</th><th>Joined</th>{can('customers.delete') && <th />}</tr></thead>
           <tbody>{data.customers.map((c) => {
             const full = shown[c.id];
             return (
@@ -120,9 +120,9 @@ export function AdminCustomers() {
                 <td>{full
                   ? <span className="col g6"><span className="t13">{full.phone}{full.email ? ` · ${full.email}` : ''}</span><ContactButtons phone={full.phone} whatsapp={full.whatsapp_link} label={c.name} /></span>
                   : <span className="row g8"><span className="t13 muted">{c.phone}</span>{can('pii.reveal') && <button className="t12 w6 leaf" onClick={() => { setAsk(c); setErr(null); }}>Show</button>}</span>}</td>
-                <td className="muted">{c.state ? stateLabel(c.state) : '—'}</td><td className="num">{c.orders}</td><td className="num">{naira(c.spent)}</td>
-                <td>{Number(c.marketing_email) ? <span className="pill green">Email</span> : <span className="muted t12">No</span>}</td>
-                <td className="muted">{dateLabel(c.created_at)}</td>
+                <td className="muted" data-l="State">{c.state ? stateLabel(c.state) : '—'}</td><td className="num" data-l="Paid orders">{c.orders}</td><td className="num" data-l="Spent">{naira(c.spent)}</td>
+                <td data-l="Gets deals by email">{Number(c.marketing_email) ? <span className="pill green">Yes</span> : <span className="muted t12">No</span>}</td>
+                <td className="muted" data-l="Joined">{dateLabel(c.created_at)}</td>
                 {can('customers.delete') && <td><button className="btn ghost sm danger" aria-label={`Delete ${c.name}`} onClick={() => removeCustomer(c)}><Trash2 size={15} /></button></td>}</tr>
             );
           })}</tbody></table>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bike, ChevronLeft, ChevronRight, ImagePlus, Lock, MapPin, MessageCircle, Phone, Pencil, Plus, RefreshCw, Search, Send, Ticket, Trash2, X } from 'lucide-react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Bike, Check, ChevronLeft, ChevronRight, ImagePlus, Lock, MapPin, MessageCircle, Phone, Pencil, Plus, RefreshCw, Search, Send, Ticket, Trash2, X } from 'lucide-react';
 import { useApi, ErrorBox, PageLoader, Field, Spinner, Empty, Sheet } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { ContactButtons } from '../components/Contact';
@@ -22,15 +22,26 @@ export function Dashboard() {
   if (!data) return <PageLoader />;
   const max = Math.max(1, ...data.week.map((d) => d.total));
   const hour = new Date().getHours();
+  const waiting = data.todo.length;
   return (
     <>
-      <Head title={`Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${user.name.split(' ')[0]}`} sub={`Here’s how the market is doing today, ${dateLabel(new Date().toISOString())}`}
+      <Head title={`Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}, ${user.name.split(' ')[0]}`} sub={dateLabel(new Date().toISOString())}
         right={can('products.edit') && <Link to="/admin/products/new" className="btn primary sm"><Plus size={16} />Add product</Link>} />
-      <div className="kpis">
-        <div className="kpi"><span className="t13 muted">Sales today</span><b className="big">{naira(data.revenue_today)}</b><span className={`t13 w5 ${data.revenue_change_pct >= 0 ? 'leaf' : 'danger'}`}>{data.revenue_change_pct === null ? 'First sales today' : `${data.revenue_change_pct >= 0 ? '+' : ''}${data.revenue_change_pct}% vs yesterday`}</span></div>
-        <div className="kpi"><span className="t13 muted">Paid orders today</span><b className="big">{data.orders_today}</b><Link to="/admin/orders?status=to_pack" className="t13 w5 warn">{data.awaiting_rider} need a rider</Link></div>
+      <section className="todo" aria-label="To do now">
+        <b className="t18">To do now</b>
+        {data.todo.map((t) => (
+          <Link key={t.link + t.title} to={t.link} className={`todo-row ${t.urgent ? 'urgent' : ''}`}>
+            <span className="n">{t.count || '!'}</span>
+            <span className="col grow" style={{ minWidth: 0 }}><b className="t15">{t.title[0].toUpperCase() + t.title.slice(1)}</b><span className="t13 muted">{t.text}</span></span>
+            <span className="go">{t.button}<ChevronRight size={16} /></span>
+          </Link>
+        ))}
+        {!waiting && <div className="todo-done"><Check size={20} /><span><b>All done.</b> Nothing is waiting for you.</span></div>}
+      </section>
+      <div className="kpis three">
+        <div className="kpi"><span className="t13 muted">Sales today</span><b className="big">{naira(data.revenue_today)}</b><span className={`t13 w5 ${data.revenue_change_pct >= 0 ? 'leaf' : 'danger'}`}>{data.revenue_change_pct === null ? 'No sales yesterday' : `${data.revenue_change_pct >= 0 ? '+' : ''}${data.revenue_change_pct}% vs yesterday`}</span></div>
+        <div className="kpi"><span className="t13 muted">Paid orders today</span><b className="big">{data.orders_today}</b><span className="t13 muted">cancelled ones left out</span></div>
         <div className="kpi"><span className="t13 muted">Customers</span><b className="big">{data.customers.toLocaleString()}</b><span className="t13 w5 leaf">+{data.new_customers_week} this week</span></div>
-        <div className="kpi"><span className="t13 muted">Low-stock items</span><b className="big">{data.low_stock}</b><Link to="/admin/products?state=low_stock" className="t13 w5 danger">Restock now</Link></div>
       </div>
       <div className="split">
         <div className="kpi g12">
@@ -38,53 +49,60 @@ export function Dashboard() {
           <div className="bars">
             {data.week.map((d, i) => (
               <div key={d.date} title={naira(d.total)}>
-                <span className="t12 muted">{d.total ? naira(d.total).replace('₦', '₦') : ''}</span>
+                <span className="t12 muted">{d.total ? naira(d.total) : ''}</span>
                 <i className={i === data.week.length - 1 ? 'hi' : ''} style={{ height: `${(d.total / max) * 100}%` }} />
                 <span className="t12 muted">{d.day}</span>
               </div>
             ))}
           </div>
+          <details className="more">
+            <summary>Day by day</summary>
+            <table className="days"><tbody>{[...data.week].reverse().map((d, i) => (
+              <tr key={d.date}><td className="w6">{i === 0 ? 'Today' : i === 1 ? 'Yesterday' : dateLabel(d.date)}</td><td className="muted">{d.orders} order{d.orders === 1 ? '' : 's'}</td><td className="num w6">{naira(d.total)}</td></tr>
+            ))}</tbody></table>
+          </details>
         </div>
         <div className="kpi g12">
-          <b className="t16">Top stores this week</b>
+          <b className="t16">Best-selling vendors this week</b>
+          {!data.top_stalls.length && <span className="t14 muted">No sales yet this week.</span>}
           {data.top_stalls.map((s) => (
-            <div key={s.name} className="row g12"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 38, height: 38 }} /><div className="col grow"><b className="t14">{s.name}</b><span className="t12 muted">{s.city} · ★ {s.rating}</span></div><b className="t14 nowrap">{naira(s.revenue)}</b></div>
+            <div key={s.name} className="row g12"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 38, height: 38 }} /><b className="t14 grow">{s.name}</b><b className="t14 nowrap">{naira(s.revenue)}</b></div>
           ))}
         </div>
       </div>
-      <div className="tablewrap">
-        <div className="row between" style={{ padding: '16px 18px' }}><b className="t16">Daily sales</b><span className="t13 muted">Paid orders, cancelled ones left out</span></div>
-        <table className="stack">
-          <thead><tr><th>Day</th><th className="num">Orders</th><th className="num">Sales</th></tr></thead>
-          <tbody>{[...data.week].reverse().map((d, i) => (
-            <tr key={d.date}><td className="w6">{i === 0 ? 'Today' : i === 1 ? 'Yesterday' : `${d.day} ${dateLabel(d.date)}`}</td><td className="num">{d.orders}</td><td className="num w6">{naira(d.total)}</td></tr>
-          ))}</tbody>
-        </table>
-      </div>
-      <div className="tablewrap">
-        <div className="row between" style={{ padding: '16px 18px' }}><b className="t16">Latest orders</b><Link to="/admin/orders" className="t13 w6 leaf">View all orders →</Link></div>
-        <OrderTable orders={data.latest_orders} />
-      </div>
+      {data.latest_orders && (
+        <div className="tablewrap">
+          <div className="row between" style={{ padding: '16px 18px' }}><b className="t16">Latest orders</b><Link to="/admin/orders" className="t13 w6 leaf">View all orders →</Link></div>
+          <OrderTable orders={data.latest_orders} />
+        </div>
+      )}
     </>
   );
 }
 
+/** What staff do next with an order at each stage. */
+const NEXT_STEP = { paid: 'Start buying', packing: 'Mark as bought', awaiting_rider: 'Choose a rider', on_the_way: 'Enter code' };
+
 function OrderTable({ orders, selected, onSelect }) {
   const nav = useNavigate();
+  const { can } = useAuth();
   if (!orders.length) return <Empty icon={Ticket} title="No orders here yet" />;
+  const open = (id) => (onSelect ? onSelect(id) : nav(`/admin/orders?open=${id}`));
   return (
-    <table className="stack">
-      <thead><tr><th>Order</th><th>Customer</th><th>Stores</th><th className="num">Total</th><th>Delivery</th><th>Status</th><th>Dispatch</th></tr></thead>
+    <table className={`orders ${selected ? 'narrow' : ''}`}>
+      <thead><tr><th>Order</th><th>Customer</th><th className="hide-n">Items</th><th className="num">Total</th><th className="hide-n">Delivery</th><th>Status</th><th /></tr></thead>
       <tbody>
         {orders.map((o) => (
-          <tr key={o.id} className={`click ${selected === o.id ? 'sel' : ''}`} onClick={() => (onSelect ? onSelect(o.id) : nav(`/admin/orders?open=${o.id}`))}>
-            <td className="w6 nowrap">#{o.ref}</td>
-            <td><div className="col"><b className="w6">{o.customer}</b><span className="t12 muted">{o.area}</span></div></td>
-            <td><span className="row g4">{o.stalls.map((s) => <img decoding="async" loading="lazy" key={s.short_name} className="av" src={s.image} alt={s.short_name} title={s.short_name} style={{ width: 26, height: 26 }} />)}</span></td>
-            <td className="num w6">{naira(o.total)}</td>
-            <td className="t13 muted">{o.delivery_slot}</td>
-            <td><span className={`pill ${statusPill(o.status)}`}>{o.status_label}</span></td>
-            <td className={`t13 ${o.dispatch_no ? 'w6 coffee' : 'muted'}`}>{o.dispatch_no || '—'}</td>
+          <tr key={o.id} className={`click ${selected === o.id ? 'sel' : ''}`} onClick={() => open(o.id)}>
+            <td className="o-ref"><b className="w6 nowrap">#{o.ref}</b><span className="t12 muted nowrap">{timeAgo(o.created_at)}</span></td>
+            <td className="o-who"><b className="w6">{o.customer}</b><span className="t12 muted">{o.area}</span></td>
+            <td className="o-items hide-n t13 muted" title={o.stalls.map((s) => s.short_name).join(', ')}>{o.items} item{o.items === 1 ? '' : 's'} · {o.stalls.map((s) => s.short_name).join(', ')}</td>
+            <td className="o-total num w6">{naira(o.total)}</td>
+            <td className="o-slot hide-n t13 muted">{o.delivery_slot}</td>
+            <td className="o-status"><span className={`pill ${statusPill(o.status)}`}>{o.status_label}</span></td>
+            <td className="o-next">{can('orders.dispatch') && NEXT_STEP[o.status]
+              ? <button type="button" className="t13 w6 leaf nowrap" onClick={(e) => { e.stopPropagation(); open(o.id); }}>{NEXT_STEP[o.status]} →</button>
+              : <button type="button" className="t13 w6 muted nowrap" onClick={(e) => { e.stopPropagation(); open(o.id); }}>Open →</button>}</td>
           </tr>
         ))}
       </tbody>
@@ -107,29 +125,32 @@ export function Products() {
       <div className="row g10 wrap">
         {[['', 'All'], ['live', 'In stock'], ['low_stock', 'Low stock'], ['sold_out', 'Sold out'], ['draft', 'Drafts']].map(([k, l]) => <button key={k} className={`chip ${state === k ? 'on' : ''}`} onClick={() => setP('state', k)}>{l}</button>)}
         <span className="grow" />
-        <div className="input" style={{ minHeight: 40, width: 240 }}><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" style={{ minHeight: 38, fontSize: 14 }} /></div>
+        <div className="input" style={{ minHeight: 40, flex: '1 1 200px' }}><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" style={{ minHeight: 38, fontSize: 14 }} /></div>
         <div className="input" style={{ minHeight: 40 }}>
           <select value={stall} onChange={(e) => setP('stall', e.target.value)} style={{ minHeight: 38, fontSize: 14 }}><option value="">All vendors</option>{data?.stalls.map((s) => <option key={s.id} value={s.id}>{s.short_name}</option>)}</select>
         </div>
       </div>
       <ErrorBox error={error} retry={reload} />
-      {!data ? <PageLoader /> : (
+      {!data ? <PageLoader /> : !data.products.length ? (
+        <Empty icon={Search} title={q || state || stall ? 'Nothing matches' : 'No products yet'} text={q || state || stall ? 'Try another word or choose “All”.' : 'Add the first one: choose the vendor, set the price, add a photo.'}
+          action={!q && !state && !stall && can('products.edit') ? <Link to="/admin/products/new" className="btn primary"><Plus size={16} />Add product</Link> : null} />
+      ) : (
         <div className="tablewrap">
           <table className="stack">
-            <thead><tr><th>Product</th><th>Store</th><th>Unit · price (tap to change)</th><th className="num">Stock</th><th>Delivers in</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Product</th><th>Vendor</th><th>Unit · price (tap to change)</th><th className="num">Stock</th><th>Delivers in</th><th>Status</th><th /></tr></thead>
             <tbody>
               {data.products.map((p) => (
                 <tr key={p.id}>
                   <td><Link to={`/admin/products/${p.id}`} className="row g12"><img decoding="async" loading="lazy" className="thumb" src={p.image} alt="" style={{ width: 44, height: 44, borderRadius: 10 }} /><b className="w6">{p.name}</b></Link></td>
                   <td><span className="row g8"><img decoding="async" loading="lazy" className="av" src={p.stall.image} alt="" style={{ width: 24, height: 24 }} />{p.stall.short_name}</span></td>
                   <td><div className="col g6">{p.variants.map((v) => <QuickPrice key={v.id} v={v} editable={can('products.edit')} />)}</div></td>
-                  <td className={`num ${p.stock === 0 ? 'danger w6' : p.state === 'low_stock' ? 'warn w6' : ''}`}>{p.stock}</td>
-                  <td className="muted">{p.delivery_label}</td>
+                  <td data-l="In stock" className={`num ${p.stock === 0 ? 'danger w6' : p.state === 'low_stock' ? 'warn w6' : ''}`}>{p.stock}</td>
+                  <td className="muted hide-p" data-l="Delivery">{p.delivery_label}</td>
                   <td><div className="col g6" style={{ alignItems: 'flex-start' }}>
                     <span className={`pill ${{ live: 'green', sold_out: 'red', low_stock: 'warn', draft: 'latte' }[p.state]}`}>{{ live: 'Live', sold_out: 'Out of stock', low_stock: 'Low stock', draft: 'Draft' }[p.state]}</span>
                     {can('products.edit') && p.state !== 'draft' && <StockToggle p={p} onDone={reload} />}
                   </div></td>
-                  <td><Link to={`/admin/products/${p.id}`} aria-label="Edit"><Pencil size={16} className="muted" /></Link></td>
+                  <td>{can('products.edit') && <Link to={`/admin/products/${p.id}`} className="btn soft sm" aria-label={`Edit ${p.name}`}><Pencil size={15} />Edit</Link>}</td>
                 </tr>
               ))}
             </tbody>
@@ -200,7 +221,9 @@ export function ProductEdit() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [saved, setSaved] = useState(false);
+  // A new product moves to its own page after saving: carry the "Saved" message across.
+  const here = useLocation();
+  const [saved, setSaved] = useState(!!here.state?.saved);
   const [lib, setLib] = useState(false);
 
   useEffect(() => {
@@ -247,14 +270,18 @@ export function ProductEdit() {
   });
 
   const save = async (status) => {
+    // An empty stock box means zero, so the product would go live as "Sold out" without anyone noticing.
+    if (status === 'live' && f.variants.some((v) => v.measure && v.stock === '')) {
+      setErrors({ variants: 'Fill in how many are in stock (0 if there are none).' }); setError('How many are in stock? Fill in step 2.'); return;
+    }
     setBusy(true); setError(null); setErrors({});
     const body = { ...f, status, images: f.images.map((i) => i.path), variants: f.variants.filter((v) => v.measure) };
     try {
       const r = await api(id ? `/admin/products/${id}` : '/admin/products', { method: id ? 'PUT' : 'POST', body });
-      nav(`/admin/products/${r.product.id}`, { replace: true });
+      nav(`/admin/products/${r.product.id}`, { replace: true, state: { saved: true } });
       setF((x) => ({ ...x, status }));
-      setError(null); setBusy(false); setSaved(true); setTimeout(() => setSaved(false), 2500);
-    } catch (e) { setError(e.message); setErrors(e.errors || {}); setBusy(false); }
+      setError(null); setBusy(false); setSaved(true); window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) { setError(e.message); setErrors(e.errors || {}); setBusy(false); setSaved(false); }
   };
   const remove = async () => {
     if (!window.confirm('Delete this product? If it has orders it will be hidden instead.')) return;
@@ -267,16 +294,53 @@ export function ProductEdit() {
         <Link to="/admin/products" className="ibtn" aria-label="Back"><ArrowLeft size={20} /></Link>
         <div className="col g4 grow"><h1>{id ? 'Edit product' : 'Add product'}</h1><span className="t14 muted">Products / {id ? f.name : 'New'}</span></div>
         {id && <button className="btn danger sm" onClick={remove}><Trash2 size={16} />Delete</button>}
-        <button className="btn outline sm" disabled={busy} onClick={() => save('draft')}>Save draft</button>
-        <button className="btn primary sm" disabled={busy} onClick={() => save('live')}>{busy && <Spinner />}Publish product</button>
+        <span className="savebar">
+          {error && <span className="ferr m-err">{error}</span>}
+          <button className="btn outline sm" disabled={busy} onClick={() => save('draft')}>Save draft</button>
+          <button className="btn primary sm" disabled={busy} onClick={() => save('live')}>{busy && <Spinner />}Publish product</button>
+        </span>
       </div>
       {error && <div className="form-error">{error}</div>}
-      {saved && <div className="form-note">Saved. {f.status === 'live' ? 'It is live in the shop.' : 'It is saved as a draft.'}</div>}
+      {saved && <div className="form-note" role="status">Saved. {f.status === 'live' ? 'It is live in the shop.' : 'It is saved as a draft.'} <Link to="/admin/products/new" className="link w6">Add another product</Link></div>}
       <div className="split">
         <div className="col g20">
           <div className="kpi g14">
-            <b className="t16">Photos</b>
-            <span className="t12 muted">Real photos only: the vendor’s actual goods. A product needs at least one photo before it goes on sale.</span>
+            <b className="t16"><span className="ostep">1</span> What is it?</b>
+            <Field label="Sold by (vendor)" error={errors.stall_id}><select value={f.stall_id} onChange={(e) => { const s = stalls.find((x) => String(x.id) === e.target.value); setF({ ...f, stall_id: e.target.value, ships_from: f.ships_from || '', ...(s?.category_id ? { category_id: s.category_id } : {}) }); }}><option value="">Choose a vendor…</option>{stalls.map((s) => <option key={s.id} value={s.id}>{s.name}{s.category_id && cats.find((c) => c.id === s.category_id) ? ` · ${cats.find((c) => c.id === s.category_id).name}` : ''}{+s.active ? '' : ' (paused)'}</option>)}</select></Field>
+            <Field label="Product name" name="name" value={f.name} onChange={set('name')} error={errors.name} list="type-names" placeholder={catNow?.types?.[0] ? `e.g. ${catNow.types[0]}` : 'Choose the vendor first'} />
+            <datalist id="type-names">{(catNow?.types || []).map((t) => <option key={t} value={t} />)}</datalist>
+            {catNow?.types?.length > 0 && (
+              <div className="row g6" style={{ flexWrap: 'wrap', marginTop: -6 }}>
+                {catNow.types.map((t) => <button type="button" key={t} className={`chip sm ${f.name === t ? 'on' : ''}`} onClick={() => setF({ ...f, name: t })}>{t}</button>)}
+              </div>
+            )}
+            {f.stall_id && !vendorCat && <Field label="Category" error={errors.category_id}><select value={f.category_id} onChange={set('category_id')}><option value="">Choose…</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+          </div>
+          <div className="kpi g14">
+            <b className="t16"><span className="ostep">2</span> Prices &amp; measures</b>
+            <span className="t13 muted">One line for each size you sell, e.g. Paint bucket, Half bag.</span>
+            {errors.variants && <span className="ferr">{errors.variants}</span>}
+            <div className="tablewrap" style={{ border: 0 }}>
+              <table className="units-table">
+                <thead><tr><th>Unit</th><th>Price (₦)</th><th>Up to (₦) <span className="muted w4">optional</span></th><th>In stock</th><th>Bulk price <span className="muted w4">10+</span></th><th /></tr></thead>
+                <tbody>
+                  {f.variants.map((v, i) => (
+                    <tr key={i}>
+                      {['measure', 'price', 'price_max', 'stock', 'bulk_price'].map((k) => (
+                        <td key={k} data-u={{ measure: 'Unit', price: 'Price (₦)', price_max: 'Up to (₦), optional', stock: 'How many in stock', bulk_price: 'Bulk price 10+, optional' }[k]}><div className="input" style={{ minHeight: 40 }}><input aria-label={{ measure: 'Unit', price: 'Price', price_max: 'Highest price', stock: 'In stock', bulk_price: 'Bulk price' }[k]} value={v[k]} onChange={(e) => setVar(i, k, k === 'measure' ? e.target.value : e.target.value.replace(/[^\d]/g, ''))} inputMode={k === 'measure' ? 'text' : 'numeric'} list={k === 'measure' ? 'unit-names' : undefined} placeholder={k === 'measure' ? 'Choose: Paint bucket, Half bag…' : k === 'price_max' ? 'optional' : ''} style={{ minHeight: 38, fontSize: 14 }} /></div></td>
+                      ))}
+                      <td><button type="button" className="rm" aria-label="Remove measure" onClick={() => setF({ ...f, variants: f.variants.filter((_, j) => j !== i) })}><X size={16} className="muted" /></button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <datalist id="unit-names">{(meta.data.units || []).map((u) => <option key={u} value={u} />)}</datalist>
+            <button className="t14 w6 leaf" style={{ textAlign: 'left' }} onClick={() => setF({ ...f, variants: [...f.variants, { measure: '', price: '', price_max: '', stock: '', bulk_price: '' }] })}>+ Add another size</button>
+          </div>
+          <div className="kpi g14">
+            <b className="t16"><span className="ostep">3</span> Photos</b>
+            <span className="t12 muted">At least one real photo of the goods.</span>
             {errors.images && <span className="ferr">{errors.images}</span>}
             {room > 0 && <button type="button" className="btn soft sm" style={{ alignSelf: 'flex-start' }} onClick={() => setLib(true)}><ImagePlus size={16} />Choose from photo library</button>}
             <PhotoLibraryPicker open={lib} onClose={() => setLib(false)} category={catNow?.slug} onPick={(p) => { setF((x) => (x.images.some((i) => i.path === p.path) ? x : { ...x, images: [...x.images, { path: p.path, url: p.url }] })); setErrors((e) => ({ ...e, images: null })); setLib(false); }} />
@@ -306,21 +370,8 @@ export function ProductEdit() {
             </div>
           </div>
           <div className="kpi g14">
-            <b className="t16">Product details</b>
-            <Field label="Sold by (vendor)" error={errors.stall_id}><select value={f.stall_id} onChange={(e) => { const s = stalls.find((x) => String(x.id) === e.target.value); setF({ ...f, stall_id: e.target.value, ships_from: f.ships_from || '', ...(s?.category_id ? { category_id: s.category_id } : {}) }); }}><option value="">Choose a vendor…</option>{stalls.map((s) => <option key={s.id} value={s.id}>{s.name}{s.category_id && cats.find((c) => c.id === s.category_id) ? ` · ${cats.find((c) => c.id === s.category_id).name}` : ''}{+s.active ? '' : ' (paused)'}</option>)}</select></Field>
-            <Field label="Product name" name="name" value={f.name} onChange={set('name')} error={errors.name} list="type-names" placeholder={catNow?.types?.[0] ? `e.g. ${catNow.types[0]}` : 'Choose the vendor first'} />
-            <datalist id="type-names">{(catNow?.types || []).map((t) => <option key={t} value={t} />)}</datalist>
-            {catNow?.types?.length > 0 && (
-              <div className="row g6" style={{ flexWrap: 'wrap', marginTop: -6 }}>
-                {catNow.types.map((t) => <button type="button" key={t} className={`chip sm ${f.name === t ? 'on' : ''}`} onClick={() => setF({ ...f, name: t })}>{t}</button>)}
-              </div>
-            )}
+            <b className="t16">Extra details <span className="muted w4">(optional)</span></b>
             <Field label="Description"><textarea value={f.description || ''} onChange={set('description')} placeholder="What makes it good? Where is it from? What is it best for?" /></Field>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
-              {vendorCat
-                ? <Field label="Category (from the vendor)" name="cat-locked" value={vendorCat.name} readOnly disabled />
-                : <Field label="Category" error={errors.category_id}><select value={f.category_id} onChange={set('category_id')}><option value="">Choose…</option>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
-            </div>
             <details className="more">
               <summary>More options (optional)</summary>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginTop: 12 }}>
@@ -334,36 +385,15 @@ export function ProductEdit() {
               <span className="t12 muted">Compare group: products with the same group show side by side, e.g. palm-oil-5l.</span>
             </details>
           </div>
-          <div className="kpi g14">
-            <b className="t16">Prices &amp; measures</b>
-            {errors.variants && <span className="ferr">{errors.variants}</span>}
-            <div className="tablewrap" style={{ border: 0 }}>
-              <table className="units-table">
-                <thead><tr><th>Unit</th><th>Price (₦)</th><th>Up to (₦) <span className="muted w4">optional</span></th><th>In stock</th><th>Bulk price <span className="muted w4">10+</span></th><th /></tr></thead>
-                <tbody>
-                  {f.variants.map((v, i) => (
-                    <tr key={i}>
-                      {['measure', 'price', 'price_max', 'stock', 'bulk_price'].map((k) => (
-                        <td key={k}><div className="input" style={{ minHeight: 40 }}><input value={v[k]} onChange={(e) => setVar(i, k, k === 'measure' ? e.target.value : e.target.value.replace(/[^\d]/g, ''))} inputMode={k === 'measure' ? 'text' : 'numeric'} list={k === 'measure' ? 'unit-names' : undefined} placeholder={k === 'measure' ? 'Choose: Paint bucket, Half bag…' : k === 'price_max' ? 'optional' : ''} style={{ minHeight: 38, fontSize: 14 }} /></div></td>
-                      ))}
-                      <td><button aria-label="Remove measure" onClick={() => setF({ ...f, variants: f.variants.filter((_, j) => j !== i) })}><X size={16} className="muted" /></button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <datalist id="unit-names">{(meta.data.units || []).map((u) => <option key={u} value={u} />)}</datalist>
-            <button className="t14 w6 leaf" style={{ textAlign: 'left' }} onClick={() => setF({ ...f, variants: [...f.variants, { measure: '', price: '', price_max: '', stock: '', bulk_price: '' }] })}>+ Add measure</button>
-          </div>
         </div>
         <div className="col g20">
           <div className="kpi g14">
             <b className="t16">Delivery</b>
             <div className="row g14">
-              <div className="grow"><Field label="Days to deliver (min)" type="number" min="0" name="delivery_min" value={f.delivery_min} onChange={set('delivery_min')} error={errors.delivery_min} /></div>
-              <div className="grow"><Field label="Days to deliver (max)" type="number" min="0" name="delivery_max" value={f.delivery_max} onChange={set('delivery_max')} error={errors.delivery_max} /></div>
+              <div className="grow"><Field label="Fastest (days)" type="number" min="0" name="delivery_min" value={f.delivery_min} onChange={set('delivery_min')} error={errors.delivery_min} /></div>
+              <div className="grow"><Field label="Slowest (days)" type="number" min="0" name="delivery_max" value={f.delivery_max} onChange={set('delivery_max')} error={errors.delivery_max} /></div>
             </div>
-            <span className="t12 muted">0 days = same day.</span>
+            <span className="t12 muted">0 = same day, 1 = next day.</span>
             {ZONES.length > 1 && <span className="t13 muted">Delivers to</span>}
             {ZONES.length > 1 && <div className="chips wrap">{ZONES.map((z) => { const on = f.delivery_zones.includes(z); return <button key={z} className={`chip ${on ? 'on' : ''}`} onClick={() => setF({ ...f, delivery_zones: on ? f.delivery_zones.filter((x) => x !== z) : [...f.delivery_zones, z] })}>{z}</button>; })}</div>}
           </div>
@@ -406,7 +436,8 @@ export function AdminOrders() {
   const qs = new URLSearchParams(); if (status) qs.set('status', status); if (q) qs.set('q', q);
   const { data, error, reload } = useApi(`/admin/orders${qs.toString() ? `?${qs}` : ''}`);
   const setParam = (k, v, keepOpen = true) => { const n = new URLSearchParams(params); v ? n.set(k, v) : n.delete(k); if (!keepOpen) n.delete('open'); setParams(n, { replace: true }); };
-  const setOpen = (id) => setParam('open', id);
+  // Opening an order is its own step, so the phone's Back button closes it instead of leaving the page.
+  const setOpen = (id) => { const n = new URLSearchParams(params); id ? n.set('open', id) : n.delete('open'); setParams(n, { replace: !id || !!open }); };
   const refresh = () => { reload(); setChecked(new Date()); };
 
   // New orders arrive while the page is open: check every 30 seconds while the tab is visible.
@@ -425,9 +456,9 @@ export function AdminOrders() {
 
   return (
     <>
-      <Head title="Orders & dispatch" sub="New → Buying → On Delivery → Delivered."
+      <Head title="Orders" sub="Tap an order to see it and do the next step."
         right={(
-          <div className="row g8 wrap">
+          <div className="row g8 wrap ofind">
             <label className="input osearch"><Search size={17} /><input aria-label="Search orders" placeholder="Order no., name or phone" value={search} onChange={(e) => setSearch(e.target.value)} />{search && <button type="button" aria-label="Clear search" onClick={() => setSearch('')}><X size={16} /></button>}</label>
             <button className="btn ghost sm" onClick={refresh} title="Check for new orders"><RefreshCw size={15} />Refresh</button>
             <span className="t12 muted nowrap">Updated {checked.toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit' }).toLowerCase().replace(/\s/g, '')}</span>
@@ -436,7 +467,7 @@ export function AdminOrders() {
 
       <div className="ostats">
         <button className={`ostat ${waiting ? 'hot' : ''}`} onClick={() => setParam('status', c.paid ? 'paid' : 'awaiting_rider', false)}>
-          <span className="t13 w6">Needs action</span><b>{waiting}</b><span className="t12">{c.paid || 0} new · {c.awaiting_rider || 0} need a rider</span>
+          <span className="t13 w6">Waiting for you</span><b>{waiting}</b><span className="t12">{c.paid || 0} new · {c.awaiting_rider || 0} need a rider</span>
         </button>
         <button className="ostat" onClick={() => setParam('status', 'packing', false)}><span className="t13 w6">Buying now</span><b>{c.packing || 0}</b><span className="t12">at the market</span></button>
         <button className="ostat" onClick={() => setParam('status', 'on_the_way', false)}><span className="t13 w6">On the road</span><b>{c.on_the_way || 0}</b><span className="t12">with riders</span></button>
@@ -454,22 +485,29 @@ export function AdminOrders() {
         })}
       </div>
       <ErrorBox error={error} retry={reload} />
-      <div className="split">
+      <div className={open ? 'split' : ''}>
         <div className="tablewrap">{data ? (data.orders.length ? <OrderTable orders={data.orders} selected={open} onSelect={setOpen} /> : <Empty icon={q ? Search : Ticket} title={emptyTitle} text={emptyText} />) : <PageLoader />}</div>
-        {open ? <OrderPanel id={open} onChange={refresh} onClose={() => setOpen(null)} /> : (
-          <div className="kpi g12 oguide">
-            <b className="t15">How an order moves</b>
-            {[['New', 'Paid by the customer. Press “Start buying”.'], ['Buying', 'Buy the items at the market, then press “Bought”.'],
-              ['Needs rider', 'Pick a free rider and assign them. The customer is told who’s coming.'],
-              ['On Delivery', 'Ask the customer for their 4-digit code to mark it delivered.']].map(([h, d], i) => (
-              <div key={h} className="row g10" style={{ alignItems: 'flex-start' }}><span className="ostep">{i + 1}</span><span className="col g2"><b className="t14">{h}</b><span className="t13 muted lh">{d}</span></span></div>
-            ))}
-            <span className="t12 muted lh">Click any order to open it here.</span>
-          </div>
-        )}
+        {open && <div className="opanel"><OrderPanel key={open} id={open} onChange={refresh} onClose={() => setOpen(null)} /></div>}
       </div>
+      <details className="more">
+        <summary>How an order moves</summary>
+        <div className="col g12" style={{ marginTop: 12 }}>
+          {[['New', 'The customer has paid. Press “Start buying”.'], ['Buying', 'Buy the items at the market, then press “Everything is bought”.'],
+            ['Needs rider', 'Choose a free rider. The customer is told who’s coming.'],
+            ['On Delivery', 'The rider (or you) enters the customer’s 4-digit code to finish.']].map(([h, d], i) => (
+            <div key={h} className="row g10" style={{ alignItems: 'flex-start' }}><span className="ostep">{i + 1}</span><span className="col g2"><b className="t14">{h}</b><span className="t13 muted lh">{d}</span></span></div>
+          ))}
+        </div>
+      </details>
     </>
   );
+}
+
+const STAGES = [['paid', 'New'], ['packing', 'Buying'], ['awaiting_rider', 'Rider'], ['on_the_way', 'On the way'], ['delivered', 'Delivered']];
+function StageLine({ status }) {
+  const at = STAGES.findIndex(([k]) => k === status);
+  if (at < 0) return null;
+  return <ol className="stages" aria-label="Progress">{STAGES.map(([k, l], i) => <li key={k} className={i < at || status === 'delivered' ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>{l}</li>)}</ol>;
 }
 
 function OrderPanel({ id, onChange, onClose }) {
@@ -480,7 +518,7 @@ function OrderPanel({ id, onChange, onClose }) {
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
-  useEffect(() => { if (data) { setRider(data.order.rider_id || data.riders.find((r) => !r.busy)?.id || null); setDispatch(data.order.dispatch_no || data.next_dispatch_no); } }, [data?.order.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (data) { setRider(data.order.rider_id || data.riders.find((r) => !r.busy)?.id || (data.riders.length === 1 ? data.riders[0].id : null)); setDispatch(data.order.dispatch_no || data.next_dispatch_no); } }, [data?.order.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (error) return <ErrorBox error={error} />;
   if (!data) return <div className="kpi"><PageLoader /></div>;
   const o = data.order;
@@ -489,65 +527,82 @@ function OrderPanel({ id, onChange, onClose }) {
     try { const r = await api(`/admin/orders/${id}/${path}`, { method: 'POST', body }); setData(r); onChange(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   const paid = o.payment_status === 'paid';
-  return (
-    <div className="kpi g14" style={{ position: 'sticky', top: 20 }}>
-      <div className="row between"><b className="t18">#{o.ref}</b><span className="row g8"><span className={`pill ${statusPill(o.status)}`}>{o.status_label}</span><button aria-label="Close" onClick={onClose}><X size={18} /></button></span></div>
-      <ContactBlock o={o} onReveal={(reason) => act('reveal', { reason })} busy={busy} />
-      <span className="t13 muted lh">{o.delivery_slot} · If sold out: <b>{{ swap: 'swap store', refund: 'refund', call: 'call first' }[o.substitution]}</b></span>
-      <div className="divider" />
-      {o.groups.map((g) => (
-        <div key={g.stall.id} className="col g6">
-          <span className="row g8 t13 w6 coffee"><img decoding="async" loading="lazy" className="av" src={g.stall.image} alt="" style={{ width: 22, height: 22 }} />{g.stall.name}</span>
-          {g.items.map((it, i) => <span key={i} className="t13">{it.qty} × {it.name} <span className="muted">({it.measure})</span></span>)}
-        </div>
+  const active = data.can_dispatch && paid && !['delivered', 'cancelled'].includes(o.status);
+  const chooseRider = (
+    <div className="col g10">
+      {!data.riders.length && <div className="notice"><Bike size={18} /><span className="t13 grow">No riders yet.{user.role === 'admin' ? <> <Link to="/admin/riders" className="link">Add a rider</Link></> : ' Ask the owner to add one.'}</span></div>}
+      {data.riders.map((r) => (
+        <button type="button" key={r.id} className={`option ${rider === r.id ? 'on' : ''}`} onClick={() => setRider(r.id)}>
+          <span className={`radio ${rider === r.id ? 'on' : ''}`} />
+          <span className="col grow"><b className="t15">{r.name}</b><span className="t12 muted">{r.bike_plate} · {r.city}</span></span>
+          <span className={`t12 w6 ${r.busy ? 'warn' : 'leaf'}`}>{r.busy ? 'On a trip' : 'Free'}</span>
+        </button>
       ))}
-      <div className="row between"><span className="muted t14">Total</span><b>{naira(o.total)} · {paid ? <span className="leaf">Paid</span> : <span className="danger">Unpaid</span>}</b></div>
-      {data.can_dispatch && paid && o.status !== 'delivered' && o.status !== 'cancelled' && (
-        <>
-          <div className="divider" />
-          {['paid'].includes(o.status) && <button className="btn soft block" disabled={busy} onClick={() => act('status', { status: 'packing' })}>Start buying</button>}
-          {o.status === 'packing' && <button className="btn soft block" disabled={busy} onClick={() => act('status', { status: 'awaiting_rider' })}>Bought — ready for delivery</button>}
-          {o.status !== 'on_the_way' && (
+      <button className="btn primary block" disabled={busy || !rider} onClick={() => act('assign', { rider_id: rider, dispatch_no: dispatch })}>{busy && <Spinner />}Send this rider</button>
+      <span className="t12 muted lh">The rider and the customer are both told straight away.</span>
+      <details className="t13"><summary className="muted">Dispatch number: {dispatch} (change)</summary><Field label="Dispatch number" icon={Ticket} value={dispatch} onChange={(e) => setDispatch(e.target.value)} /></details>
+    </div>
+  );
+  return (
+    <div className="kpi g14 opanel-in">
+      <div className="opanel-head"><button type="button" className="ibtn back" aria-label="Back to orders" onClick={onClose}><ArrowLeft size={20} /></button><b className="t18 grow">#{o.ref}</b><span className={`pill ${statusPill(o.status)}`}>{o.status_label}</span><button type="button" className="shut" aria-label="Close" onClick={onClose}><X size={18} /></button></div>
+      {paid && <StageLine status={o.status} />}
+      {active && (
+        <section className="nextstep" aria-label="Next step">
+          <span className="t12 w6 muted">NEXT STEP</span>
+          {o.status === 'paid' && <button className="btn primary block" disabled={busy} onClick={() => act('status', { status: 'packing' })}>{busy && <Spinner />}Start buying</button>}
+          {o.status === 'packing' && (
             <>
-              <b className="t14">Assign a rider (moves it to On Delivery)</b>
-              {data.riders.map((r) => (
-                <button key={r.id} className={`option ${rider === r.id ? 'on' : ''}`} onClick={() => setRider(r.id)}>
-                  <span className={`radio ${rider === r.id ? 'on' : ''}`} />
-                  <span style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--latte)', color: 'var(--brown)', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}><Bike size={16} /></span>
-                  <span className="col grow"><b className="t14">{r.name}</b><span className="t12 muted">{r.bike_plate} · {r.city} · ★ {r.rating}</span></span>
-                  <span className={`t12 w6 ${r.busy ? 'warn' : 'leaf'}`}>{r.busy ? 'On a trip' : 'Free'}</span>
-                </button>
-              ))}
-              <Field label="Dispatch number" icon={Ticket} value={dispatch} onChange={(e) => setDispatch(e.target.value)} />
-              <button className="btn primary block" disabled={busy || !rider} onClick={() => act('assign', { rider_id: rider, dispatch_no: dispatch })}>{busy && <Spinner />}Assign rider &amp; notify customer</button>
-              <span className="t12 muted lh">The customer gets an email and a phone notification with the rider’s name, phone, WhatsApp, bike number and dispatch number. The rider gets an email and the delivery in the rider app.</span>
+              <span className="t14">Buy everything on the list below, then:</span>
+              <button className="btn primary block" disabled={busy} onClick={() => act('status', { status: 'awaiting_rider' })}>{busy && <Spinner />}Everything is bought</button>
             </>
           )}
+          {o.status === 'awaiting_rider' && <><b className="t16">Choose a rider</b>{chooseRider}</>}
           {o.status === 'on_the_way' && (
             <>
-              <div className="notice"><Bike size={18} /><span className="t13 grow">{o.rider?.name} · {o.rider?.bike_plate} · <b>{o.dispatch_no}</b></span></div>
+              <div className="notice"><Bike size={18} /><span className="t13 grow"><b>{o.rider?.name}</b> has it · {o.rider?.bike_plate} · {o.dispatch_no}</span></div>
               {o.rider && <ContactButtons phone={o.rider.phone} whatsapp={o.rider.whatsapp_link} label="rider" />}
               {o.code_locked
                 ? <div className="form-error">Locked after too many wrong codes. Call the customer to confirm they got it.</div>
                 : (
                   <form className="col g8" onSubmit={(e) => { e.preventDefault(); act('status', { status: 'delivered', code }); }}>
-                    <Field label="Customer’s 4-digit delivery code" name="delivery-code" inputMode="numeric" autoComplete="off" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="Ask the customer" />
+                    <span className="t13 muted lh">The rider normally does this. If they can’t, ask the customer for their code.</span>
+                    <Field label="Customer’s 4-digit delivery code" name="delivery-code" inputMode="numeric" autoComplete="off" maxLength={4} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="0000" />
                     <button className="btn green block" disabled={busy || code.length !== 4}>Mark as delivered</button>
-                    <span className="t12 muted lh">Only the customer has this code. 5 wrong codes lock the order.</span>
                   </form>
                 )}
               {user.role === 'admin' && (
-                <button className="btn ghost sm" disabled={busy} onClick={() => { const r = window.prompt('Mark delivered WITHOUT the code. Why? (saved in the activity log)'); if (r) act('status', { status: 'delivered', override_reason: r }); }}>Admin: delivered without code…</button>
+                <button className="btn ghost sm" disabled={busy} onClick={() => { const r = window.prompt('Mark delivered WITHOUT the code. Why? (saved in the activity log)'); if (r) act('status', { status: 'delivered', override_reason: r }); }}>Owner: delivered without code…</button>
               )}
             </>
           )}
-          <button className="btn ghost" disabled={busy} onClick={() => window.confirm(o.guest ? 'Cancel this order and refund the customer’s card through Paystack?' : 'Cancel this order and refund the customer’s wallet?') && act('status', { status: 'cancelled' })}>{o.guest ? 'Cancel & refund to card' : 'Cancel & refund to wallet'}</button>
-        </>
+        </section>
       )}
-      {err && <div className="form-error">{err}</div>}
+      {!paid && o.status !== 'cancelled' && <div className="notice"><span className="t14">Not paid yet. Nothing to do until the customer pays.</span></div>}
+      {err && <div className="form-error" role="alert">{err}</div>}
+      <section className="col g10">
+        <b className="t15">{['paid', 'packing'].includes(o.status) ? 'What to buy' : 'Items'}</b>
+        {o.groups.map((g) => (
+          <div key={g.stall.id} className="buy">
+            <span className="row g8 t13 w6 coffee"><img decoding="async" loading="lazy" className="av" src={g.stall.image} alt="" style={{ width: 24, height: 24 }} />{g.stall.name}</span>
+            {g.items.map((it, i) => <span key={i} className="row g10 t15"><b className="qty">{it.qty} ×</b><span>{it.name} <span className="muted">· {it.measure}</span></span></span>)}
+          </div>
+        ))}
+        <span className="t13 muted lh">If something is sold out: <b className="coffee">{{ swap: 'buy it from another vendor', refund: 'refund the customer', call: 'call the customer first' }[o.substitution]}</b></span>
+        <div className="row between"><span className="muted t14">Total</span><b>{naira(o.total)} · {paid ? <span className="leaf">Paid</span> : <span className="danger">Unpaid</span>}</b></div>
+      </section>
       <div className="divider" />
-      <b className="t14">History</b>
-      {o.events.map((e, i) => <span key={i} className="t12 muted">{clock(e.at)} {dateLabel(e.at)} — <b className="coffee">{e.label}</b>{e.note ? ` · ${e.note}` : ''}</span>)}
+      <section className="col g8">
+        <b className="t15">Deliver to</b>
+        <ContactBlock o={o} onReveal={(reason) => act('reveal', { reason })} busy={busy} />
+        <span className="t13 muted">{o.delivery_slot}</span>
+      </section>
+      <div className="divider" />
+      <details className="t14"><summary className="w6">History</summary>
+        <div className="col g6" style={{ marginTop: 8 }}>{o.events.map((e, i) => <span key={i} className="t12 muted">{clock(e.at)} {dateLabel(e.at)} — <b className="coffee">{e.label}</b>{e.note ? ` · ${e.note}` : ''}</span>)}</div>
+      </details>
+      {active && ['paid', 'packing'].includes(o.status) && <details className="t14"><summary className="w6">Skip ahead: send a rider now</summary><div style={{ marginTop: 10 }}>{chooseRider}</div></details>}
+      {active && <button className="btn ghost danger sm" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => window.confirm(o.guest ? 'Cancel this order and refund the customer’s card through Paystack?' : 'Cancel this order and refund the customer’s wallet?') && act('status', { status: 'cancelled' })}>{o.guest ? 'Cancel order and refund card' : 'Cancel order and refund wallet'}</button>}
     </div>
   );
 }
@@ -685,11 +740,11 @@ export function AdminStalls() {
         <table className="stack"><thead><tr><th>Code</th><th>Vendor</th><th>Sells</th><th>Market</th><th>Quality rating</th><th>Delivery</th><th className="num">Products</th><th /></tr></thead>
           <tbody>{data.stalls.map((s) => (
             <tr key={s.id} style={{ opacity: s.active ? 1 : .5 }}>
-              <td className="w6 nowrap">{s.code}</td>
+              <td className="w6 nowrap hide-p">{s.code}</td>
               <td><Link to={`/stall/${s.slug}`} className="row g10"><img decoding="async" loading="lazy" className="av" src={s.image} alt="" style={{ width: 36, height: 36 }} /><b>{s.name}</b></Link></td>
-              <td>{s.category_id ? (data.categories.find((c) => +c.id === s.category_id)?.name || '—') : <span className="danger t13 w6">Choose</span>}</td>
-              <td className="muted">{s.market}, {s.city}</td><td>★ {s.rating} <span className="muted">({s.reviews_count})</span></td><td data-l="Delivery">{s.delivery_label}</td><td className="num" data-l="Products">{s.products_count}</td>
-              <td>{can('products.edit') && <span className="row g4 nowrap"><button aria-label="Edit store" onClick={() => setForm({ ...STORE_BLANK, ...s, specialties: s.specialties_text || '', story: s.story || '', hours: s.hours || '', rating: String(s.rating), image: s.image_path || '', image_url: s.image })}><Pencil size={16} className="muted" /></button><button className="btn ghost sm danger" aria-label={`Delete ${s.name}`} onClick={() => remove(s)}><Trash2 size={15} /></button></span>}</td>
+              <td data-l="Sells">{s.category_id ? (data.categories.find((c) => +c.id === s.category_id)?.name || '—') : <span className="danger t13 w6">Choose</span>}</td>
+              <td className="muted">{s.market}, {s.city}</td><td data-l="Rating" className={s.reviews_count ? '' : 'hide-p'}>{s.reviews_count ? <>★ {s.rating} <span className="muted">({s.reviews_count})</span></> : <span className="muted">No reviews yet</span>}</td><td data-l="Delivery" className="hide-p">{s.delivery_label}</td><td className="num" data-l="Products">{s.products_count}</td>
+              <td>{can('products.edit') && <span className="row g4 nowrap"><button className="btn soft sm" aria-label="Edit store" onClick={() => setForm({ ...STORE_BLANK, ...s, specialties: s.specialties_text || '', story: s.story || '', hours: s.hours || '', rating: String(s.rating), image: s.image_path || '', image_url: s.image })}><Pencil size={15} />Edit</button><button className="btn ghost sm danger" aria-label={`Delete ${s.name}`} onClick={() => remove(s)}><Trash2 size={15} /></button></span>}</td>
             </tr>
           ))}</tbody></table>
       )}</div>
