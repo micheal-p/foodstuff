@@ -1,0 +1,19 @@
+# Read-only check of the live site: where the domain points, and which ports answer. Actions → Site check → Run workflow.
+name: Site check
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: DNS and ports
+        run: |
+          D=foodstuffng.com
+          for h in $D www.$D ftp.$D mail.$D smtp.$D; do echo "R A $h: $(dig +short A $h @1.1.1.1 | tr '\n' ' ')| $(dig +short A $h @8.8.8.8 | tr '\n' ' ')"; done
+          for t in NS MX SOA AAAA; do echo "R $t: $(dig +short $t $D @1.1.1.1 | tr '\n' ' ')"; done
+          curl -sL --max-time 15 https://rdap.verisign.com/com/v1/domain/$D | jq -r '"R status: \(.status|join(", "))", (.events[]|"R \(.eventAction): \(.eventDate)")' || true
+          for ip in $(dig +short A $D ftp.$D mail.$D smtp.$D @1.1.1.1 | grep -E '^[0-9.]+$' | sort -u); do
+            echo "R reverse $ip: $(dig +short -x $ip)"
+            for p in 21 22 25 80 443 465 993 2083; do timeout 5 bash -c "</dev/tcp/$ip/$p" 2>/dev/null && echo "R $ip:$p open" || echo "R $ip:$p closed ($?)"; done
+          done
